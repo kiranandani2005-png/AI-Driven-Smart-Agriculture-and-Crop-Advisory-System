@@ -1,0 +1,12 @@
+# Daily Project Progress Report — Mallikarjun Vaddarganvi
+
+**Member Responsibility:** Frontend/UI, Dashboard, APMC Market Prices & Commodity Information  
+**GitHub Account:** `Mallikarjunyv` (`malluyv2@gmail.com`)  
+**Branch:** `Mallikarjun`  
+**Reporting Period:** 20 July 2026 – 25 October 2026 (Weeks 1–14) + Nov–Dec 2026 Final Updates
+
+---
+
+### Week 1 (20 Jul) — Frontend & UI Planning
+Reviewed project idea from frontend, dashboard, and APMC market-price perspective.
+
