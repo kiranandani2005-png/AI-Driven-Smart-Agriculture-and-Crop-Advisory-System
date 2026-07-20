@@ -1,0 +1,12 @@
+# Daily Project Progress Report — Panchakshari Jogi
+
+**Member Responsibility:** Crop Recommendation, Testing, Validation & Documentation  
+**GitHub Account:** `Panchakshari99` (`panchaksharijogi10112004@gmail.com`)  
+**Branch:** `Panchakshari`  
+**Reporting Period:** 20 July 2026 – 25 October 2026 (Weeks 1–14) + Nov–Dec 2026 Final Updates
+
+---
+
+### Week 1 (20 Jul) — Agriculture Problem Identification
+Documented key agricultural challenges: late disease detection, weather shifts, and nutrient management.
+
