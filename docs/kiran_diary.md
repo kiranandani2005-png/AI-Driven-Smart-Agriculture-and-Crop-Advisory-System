@@ -1,0 +1,12 @@
+# Daily Project Progress Report — Kiran Muttappa Andani
+
+**Member Responsibility:** Backend, MySQL Database, Weather API & System Integration  
+**GitHub Account:** `kiranandani2005-png` (`kiranandani2005@gmail.com`)  
+**Branch:** `Kiran`  
+**Reporting Period:** 20 July 2026 – 25 October 2026 (Weeks 1–14) + Nov–Dec 2026 Final Updates
+
+---
+
+### Week 1 (20 Jul) — Backend & System Requirements
+Reviewed project idea from backend, MySQL database, and API-integration perspective.
+
