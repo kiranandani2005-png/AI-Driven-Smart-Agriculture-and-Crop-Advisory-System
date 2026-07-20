@@ -1,0 +1,12 @@
+# Daily Project Progress Report — Mahadev Ramappa Naik
+
+**Member Responsibility:** Project Lead; AI/ML, Plant-Disease Detection & System Methodology  
+**GitHub Account:** `Mahadevnaik017` (`mahadevnaik588@gmail.com`)  
+**Branch:** `Mahadev`  
+**Reporting Period:** 20 July 2026 – 25 October 2026 (Weeks 1–14) + Nov–Dec 2026 Final Updates
+
+---
+
+### Week 1 (20 Jul) — Project Idea & Problem Statement
+Finalized problem statement for AI-driven smart agriculture and crop-disease advisory.
+
