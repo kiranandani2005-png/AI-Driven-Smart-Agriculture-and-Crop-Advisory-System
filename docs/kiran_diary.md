@@ -10,3 +10,6 @@
 ### Week 1 (20 Jul) — Backend & System Requirements
 Reviewed project idea from backend, MySQL database, and API-integration perspective.
 
+### Week 1 (21 Jul) — Backend & Data Requirements
+Configured repository ignore rules and reviewed core technical/data requirements.
+

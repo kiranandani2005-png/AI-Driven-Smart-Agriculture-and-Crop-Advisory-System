@@ -1,0 +1,26 @@
+# Huge zip archives (>100MB rejected by GitHub)
+smart-agriculture-backend.zip
+*.zip
+backend/disease/data/*.zip
+backend/mosdac/downloads/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Databases and large logs
+*.db
+*.log
+.env
+backend/.env
+scratch/
+=
+
+# OS generated files
+Thumbs.db
+.DS_Store
+
+# Raw downloaded dataset archives (>14,000 files)
+backend/disease/data/raw/
