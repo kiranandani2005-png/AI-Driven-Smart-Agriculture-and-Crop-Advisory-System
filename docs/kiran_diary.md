@@ -13,3 +13,6 @@ Reviewed project idea from backend, MySQL database, and API-integration perspect
 ### Week 1 (21 Jul) — Backend & Data Requirements
 Configured repository ignore rules and reviewed core technical/data requirements.
 
+### Week 1 (22 Jul) — Weather Integration Requirements
+Defined backend Python dependency stack including Flask, DB, and HTTP clients.
+
