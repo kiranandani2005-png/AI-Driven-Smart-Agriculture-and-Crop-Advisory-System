@@ -10,3 +10,6 @@
 ### Week 1 (20 Jul) — Project Idea & Problem Statement
 Finalized problem statement for AI-driven smart agriculture and crop-disease advisory.
 
+### Week 1 (22 Jul) — AI Disease Detection Requirements
+Designed end-to-end system architecture linking image upload, AI inference, weather, and advisory.
+
