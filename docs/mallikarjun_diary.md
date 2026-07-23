@@ -10,3 +10,6 @@
 ### Week 1 (20 Jul) — Frontend & UI Planning
 Reviewed project idea from frontend, dashboard, and APMC market-price perspective.
 
+### Week 1 (23 Jul) — Web Application Requirements
+Added application icon and asset attribution documentation.
+
