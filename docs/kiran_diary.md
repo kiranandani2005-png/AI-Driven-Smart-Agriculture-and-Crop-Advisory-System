@@ -16,3 +16,6 @@ Configured repository ignore rules and reviewed core technical/data requirements
 ### Week 1 (22 Jul) — Weather Integration Requirements
 Defined backend Python dependency stack including Flask, DB, and HTTP clients.
 
+### Week 1 (24 Jul) — Weather-to-Advisory Workflow
+Prepared environment configuration template for DB, email, weather, and API keys.
+
