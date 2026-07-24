@@ -10,3 +10,6 @@
 ### Week 1 (20 Jul) — Agriculture Problem Identification
 Documented key agricultural challenges: late disease detection, weather shifts, and nutrient management.
 
+### Week 1 (24 Jul) — Personalized Crop Advisory
+Defined initial crop metadata structure supporting recommendation workflows.
+
