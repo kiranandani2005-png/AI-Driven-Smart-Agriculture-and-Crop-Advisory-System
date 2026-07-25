@@ -13,3 +13,6 @@ Finalized problem statement for AI-driven smart agriculture and crop-disease adv
 ### Week 1 (22 Jul) — AI Disease Detection Requirements
 Designed end-to-end system architecture linking image upload, AI inference, weather, and advisory.
 
+### Week 1 (25 Jul) — Project Methodology Review
+Documented formal IEEE architecture covering transfer learning, fusion, and backend flow.
+
