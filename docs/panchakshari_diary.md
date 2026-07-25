@@ -13,3 +13,6 @@ Documented key agricultural challenges: late disease detection, weather shifts, 
 ### Week 1 (24 Jul) — Personalized Crop Advisory
 Defined initial crop metadata structure supporting recommendation workflows.
 
+### Week 1 (25 Jul) — Advisory Requirements Review
+Added tabular reference for baseline crop agronomic properties.
+
