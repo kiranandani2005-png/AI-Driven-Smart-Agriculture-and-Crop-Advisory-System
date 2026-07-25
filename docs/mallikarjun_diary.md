@@ -13,3 +13,6 @@ Reviewed project idea from frontend, dashboard, and APMC market-price perspectiv
 ### Week 1 (23 Jul) — Web Application Requirements
 Added application icon and asset attribution documentation.
 
+### Week 1 (25 Jul) — Frontend Requirements Review
+Established core design tokens, color system, and responsive base styling.
+
