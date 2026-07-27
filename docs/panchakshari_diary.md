@@ -16,3 +16,6 @@ Defined initial crop metadata structure supporting recommendation workflows.
 ### Week 1 (25 Jul) — Advisory Requirements Review
 Added tabular reference for baseline crop agronomic properties.
 
+### Week 2 (27 Jul) — Advisory-System Review
+Added NPK, pH, temperature, humidity, and rainfall recommendation dataset.
+
