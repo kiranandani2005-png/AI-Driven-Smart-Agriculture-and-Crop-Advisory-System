@@ -16,3 +16,6 @@ Designed end-to-end system architecture linking image upload, AI inference, weat
 ### Week 1 (25 Jul) — Project Methodology Review
 Documented formal IEEE architecture covering transfer learning, fusion, and backend flow.
 
+### Week 2 (27 Jul) — Plant-Disease Literature Survey
+Documented reference knowledge base structure for plant-disease classification.
+
