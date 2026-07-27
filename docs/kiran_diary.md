@@ -19,3 +19,6 @@ Defined backend Python dependency stack including Flask, DB, and HTTP clients.
 ### Week 1 (24 Jul) — Weather-to-Advisory Workflow
 Prepared environment configuration template for DB, email, weather, and API keys.
 
+### Week 2 (27 Jul) — Backend & Database Study
+Implemented centralized configuration handling for backend services and APIs.
+
