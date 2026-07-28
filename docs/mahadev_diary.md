@@ -19,3 +19,6 @@ Documented formal IEEE architecture covering transfer learning, fusion, and back
 ### Week 2 (27 Jul) — Plant-Disease Literature Survey
 Documented reference knowledge base structure for plant-disease classification.
 
+### Week 2 (28 Jul) — PlantVillage Dataset Study
+Initialized modular `backend/disease` package for dataset, training, and inference.
+
