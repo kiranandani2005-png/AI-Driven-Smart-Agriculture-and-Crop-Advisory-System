@@ -16,3 +16,6 @@ Added application icon and asset attribution documentation.
 ### Week 1 (25 Jul) — Frontend Requirements Review
 Established core design tokens, color system, and responsive base styling.
 
+### Week 2 (28 Jul) — Result & Market Interface Study
+Styled policy documentation and cookie consent overlay components.
+
