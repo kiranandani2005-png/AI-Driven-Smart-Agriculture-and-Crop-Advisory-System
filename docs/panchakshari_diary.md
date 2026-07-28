@@ -19,3 +19,6 @@ Added tabular reference for baseline crop agronomic properties.
 ### Week 2 (27 Jul) — Advisory-System Review
 Added NPK, pH, temperature, humidity, and rainfall recommendation dataset.
 
+### Week 2 (28 Jul) — Recommendation Inputs Study
+Added extended Kaggle crop recommendation benchmark dataset.
+
