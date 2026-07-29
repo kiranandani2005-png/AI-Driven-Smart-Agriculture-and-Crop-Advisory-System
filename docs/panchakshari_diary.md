@@ -22,3 +22,6 @@ Added NPK, pH, temperature, humidity, and rainfall recommendation dataset.
 ### Week 2 (28 Jul) — Recommendation Inputs Study
 Added extended Kaggle crop recommendation benchmark dataset.
 
+### Week 2 (29 Jul) — Advisory Output Study
+Added structured test and reference datasets for crop validation.
+
