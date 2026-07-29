@@ -22,3 +22,6 @@ Prepared environment configuration template for DB, email, weather, and API keys
 ### Week 2 (27 Jul) — Backend & Database Study
 Implemented centralized configuration handling for backend services and APIs.
 
+### Week 2 (29 Jul) — Backend Integration Study
+Structured email service settings for notification and account workflows.
+
