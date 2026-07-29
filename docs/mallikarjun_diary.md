@@ -19,3 +19,6 @@ Established core design tokens, color system, and responsive base styling.
 ### Week 2 (28 Jul) — Result & Market Interface Study
 Styled policy documentation and cookie consent overlay components.
 
+### Week 2 (29 Jul) — Dashboard & Image Display Study
+Added subtle UI transitions, ambient landing animation, and card tilt effects.
+
