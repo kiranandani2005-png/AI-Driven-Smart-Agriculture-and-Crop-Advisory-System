@@ -22,3 +22,6 @@ Documented reference knowledge base structure for plant-disease classification.
 ### Week 2 (28 Jul) — PlantVillage Dataset Study
 Initialized modular `backend/disease` package for dataset, training, and inference.
 
+### Week 2 (30 Jul) — Image Preprocessing & Methodology
+Added structured JSON disease catalog mapping classes to symptoms and treatments.
+
