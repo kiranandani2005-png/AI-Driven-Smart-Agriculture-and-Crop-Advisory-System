@@ -25,3 +25,6 @@ Implemented centralized configuration handling for backend services and APIs.
 ### Week 2 (29 Jul) — Backend Integration Study
 Structured email service settings for notification and account workflows.
 
+### Week 2 (31 Jul) — Technical Requirements Consolidation
+Added mailer service for OTPs, account alerts, and advisory notifications.
+
