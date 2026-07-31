@@ -25,3 +25,6 @@ Initialized modular `backend/disease` package for dataset, training, and inferen
 ### Week 2 (30 Jul) — Image Preprocessing & Methodology
 Added structured JSON disease catalog mapping classes to symptoms and treatments.
 
+### Week 2 (31 Jul) — AI Methodology Comparison
+Added script to download and organize labeled PlantVillage disease images.
+
