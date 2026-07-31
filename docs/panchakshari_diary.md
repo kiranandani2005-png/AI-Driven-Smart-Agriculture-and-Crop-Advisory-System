@@ -25,3 +25,6 @@ Added extended Kaggle crop recommendation benchmark dataset.
 ### Week 2 (29 Jul) — Advisory Output Study
 Added structured test and reference datasets for crop validation.
 
+### Week 2 (31 Jul) — Advisory Requirements Consolidation
+Added FAO-56 Kc values, soil hydraulic properties, and irrigation method datasets.
+
