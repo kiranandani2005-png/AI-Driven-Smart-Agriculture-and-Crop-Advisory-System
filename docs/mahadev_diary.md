@@ -28,3 +28,6 @@ Added structured JSON disease catalog mapping classes to symptoms and treatments
 ### Week 2 (31 Jul) — AI Methodology Comparison
 Added script to download and organize labeled PlantVillage disease images.
 
+### Week 3 (3 Aug) — Development Plan
+Built script generating labeled CSV metadata for crop-disease image classes.
+
