@@ -28,3 +28,6 @@ Added structured test and reference datasets for crop validation.
 ### Week 2 (31 Jul) — Advisory Requirements Consolidation
 Added FAO-56 Kc values, soil hydraulic properties, and irrigation method datasets.
 
+### Week 3 (3 Aug) — Recommendation Interface Planning
+Integrated ICAR UPAG seasonal sowing and harvest calendars.
+
