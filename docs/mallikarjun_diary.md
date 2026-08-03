@@ -25,3 +25,6 @@ Added subtle UI transitions, ambient landing animation, and card tilt effects.
 ### Week 2 (31 Jul) — Frontend Requirements Consolidation
 Implemented user consent banner persistence and preferences modal.
 
+### Week 3 (3 Aug) — Web Application Structure
+Created landing page highlighting AI disease detection, weather, advisory, and APMC rates.
+
