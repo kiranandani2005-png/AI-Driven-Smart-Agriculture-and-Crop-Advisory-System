@@ -28,3 +28,6 @@ Structured email service settings for notification and account workflows.
 ### Week 2 (31 Jul) — Technical Requirements Consolidation
 Added mailer service for OTPs, account alerts, and advisory notifications.
 
+### Week 3 (3 Aug) — Backend Integration Planning
+Created root application launcher connecting frontend assets and Flask backend.
+
