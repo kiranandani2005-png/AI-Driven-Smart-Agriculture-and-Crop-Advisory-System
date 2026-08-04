@@ -28,3 +28,6 @@ Implemented user consent banner persistence and preferences modal.
 ### Week 3 (3 Aug) — Web Application Structure
 Created landing page highlighting AI disease detection, weather, advisory, and APMC rates.
 
+### Week 3 (4 Aug) — Dashboard Organization
+Added unified dashboard router page directing users by role.
+
