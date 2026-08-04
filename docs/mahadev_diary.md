@@ -31,3 +31,6 @@ Added script to download and organize labeled PlantVillage disease images.
 ### Week 3 (3 Aug) — Development Plan
 Built script generating labeled CSV metadata for crop-disease image classes.
 
+### Week 3 (4 Aug) — Crop-Disease Data Organization
+Scaled CSV metadata generation across the full 54k-image PlantVillage structure.
+
