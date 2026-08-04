@@ -31,3 +31,6 @@ Added FAO-56 Kc values, soil hydraulic properties, and irrigation method dataset
 ### Week 3 (3 Aug) — Recommendation Interface Planning
 Integrated ICAR UPAG seasonal sowing and harvest calendars.
 
+### Week 3 (4 Aug) — Recommendation Components
+Added district-level Karnataka crop production statistics dataset.
+
