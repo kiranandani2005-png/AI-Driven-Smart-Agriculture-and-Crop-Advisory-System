@@ -31,3 +31,6 @@ Added mailer service for OTPs, account alerts, and advisory notifications.
 ### Week 3 (3 Aug) — Backend Integration Planning
 Created root application launcher connecting frontend assets and Flask backend.
 
+### Week 3 (5 Aug) — Backend Support Planning
+Added production-ready WSGI runner script for integrated deployment.
+
