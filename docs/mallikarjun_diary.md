@@ -31,3 +31,6 @@ Created landing page highlighting AI disease detection, weather, advisory, and A
 ### Week 3 (4 Aug) — Dashboard Organization
 Added unified dashboard router page directing users by role.
 
+### Week 3 (5 Aug) — Web Application Interface
+Added landing, dashboard, and login banner imagery (batch 1/3).
+
