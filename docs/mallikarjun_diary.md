@@ -34,3 +34,6 @@ Added unified dashboard router page directing users by role.
 ### Week 3 (5 Aug) — Web Application Interface
 Added landing, dashboard, and login banner imagery (batch 1/3).
 
+### Week 3 (6 Aug) — APMC Market Prices Page
+Implemented live APMC mandi price sync engine and database seed launcher.
+
