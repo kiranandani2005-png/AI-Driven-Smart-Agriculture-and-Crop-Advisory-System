@@ -34,3 +34,6 @@ Built script generating labeled CSV metadata for crop-disease image classes.
 ### Week 3 (4 Aug) — Crop-Disease Data Organization
 Scaled CSV metadata generation across the full 54k-image PlantVillage structure.
 
+### Week 3 (6 Aug) — AI Pipeline Continuation
+Committed curated PlantVillage dataset index CSV for reproducible training.
+
