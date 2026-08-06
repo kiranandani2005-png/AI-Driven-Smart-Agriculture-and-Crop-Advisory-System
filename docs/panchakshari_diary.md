@@ -34,3 +34,6 @@ Integrated ICAR UPAG seasonal sowing and harvest calendars.
 ### Week 3 (4 Aug) — Recommendation Components
 Added district-level Karnataka crop production statistics dataset.
 
+### Week 3 (6 Aug) — Crop Recommendation Interface
+Structured seasonal crop calendar lookup module for sowing windows.
+
