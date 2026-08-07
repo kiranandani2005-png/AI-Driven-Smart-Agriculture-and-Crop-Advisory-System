@@ -37,3 +37,6 @@ Added landing, dashboard, and login banner imagery (batch 1/3).
 ### Week 3 (6 Aug) — APMC Market Prices Page
 Implemented live APMC mandi price sync engine and database seed launcher.
 
+### Week 3 (7 Aug) — APMC Commodity Mapping
+Built interactive APMC price board with commodity filters, trends, and image mapping.
+
