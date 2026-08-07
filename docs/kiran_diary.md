@@ -34,3 +34,6 @@ Created root application launcher connecting frontend assets and Flask backend.
 ### Week 3 (5 Aug) — Backend Support Planning
 Added production-ready WSGI runner script for integrated deployment.
 
+### Week 3 (7 Aug) — Integration Review
+Added automated backup utility for database and uploaded project assets.
+
