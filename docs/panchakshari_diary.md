@@ -37,3 +37,6 @@ Added district-level Karnataka crop production statistics dataset.
 ### Week 3 (6 Aug) — Crop Recommendation Interface
 Structured seasonal crop calendar lookup module for sowing windows.
 
+### Week 3 (8 Aug) — Initial Advisory Modules Review
+Added regional Karnataka crop and hybrid variety recommendation catalogs.
+
