@@ -37,3 +37,6 @@ Scaled CSV metadata generation across the full 54k-image PlantVillage structure.
 ### Week 3 (6 Aug) — AI Pipeline Continuation
 Committed curated PlantVillage dataset index CSV for reproducible training.
 
+### Week 3 (8 Aug) — Initial AI Pipeline Development
+Placed dataset index under `backend/disease/data/` for training loader access.
+
