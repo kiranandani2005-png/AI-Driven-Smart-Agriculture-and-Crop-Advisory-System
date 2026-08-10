@@ -43,3 +43,6 @@ Built interactive APMC price board with commodity filters, trends, and image map
 ### Week 3 (8 Aug) — Initial Web Application Review
 Added officer interface for viewing and managing APMC yard rates.
 
+### Week 4 (10 Aug) — Frontend Architecture
+Added core feature card and UI icon assets (batch 2/3).
+
