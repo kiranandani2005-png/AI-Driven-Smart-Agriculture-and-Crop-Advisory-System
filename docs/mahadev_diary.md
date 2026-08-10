@@ -40,3 +40,6 @@ Committed curated PlantVillage dataset index CSV for reproducible training.
 ### Week 3 (8 Aug) — Initial AI Pipeline Development
 Placed dataset index under `backend/disease/data/` for training loader access.
 
+### Week 4 (10 Aug) — System Architecture
+Created script assembling ICAR-aligned disease pathology metadata.
+
