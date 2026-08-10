@@ -40,3 +40,6 @@ Structured seasonal crop calendar lookup module for sowing windows.
 ### Week 3 (8 Aug) — Initial Advisory Modules Review
 Added regional Karnataka crop and hybrid variety recommendation catalogs.
 
+### Week 4 (10 Aug) — Advisory Module Planning
+Implemented FAO-56 water requirement and irrigation scheduling calculator.
+
