@@ -37,3 +37,6 @@ Added production-ready WSGI runner script for integrated deployment.
 ### Week 3 (7 Aug) — Integration Review
 Added automated backup utility for database and uploaded project assets.
 
+### Week 4 (10–11 Aug) — MySQL Schema Design
+Designed and implemented relational database schema for users, crops, diseases, advisories, and market data.
+
