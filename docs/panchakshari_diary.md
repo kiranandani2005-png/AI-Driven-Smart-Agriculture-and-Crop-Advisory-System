@@ -43,3 +43,6 @@ Added regional Karnataka crop and hybrid variety recommendation catalogs.
 ### Week 4 (10 Aug) — Advisory Module Planning
 Implemented FAO-56 water requirement and irrigation scheduling calculator.
 
+### Week 4 (11 Aug) — Recommendation Data Fields
+Built dynamic crop matching and alias resolution service.
+
