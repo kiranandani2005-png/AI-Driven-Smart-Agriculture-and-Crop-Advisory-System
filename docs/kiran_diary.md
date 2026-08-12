@@ -40,3 +40,6 @@ Added automated backup utility for database and uploaded project assets.
 ### Week 4 (10–11 Aug) — MySQL Schema Design
 Designed and implemented relational database schema for users, crops, diseases, advisories, and market data.
 
+### Week 4 (12 Aug) — Database Tables
+Created helper script to inspect MySQL/SQLite table definitions and row counts.
+
