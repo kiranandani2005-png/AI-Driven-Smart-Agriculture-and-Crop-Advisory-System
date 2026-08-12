@@ -43,3 +43,6 @@ Placed dataset index under `backend/disease/data/` for training loader access.
 ### Week 4 (10 Aug) — System Architecture
 Created script assembling ICAR-aligned disease pathology metadata.
 
+### Week 4 (12 Aug) — Database-AI Review
+Added comprehensive ICAR disease catalog for treatment and symptom enrichment.
+
