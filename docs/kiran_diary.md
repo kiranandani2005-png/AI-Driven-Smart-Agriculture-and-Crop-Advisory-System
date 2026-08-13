@@ -43,3 +43,6 @@ Designed and implemented relational database schema for users, crops, diseases, 
 ### Week 4 (12 Aug) — Database Tables
 Created helper script to inspect MySQL/SQLite table definitions and row counts.
 
+### Week 4 (13 Aug) — Database Operations
+Added maintenance utility to purge temporary test records cleanly.
+
