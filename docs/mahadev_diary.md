@@ -46,3 +46,6 @@ Created script assembling ICAR-aligned disease pathology metadata.
 ### Week 4 (12 Aug) — Database-AI Review
 Added comprehensive ICAR disease catalog for treatment and symptom enrichment.
 
+### Week 4 (14 Aug) — Architecture Verification
+Implemented resizing, normalization, and train/val/test dataset loading.
+
