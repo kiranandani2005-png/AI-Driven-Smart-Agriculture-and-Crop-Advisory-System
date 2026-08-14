@@ -49,3 +49,6 @@ Built dynamic crop matching and alias resolution service.
 ### Week 4 (12 Aug) — Advisory Data Review
 Implemented multi-factor soil, season, climate, and district recommendation engine.
 
+### Week 4 (14 Aug) — Advisory Integration Review
+Created seeder populating FAO-56, calendar, and crop statistics tables.
+
