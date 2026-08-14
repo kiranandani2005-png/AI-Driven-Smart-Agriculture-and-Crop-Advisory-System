@@ -46,3 +46,6 @@ Created helper script to inspect MySQL/SQLite table definitions and row counts.
 ### Week 4 (13 Aug) — Database Operations
 Added maintenance utility to purge temporary test records cleanly.
 
+### Week 4 (14 Aug) — Backend-MySQL Connection
+Verified database connectivity and synchronized asset image references.
+
