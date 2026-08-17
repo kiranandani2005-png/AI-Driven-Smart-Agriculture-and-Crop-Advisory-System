@@ -49,3 +49,6 @@ Added maintenance utility to purge temporary test records cleanly.
 ### Week 4 (14 Aug) — Backend-MySQL Connection
 Verified database connectivity and synchronized asset image references.
 
+### Week 5 (17–18 Aug) — Registration & Login Backend
+Implemented password hashing, role-based auth helpers, and session management.
+
