@@ -52,3 +52,6 @@ Implemented multi-factor soil, season, climate, and district recommendation engi
 ### Week 4 (14 Aug) — Advisory Integration Review
 Created seeder populating FAO-56, calendar, and crop statistics tables.
 
+### Week 5 (17 Aug) — Auth Testing Prep
+Added automated script validating registration and account endpoints.
+
