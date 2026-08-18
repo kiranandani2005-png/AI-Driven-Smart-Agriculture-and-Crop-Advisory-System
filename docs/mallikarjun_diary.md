@@ -55,3 +55,6 @@ Created compliance, privacy, refund, terms, and legal contact pages.
 ### Week 5 (17 Aug) — Registration Interface
 Built responsive user registration form with client-side validation.
 
+### Week 5 (18 Aug) — Login Interface
+Built farmer sign-in portal integrated with backend authentication API.
+
