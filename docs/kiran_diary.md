@@ -52,3 +52,6 @@ Verified database connectivity and synchronized asset image references.
 ### Week 5 (17–18 Aug) — Registration & Login Backend
 Implemented password hashing, role-based auth helpers, and session management.
 
+### Week 5 (18 Aug) — Login Backend
+Added centralized fetch wrapper with auth headers and error handling.
+
