@@ -55,3 +55,6 @@ Created seeder populating FAO-56, calendar, and crop statistics tables.
 ### Week 5 (17 Aug) — Auth Testing Prep
 Added automated script validating registration and account endpoints.
 
+### Week 5 (19 Aug) — RBAC Validation
+Added automated role access checks for farmer, officer, and admin routes.
+
