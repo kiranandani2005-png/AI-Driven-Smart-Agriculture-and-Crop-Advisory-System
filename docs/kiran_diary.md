@@ -55,3 +55,6 @@ Implemented password hashing, role-based auth helpers, and session management.
 ### Week 5 (18 Aug) — Login Backend
 Added centralized fetch wrapper with auth headers and error handling.
 
+### Week 5 (19 Aug) — Profile Database & Auth UI Wiring
+Wired registration, login, logout, and role redirects to backend auth APIs.
+
