@@ -58,3 +58,6 @@ Built responsive user registration form with client-side validation.
 ### Week 5 (18 Aug) — Login Interface
 Built farmer sign-in portal integrated with backend authentication API.
 
+### Week 5 (19 Aug) — Role-Based Login Pages
+Added dedicated agricultural officer and admin authentication pages.
+
