@@ -58,3 +58,6 @@ Added centralized fetch wrapper with auth headers and error handling.
 ### Week 5 (19 Aug) — Profile Database & Auth UI Wiring
 Wired registration, login, logout, and role redirects to backend auth APIs.
 
+### Week 5 (20 Aug) — Logout & Session Handling
+Hardened cross-origin credentials and session cookie behavior across routes.
+
