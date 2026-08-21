@@ -58,3 +58,6 @@ Added automated script validating registration and account endpoints.
 ### Week 5 (19 Aug) — RBAC Validation
 Added automated role access checks for farmer, officer, and admin routes.
 
+### Week 5 (21 Aug) — Authentication Testing
+Verified HTTP page responses and core feature endpoints.
+
