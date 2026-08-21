@@ -61,3 +61,6 @@ Wired registration, login, logout, and role redirects to backend auth APIs.
 ### Week 5 (20 Aug) — Logout & Session Handling
 Hardened cross-origin credentials and session cookie behavior across routes.
 
+### Week 5 (21 Aug) — Backend Validation Fixes
+Added role-protected management endpoints for user and platform oversight.
+
