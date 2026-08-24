@@ -61,3 +61,6 @@ Built farmer sign-in portal integrated with backend authentication API.
 ### Week 5 (19 Aug) — Role-Based Login Pages
 Added dedicated agricultural officer and admin authentication pages.
 
+### Week 6 (24 Aug) — Crop Commodity Media
+Added authentic crop commodity photos batch 1/11.
+
