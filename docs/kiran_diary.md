@@ -64,3 +64,6 @@ Hardened cross-origin credentials and session cookie behavior across routes.
 ### Week 5 (21 Aug) — Backend Validation Fixes
 Added role-protected management endpoints for user and platform oversight.
 
+### Week 6 (24 Aug) — Dataset & Upload Storage Planning
+Organized initial batch of persisted community image uploads.
+
