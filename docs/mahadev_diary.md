@@ -52,3 +52,5 @@ Implemented resizing, normalization, and train/val/test dataset loading.
 ### Week 6 (24 Aug) — Dataset Organization
 Committed PlantVillage leaf dataset partition 1/14.
 
+Committed PlantVillage leaf dataset partition 2/14.
+
