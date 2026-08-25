@@ -64,3 +64,6 @@ Verified HTTP page responses and core feature endpoints.
 ### Week 6 (24 Aug) — Dataset Class & Soil Sample Review
 Archived soil sample imagery batch 1/10 for advisory validation.
 
+### Week 6 (25 Aug) — Image Quality Review
+Archived soil sample imagery batch 2/10.
+
