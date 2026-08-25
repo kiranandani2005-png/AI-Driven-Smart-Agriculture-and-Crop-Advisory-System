@@ -57,3 +57,5 @@ Committed PlantVillage leaf dataset partition 2/14.
 ### Week 6 (25 Aug) — Image Resizing
 Committed PlantVillage leaf dataset partition 3/14.
 
+Committed PlantVillage leaf dataset partition 4/14.
+
