@@ -64,3 +64,5 @@ Added dedicated agricultural officer and admin authentication pages.
 ### Week 6 (24 Aug) — Crop Commodity Media
 Added authentic crop commodity photos batch 1/11.
 
+Added authentic crop commodity photos batch 2/11.
+
