@@ -67,3 +67,6 @@ Archived soil sample imagery batch 1/10 for advisory validation.
 ### Week 6 (25 Aug) — Image Quality Review
 Archived soil sample imagery batch 2/10.
 
+### Week 6 (26 Aug) — Class Distribution Analysis
+Archived soil sample imagery batch 3/10.
+
