@@ -62,3 +62,5 @@ Committed PlantVillage leaf dataset partition 4/14.
 ### Week 6 (26 Aug) — Image Normalization
 Committed PlantVillage leaf dataset partition 5/14.
 
+Committed PlantVillage leaf dataset partition 6/14.
+
