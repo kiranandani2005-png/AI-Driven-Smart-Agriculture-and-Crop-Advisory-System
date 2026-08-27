@@ -70,3 +70,6 @@ Organized initial batch of persisted community image uploads.
 ### Week 6 (25 Aug) — Storage Organization
 Added second batch of verified community forum image assets.
 
+### Week 6 (27 Aug) — Dataset Storage Organization
+Organized backend upload directory paths and media persistence.
+
