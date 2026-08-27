@@ -67,3 +67,5 @@ Committed PlantVillage leaf dataset partition 6/14.
 ### Week 6 (27 Aug) — Train/Validation/Test Split
 Committed PlantVillage leaf dataset partition 7/14.
 
+Committed PlantVillage leaf dataset partition 8/14.
+
