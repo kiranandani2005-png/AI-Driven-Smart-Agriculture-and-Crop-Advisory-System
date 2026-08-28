@@ -72,3 +72,5 @@ Committed PlantVillage leaf dataset partition 8/14.
 ### Week 6 (28 Aug) — Preprocessing Verification
 Committed PlantVillage leaf dataset partition 9/14.
 
+Committed PlantVillage leaf dataset partition 10/14.
+
