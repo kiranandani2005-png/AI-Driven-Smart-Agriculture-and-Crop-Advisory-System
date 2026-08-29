@@ -74,3 +74,6 @@ Committed PlantVillage leaf dataset partition 9/14.
 
 Committed PlantVillage leaf dataset partition 10/14.
 
+### Week 6 (29 Aug) — Model-Ready Dataset
+Committed PlantVillage leaf dataset partition 11/14.
+
