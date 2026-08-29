@@ -75,3 +75,6 @@ Archived soil sample imagery batch 4/10.
 ### Week 6 (28 Aug) — Dataset Quality Validation
 Archived soil sample imagery batch 5/10.
 
+### Week 6 (29 Aug) — Dataset Documentation
+Archived soil sample imagery batch 6/10.
+
