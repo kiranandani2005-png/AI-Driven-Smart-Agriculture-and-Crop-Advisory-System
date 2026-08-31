@@ -78,3 +78,6 @@ Archived soil sample imagery batch 5/10.
 ### Week 6 (29 Aug) — Dataset Documentation
 Archived soil sample imagery batch 6/10.
 
+### Week 7 (31 Aug) — Model Evaluation Planning
+Archived soil sample imagery batch 7/10.
+
