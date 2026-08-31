@@ -82,3 +82,5 @@ Committed PlantVillage leaf dataset partition 12/14.
 ### Week 7 (31 Aug) — Model Development Preparation
 Committed PlantVillage leaf dataset partition 13/14.
 
+Completed PlantVillage leaf dataset upload (14/14).
+
