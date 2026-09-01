@@ -84,3 +84,6 @@ Committed PlantVillage leaf dataset partition 13/14.
 
 Completed PlantVillage leaf dataset upload (14/14).
 
+### Week 7 (1 Sep) — Model Training Setup
+Implemented transfer-learning training script for plant-disease classification.
+
