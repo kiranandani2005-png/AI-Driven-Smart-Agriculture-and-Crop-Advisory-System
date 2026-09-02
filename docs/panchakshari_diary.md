@@ -81,3 +81,6 @@ Archived soil sample imagery batch 6/10.
 ### Week 7 (31 Aug) — Model Evaluation Planning
 Archived soil sample imagery batch 7/10.
 
+### Week 7 (2 Sep) — Validation Monitoring
+Archived soil sample imagery batch 8/10.
+
