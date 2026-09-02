@@ -71,3 +71,5 @@ Added authentic crop commodity photos batch 3/11.
 ### Week 7 (31 Aug) — Commodity Image Expansion
 Added authentic crop commodity photos batch 4/11.
 
+Added authentic crop commodity photos batch 5/11.
+
