@@ -87,3 +87,6 @@ Completed PlantVillage leaf dataset upload (14/14).
 ### Week 7 (1 Sep) — Model Training Setup
 Implemented transfer-learning training script for plant-disease classification.
 
+### Week 7 (2 Sep) — Training Performance
+Recorded exact output class index mapping from model training.
+
