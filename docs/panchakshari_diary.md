@@ -84,3 +84,6 @@ Archived soil sample imagery batch 7/10.
 ### Week 7 (2 Sep) — Validation Monitoring
 Archived soil sample imagery batch 8/10.
 
+### Week 7 (3 Sep) — Error Review
+Archived soil sample imagery batch 9/10.
+
