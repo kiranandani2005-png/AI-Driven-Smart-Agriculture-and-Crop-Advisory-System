@@ -90,3 +90,6 @@ Implemented transfer-learning training script for plant-disease classification.
 ### Week 7 (2 Sep) — Training Performance
 Recorded exact output class index mapping from model training.
 
+### Week 7 (3 Sep) — Classification Evaluation
+Saved training metrics, hyperparameters, and evaluation metadata.
+
