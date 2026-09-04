@@ -93,3 +93,6 @@ Recorded exact output class index mapping from model training.
 ### Week 7 (3 Sep) — Classification Evaluation
 Saved training metrics, hyperparameters, and evaluation metadata.
 
+### Week 7 (4 Sep) — Trained Model Saving
+Saved best transfer-learning head checkpoint artifact.
+
