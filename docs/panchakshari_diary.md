@@ -87,3 +87,6 @@ Archived soil sample imagery batch 8/10.
 ### Week 7 (3 Sep) — Error Review
 Archived soil sample imagery batch 9/10.
 
+### Week 7 (5 Sep) — Performance Documentation
+Completed soil sample validation imagery upload (10/10).
+
