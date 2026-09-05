@@ -96,3 +96,6 @@ Saved training metrics, hyperparameters, and evaluation metadata.
 ### Week 7 (4 Sep) — Trained Model Saving
 Saved best transfer-learning head checkpoint artifact.
 
+### Week 7 (5 Sep) — Application Integration Preparation
+Saved full trained MobileNetV2 Keras model for backend inference.
+
