@@ -99,3 +99,6 @@ Saved best transfer-learning head checkpoint artifact.
 ### Week 7 (5 Sep) — Application Integration Preparation
 Saved full trained MobileNetV2 Keras model for backend inference.
 
+### Week 8 (7 Sep) — Unseen Image Testing
+Added deterministic OpenCV color/texture/lesion feature analyzer.
+
