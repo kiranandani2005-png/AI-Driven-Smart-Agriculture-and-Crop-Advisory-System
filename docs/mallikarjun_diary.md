@@ -75,3 +75,6 @@ Added authentic crop commodity photos batch 5/11.
 
 Added authentic crop commodity photos batch 6/11.
 
+### Week 8 (7 Sep) — Crop Visual Mapping
+Added authentic crop commodity photos batch 7/11.
+
