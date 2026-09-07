@@ -90,3 +90,6 @@ Archived soil sample imagery batch 9/10.
 ### Week 7 (5 Sep) — Performance Documentation
 Completed soil sample validation imagery upload (10/10).
 
+### Week 8 (7 Sep) — Advisory Logic Foundation
+Added agronomic helper utilities for soil and stage calculations.
+
