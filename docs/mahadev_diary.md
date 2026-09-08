@@ -102,3 +102,6 @@ Saved full trained MobileNetV2 Keras model for backend inference.
 ### Week 8 (7 Sep) — Unseen Image Testing
 Added deterministic OpenCV color/texture/lesion feature analyzer.
 
+### Week 8 (8 Sep) — Accuracy Evaluation
+Added Gemini vision provider for plant-disease cross-verification.
+
