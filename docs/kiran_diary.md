@@ -88,3 +88,6 @@ Added third batch of seller listing image uploads.
 ### Week 7 (4 Sep) — Backend Model & Asset Storage
 Completed marketplace media asset directory preparation.
 
+### Week 8 (8 Sep) — Backend Media Services
+Implemented image resolution helper with fallback handling for crops and listings.
+
