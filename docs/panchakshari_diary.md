@@ -93,3 +93,6 @@ Completed soil sample validation imagery upload (10/10).
 ### Week 8 (7 Sep) — Advisory Logic Foundation
 Added agronomic helper utilities for soil and stage calculations.
 
+### Week 8 (9 Sep) — Rules & Thresholds
+Added weather- and stage-aware advisory trigger rules.
+
