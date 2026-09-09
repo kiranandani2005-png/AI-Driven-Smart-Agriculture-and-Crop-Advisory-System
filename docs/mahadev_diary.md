@@ -105,3 +105,6 @@ Added deterministic OpenCV color/texture/lesion feature analyzer.
 ### Week 8 (8 Sep) — Accuracy Evaluation
 Added Gemini vision provider for plant-disease cross-verification.
 
+### Week 8 (9 Sep) — Error Analysis
+Added OpenAI vision provider to reduce single-model misclassifications.
+
