@@ -108,3 +108,6 @@ Added Gemini vision provider for plant-disease cross-verification.
 ### Week 8 (9 Sep) — Error Analysis
 Added OpenAI vision provider to reduce single-model misclassifications.
 
+### Week 8 (10 Sep) — Model Improvement
+Built fusion scoring combining CNN, OpenCV, Gemini, and OpenAI predictions.
+
