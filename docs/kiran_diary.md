@@ -91,3 +91,6 @@ Completed marketplace media asset directory preparation.
 ### Week 8 (8 Sep) — Backend Media Services
 Implemented image resolution helper with fallback handling for crops and listings.
 
+### Week 8 (10 Sep) — Schemes Data Service
+Created backend seeder populating agricultural government scheme records.
+
