@@ -111,3 +111,6 @@ Added OpenAI vision provider to reduce single-model misclassifications.
 ### Week 8 (10 Sep) — Model Improvement
 Built fusion scoring combining CNN, OpenCV, Gemini, and OpenAI predictions.
 
+### Week 8 (11 Sep) — Performance Verification
+Implemented singleton model loader and inference wrapper for Flask.
+
