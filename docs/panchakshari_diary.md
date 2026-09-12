@@ -96,3 +96,6 @@ Added agronomic helper utilities for soil and stage calculations.
 ### Week 8 (9 Sep) — Rules & Thresholds
 Added weather- and stage-aware advisory trigger rules.
 
+### Week 8 (12 Sep) — Advisory Backend & Docs
+Implemented end-to-end personalized crop advisory generation module.
+
