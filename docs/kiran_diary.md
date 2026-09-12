@@ -94,3 +94,6 @@ Implemented image resolution helper with fallback handling for crops and listing
 ### Week 8 (10 Sep) — Schemes Data Service
 Created backend seeder populating agricultural government scheme records.
 
+### Week 8 (12 Sep) — Marketplace Seeding
+Implemented marketplace catalog seeder for seeds, fertilizers, and tools.
+
