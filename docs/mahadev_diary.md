@@ -114,3 +114,6 @@ Built fusion scoring combining CNN, OpenCV, Gemini, and OpenAI predictions.
 ### Week 8 (11 Sep) — Performance Verification
 Implemented singleton model loader and inference wrapper for Flask.
 
+### Week 8 (12 Sep) — Integration Readiness
+Connected preprocessing, leaf validation, model inference, fusion, and ICAR advice.
+
