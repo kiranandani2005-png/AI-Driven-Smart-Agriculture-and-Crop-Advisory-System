@@ -97,3 +97,6 @@ Created backend seeder populating agricultural government scheme records.
 ### Week 8 (12 Sep) — Marketplace Seeding
 Implemented marketplace catalog seeder for seeds, fertilizers, and tools.
 
+### Week 9 (14 Sep) — Flask Model & Route Integration
+Implemented main Flask server routing auth, AI disease, weather, mandi, and advisory APIs.
+
