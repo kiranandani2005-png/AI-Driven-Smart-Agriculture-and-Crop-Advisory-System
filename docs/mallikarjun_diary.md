@@ -82,3 +82,6 @@ Added authentic crop commodity photos batch 8/11.
 
 Added authentic crop commodity photos batch 9/11.
 
+### Week 9 (14 Sep) — Crop Image Completion
+Added authentic crop commodity photos batch 10/11.
+
