@@ -100,3 +100,6 @@ Implemented marketplace catalog seeder for seeds, fertilizers, and tools.
 ### Week 9 (14 Sep) — Flask Model & Route Integration
 Implemented main Flask server routing auth, AI disease, weather, mandi, and advisory APIs.
 
+### Week 9 (15 Sep) — Backend Forum Services
+Added backend handlers for farmer posts, replies, votes, and moderation.
+
