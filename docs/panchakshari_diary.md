@@ -99,3 +99,6 @@ Added weather- and stage-aware advisory trigger rules.
 ### Week 8 (12 Sep) — Advisory Backend & Docs
 Implemented end-to-end personalized crop advisory generation module.
 
+### Week 9 (15 Sep) — Fertilizer Knowledge Base
+Added comprehensive crop-wise fertilizer dosage and nutrient catalog.
+
