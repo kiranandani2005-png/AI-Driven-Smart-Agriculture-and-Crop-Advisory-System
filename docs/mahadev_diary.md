@@ -117,3 +117,6 @@ Implemented singleton model loader and inference wrapper for Flask.
 ### Week 8 (12 Sep) — Integration Readiness
 Connected preprocessing, leaf validation, model inference, fusion, and ICAR advice.
 
+### Week 9 (15 Sep) — Image Upload & Prediction UI
+Implemented interactive upload, camera capture, and result rendering for disease scan.
+
