@@ -87,3 +87,6 @@ Added authentic crop commodity photos batch 10/11.
 
 Completed APMC crop commodity photo library (11/11).
 
+### Week 9 (15 Sep) — Image Upload & Farmer Dashboard UI
+Created responsive styling for farmer dashboard cards, navigation, and modals.
+
