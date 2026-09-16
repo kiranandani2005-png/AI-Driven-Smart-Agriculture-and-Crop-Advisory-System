@@ -85,3 +85,5 @@ Added authentic crop commodity photos batch 9/11.
 ### Week 9 (14 Sep) — Crop Image Completion
 Added authentic crop commodity photos batch 10/11.
 
+Completed APMC crop commodity photo library (11/11).
+
