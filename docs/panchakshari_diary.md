@@ -102,3 +102,6 @@ Implemented end-to-end personalized crop advisory generation module.
 ### Week 9 (15 Sep) — Fertilizer Knowledge Base
 Added comprehensive crop-wise fertilizer dosage and nutrient catalog.
 
+### Week 9 (17 Sep) — Advisory Display Modules
+Added farmer-facing crop advisory list and detailed recommendation views.
+
