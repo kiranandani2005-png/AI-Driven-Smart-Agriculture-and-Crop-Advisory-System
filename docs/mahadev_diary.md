@@ -123,3 +123,6 @@ Implemented interactive upload, camera capture, and result rendering for disease
 ### Week 9 (17 Sep) — Prediction Output Verification
 Added officer-side disease verification and inspection workflow.
 
+### Week 9 (18 Sep) — AI API Testing
+Added automated backend and detector test suites for disease predictions.
+
