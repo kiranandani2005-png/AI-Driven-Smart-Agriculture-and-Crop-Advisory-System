@@ -105,3 +105,6 @@ Added comprehensive crop-wise fertilizer dosage and nutrient catalog.
 ### Week 9 (17 Sep) — Advisory Display Modules
 Added farmer-facing crop advisory list and detailed recommendation views.
 
+### Week 9 (19 Sep) — Staff Advisory Review
+Added officer and admin review interfaces for farmer advisories.
+
