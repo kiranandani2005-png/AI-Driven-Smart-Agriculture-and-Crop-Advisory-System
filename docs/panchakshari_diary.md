@@ -108,3 +108,6 @@ Added farmer-facing crop advisory list and detailed recommendation views.
 ### Week 9 (19 Sep) — Staff Advisory Review
 Added officer and admin review interfaces for farmer advisories.
 
+### Week 10 (21 Sep) — Advisory Alert Testing
+Added automated tests for advisory calculations and HTTP weather alerts.
+
