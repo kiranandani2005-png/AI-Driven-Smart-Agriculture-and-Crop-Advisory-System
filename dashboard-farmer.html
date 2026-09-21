@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Agri Advisory | Farmer Dashboard</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=32">
+  <link rel="stylesheet" href="css/weather.css?v=5">
+  <link rel="stylesheet" href="css/features.css?v=14">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    // Fast client-side guard: enforce farmer session before rendering page
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_farmer");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_farmer") || "null");
+        if (!t || !u) { window.location.replace("farmer-login"); return; }
+        if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+        if (u.role === "admin") { window.location.replace("dashboard-admin.html"); return; }
+        if (u.role !== "farmer") { window.location.replace("farmer-login"); return; }
+      } catch (e) { window.location.replace("farmer-login"); }
+    })();
+    // Failsafe: the loading gate must never remain stuck on screen
+    window.setTimeout(function () {
+      var g = document.getElementById("authGate");
+      if (g && !g.classList.contains("hidden")) {
+        var m = document.getElementById("gateMsg");
+        if (m) { m.textContent = "Taking too long. Redirecting to login..."; }
+        window.location.replace("farmer-login");
+      }
+    }, 12000);
+  </script>
+</head>
+<body class="fd-body">
+
+  <!-- Clean loading state: disappears automatically after backend verification -->
+  <div class="fd-gate" id="authGate">
+    <div class="g-logo"><i class="fa-solid fa-seedling"></i></div>
+    <p class="g-title">Smart Agriculture</p>
+    <div class="spinner"></div>
+    <p class="g-sub" id="gateMsg">Verifying your session...</p>
+  </div>
+
+  <!-- ================= SIDEBAR ================= -->
+  <div class="fd-overlay" id="fdOverlay"></div>
+  <aside class="fd-sidebar" id="fdSidebar">
+    <div class="fd-brand">
+      <div class="blogo"><i class="fa-solid fa-leaf"></i></div>
+      <div class="btext">
+        <span class="btitle">Smart Agri Advisory</span>
+        <span class="bsub">Gokak, Karnataka</span>
+      </div>
+    </div>
+    <div class="fd-scroll">
+      <div class="fd-group" data-sa-i18n="navGrpOverview">Overview</div>
+      <nav id="navOverview" aria-label="Overview"></nav>
+      <div class="fd-group" data-sa-i18n="navGrpFeatures">Features</div>
+      <nav id="navServices" aria-label="Farm Features"></nav>
+      <nav id="navInfo" aria-label="Information" style="display:contents"></nav>
+    </div>
+    <div class="fd-userbox">
+      <div class="u">
+        <div class="av" id="sideAv">F</div>
+        <div>
+          <div class="nm" id="sideName">Farmer</div>
+          <div class="rl">Verified Farmer</div>
+        </div>
+      </div>
+      <button class="fd-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+    </div>
+  </aside>
+
+  <!-- ================= TOP HEADER ================= -->
+  <header class="fd-header ag-topbar">
+    <div class="ag-topbar-left">
+      <button class="fd-burger" id="fdBurger" aria-label="Open menu"><i class="fa-solid fa-bars"></i></button>
+      <nav class="ag-breadcrumb" aria-label="Breadcrumb">
+        <a href="#home" class="ag-crumb-home"><i class="fa-solid fa-house" aria-hidden="true"></i> <span data-sa-i18n="navHome">Home</span></a>
+        <span class="ag-crumb-sep" aria-hidden="true">/</span>
+        <span class="ag-crumb-cur" id="agCrumbCurrent" data-sa-i18n="crumbDashboard">Farmer Dashboard</span>
+      </nav>
+    </div>
+    <!-- Hidden compatibility elements for existing JS references -->
+    <span id="headName" style="display:none">Farmer</span>
+    <span id="headDate" style="display:none"></span>
+    <span id="greetWord" style="display:none"></span>
+    <span id="greetKannada" style="display:none"></span>
+    <span id="headFarmerName" style="display:none"></span>
+    <span id="headLocation" style="display:none"></span>
+    <span id="headDateText" style="display:none"></span>
+    <div class="fd-head-right ag-topbar-right">
+      <button class="fd-bell ag-bell-btn" id="fdBell" title="Notifications" aria-label="Notifications">
+        <i class="fa-regular fa-bell"></i>
+        <span class="badge ag-bell-dot" id="bellDot" style="display:none">0</span>
+      </button>
+      <div class="ag-lang-inline" role="group" aria-label="Language switch">
+        <button type="button" class="ag-lang-opt active" id="agLangEn" onclick="window.setFarmerLanguage('en')">English</button>
+        <span class="ag-lang-pipe" aria-hidden="true">/</span>
+        <button type="button" class="ag-lang-opt" id="agLangKn" onclick="window.setFarmerLanguage('kn')">ಕನ್ನಡ</button>
+        <span class="ag-lang-pipe" aria-hidden="true">/</span>
+        <button type="button" class="ag-lang-opt" id="agLangBoth" onclick="window.setFarmerLanguage('both')">Both</button>
+      </div>
+      <div class="fd-account-dropdown-wrap">
+        <button type="button" class="fd-account-btn ag-profile-btn" id="fdAccountBtn" onclick="window.toggleFarmerAccountMenu(event)" aria-label="Account menu">
+          <span class="fd-acc-av ag-profile-av" id="headAccAv">F</span>
+          <span class="fd-acc-name" id="headAccName" style="display:none">Farmer</span>
+          <i class="fa-solid fa-chevron-down fd-acc-arr"></i>
+        </button>
+        <div class="fd-acc-menu" id="fdAccMenu" style="display:none">
+          <div class="fd-acc-info">
+            <b id="menuFarmerName">Farmer</b>
+            <small id="menuFarmerPhone">Verified Account</small>
+          </div>
+          <div class="fd-acc-divider"></div>
+          <button type="button" class="fd-acc-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN ================= -->
+  <main class="fd-main">
+    <div id="fdError"></div>
+    <div id="pages">
+      <div class="fd-skel stat"></div>
+      <div class="fd-skel card"></div>
+      <div class="fd-skel line" style="width:60%"></div>
+    </div>
+  </main>
+
+  <div class="fd-toast" id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/sa-i18n.js?v=5"></script>
+  <script src="js/places-search.js?v=1"></script>
+  <script src="js/weather.js?v=7"></script>
+  <script src="js/advisory-farmer.js?v=3"></script>
+  <script src="js/features-farmer.js?v=29"></script>
+  <script src="js/community-farmer.js?v=4"></script>
+  <script src="js/dashboard-farmer.js?v=39"></script>
+  <script src="js/disease.js?v=7"></script>
+  <script src="js/mandi.js?v=25"></script>
+  <script src="js/schemes.js?v=21"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/tilt-effects.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+
+  <!-- Mobile Bottom Navigation Menu -->
+  <nav class="sa-bottom-nav" id="fdBottomNav" aria-label="Primary navigation">
+    <a href="#home" class="sa-bnav-item active" data-bnav="home">
+      <i class="fa-solid fa-house"></i>
+      <span data-sa-i18n="navHome">Home</span>
+    </a>
+    <a href="#disease" class="sa-bnav-item" data-bnav="disease">
+      <i class="fa-solid fa-camera"></i>
+      <span data-sa-i18n="navScan">Scan</span>
+    </a>
+    <a href="#cropmatch" class="sa-bnav-item" data-bnav="cropmatch">
+      <i class="fa-solid fa-seedling"></i>
+      <span data-sa-i18n="navAdvisor">Advisor</span>
+    </a>
+    <a href="#advisory" class="sa-bnav-item" data-bnav="advisory">
+      <i class="fa-solid fa-user"></i>
+      <span data-sa-i18n="navProfile">Profile</span>
+    </a>
+    <a href="#mandi" class="sa-bnav-item" data-bnav="mandi">
+      <i class="fa-solid fa-chart-line"></i>
+      <span data-sa-i18n="navPrices">Prices</span>
+    </a>
+  </nav>
+</body>
+</html>
