@@ -115,3 +115,6 @@ Added automated news ingestion and caching backend module.
 ### Week 10 (21 Sep) — OpenWeather & Agromet Integration
 Implemented weather retrieval and agro-meteorological advisory metrics.
 
+### Week 10 (22 Sep) — Location-Based Weather
+Added Karnataka district/taluk coordinate dataset for location queries.
+
