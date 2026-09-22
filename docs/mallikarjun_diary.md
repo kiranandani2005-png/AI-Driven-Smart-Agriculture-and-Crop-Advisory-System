@@ -99,3 +99,6 @@ Styled weather forecast cards, radar panels, and environmental gauges.
 ### Week 10 (21 Sep) — Farmer Dashboard Portal
 Built complete multi-section farmer dashboard HTML shell.
 
+### Week 10 (22 Sep) — Weather & Officer UI Prep
+Created officer dashboard portal for reviews, mandi, schemes, and store.
+
