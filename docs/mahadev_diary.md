@@ -129,3 +129,5 @@ Added automated backend and detector test suites for disease predictions.
 ### Week 10 (21 Sep) — Disease Reference Visuals
 Added reference pathology imagery batch 1/12.
 
+Added reference pathology imagery batch 2/12.
+
