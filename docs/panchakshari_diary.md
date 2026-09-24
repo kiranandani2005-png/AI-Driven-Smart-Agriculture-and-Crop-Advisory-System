@@ -111,3 +111,6 @@ Added officer and admin review interfaces for farmer advisories.
 ### Week 10 (21 Sep) — Advisory Alert Testing
 Added automated tests for advisory calculations and HTTP weather alerts.
 
+### Week 10 (24 Sep) — Advisory Relevance Review
+Added end-to-end advisory workflow verification scripts.
+
