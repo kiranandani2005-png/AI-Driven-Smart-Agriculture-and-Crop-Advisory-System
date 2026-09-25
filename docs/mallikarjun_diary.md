@@ -105,3 +105,6 @@ Created officer dashboard portal for reviews, mandi, schemes, and store.
 ### Week 10 (23 Sep) — Admin Portal Interface
 Built administrator dashboard for platform management and oversight.
 
+### Week 10 (25 Sep) — AgriStore Visual Assets
+Added product catalog photography batch 1/4.
+
