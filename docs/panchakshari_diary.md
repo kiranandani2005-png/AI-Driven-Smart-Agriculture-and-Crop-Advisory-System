@@ -114,3 +114,6 @@ Added automated tests for advisory calculations and HTTP weather alerts.
 ### Week 10 (24 Sep) — Advisory Relevance Review
 Added end-to-end advisory workflow verification scripts.
 
+### Week 10 (26 Sep) — Integration Verification
+Added automated tests for weather agromet and marketplace checkout flows.
+
