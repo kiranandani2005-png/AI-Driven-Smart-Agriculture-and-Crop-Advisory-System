@@ -127,3 +127,6 @@ Integrated weather forecasts, humidity, rainfall, and alerts with Flask API.
 ### Week 10 (25 Sep) — Weather Error Handling
 Added location search autocomplete with graceful fallback handling.
 
+### Week 10 (26 Sep) — Satellite Weather Inputs
+Configured ISRO MOSDAC satellite dataset parameters and bounding box.
+
