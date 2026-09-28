@@ -117,3 +117,6 @@ Added end-to-end advisory workflow verification scripts.
 ### Week 10 (26 Sep) — Integration Verification
 Added automated tests for weather agromet and marketplace checkout flows.
 
+### Week 11 (28 Sep) — Recommendation Engine Tuning
+Added scripts to build and inspect upgraded recommendation rules.
+
