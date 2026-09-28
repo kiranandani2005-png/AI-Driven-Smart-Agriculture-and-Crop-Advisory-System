@@ -131,3 +131,6 @@ Added reference pathology imagery batch 1/12.
 
 Added reference pathology imagery batch 2/12.
 
+### Week 11 (28 Sep) — Disease Visual Catalog
+Added reference pathology imagery batch 3/12.
+
