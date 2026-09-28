@@ -130,3 +130,6 @@ Added location search autocomplete with graceful fallback handling.
 ### Week 10 (26 Sep) — Satellite Weather Inputs
 Configured ISRO MOSDAC satellite dataset parameters and bounding box.
 
+### Week 11 (28 Sep) — Satellite Data Client
+Added MOSDAC REST client supporting dataset search and download metadata.
+
