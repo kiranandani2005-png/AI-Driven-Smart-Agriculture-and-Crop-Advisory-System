@@ -133,3 +133,6 @@ Configured ISRO MOSDAC satellite dataset parameters and bounding box.
 ### Week 11 (28 Sep) — Satellite Data Client
 Added MOSDAC REST client supporting dataset search and download metadata.
 
+### Week 11 (29 Sep) — Satellite Coverage Verification
+Added vegetation index coverage verification script for target regions.
+
