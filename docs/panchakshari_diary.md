@@ -120,3 +120,6 @@ Added automated tests for weather agromet and marketplace checkout flows.
 ### Week 11 (28 Sep) — Recommendation Engine Tuning
 Added scripts to build and inspect upgraded recommendation rules.
 
+### Week 11 (30 Sep) — Seasonal Calibration
+Added calibration checks for Kharif, Rabi, Summer, and year-round crops.
+
