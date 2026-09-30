@@ -111,3 +111,5 @@ Added product catalog photography batch 1/4.
 ### Week 11 (28 Sep) — Product Catalog Expansion
 Added product catalog photography batch 2/4.
 
+Added product catalog photography batch 3/4.
+
