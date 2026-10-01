@@ -136,3 +136,6 @@ Added MOSDAC REST client supporting dataset search and download metadata.
 ### Week 11 (29 Sep) — Satellite Coverage Verification
 Added vegetation index coverage verification script for target regions.
 
+### Week 11 (1 Oct) — Backend Advisory Data Flow
+Integrated satellite agromet metrics with weather and advisory endpoints.
+
