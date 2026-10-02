@@ -139,3 +139,6 @@ Added vegetation index coverage verification script for target regions.
 ### Week 11 (1 Oct) — Backend Advisory Data Flow
 Integrated satellite agromet metrics with weather and advisory endpoints.
 
+### Week 11 (2 Oct) — Telemetry & Event Flow
+Added client analytics helper for module usage reporting.
+
