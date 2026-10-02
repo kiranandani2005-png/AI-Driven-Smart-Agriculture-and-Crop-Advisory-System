@@ -136,3 +136,5 @@ Added reference pathology imagery batch 3/12.
 
 Added reference pathology imagery batch 4/12.
 
+Added reference pathology imagery batch 5/12.
+
