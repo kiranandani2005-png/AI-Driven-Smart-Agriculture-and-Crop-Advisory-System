@@ -142,3 +142,6 @@ Integrated satellite agromet metrics with weather and advisory endpoints.
 ### Week 11 (2 Oct) — Telemetry & Event Flow
 Added client analytics helper for module usage reporting.
 
+### Week 11 (3 Oct) — Advisory Workflow Review
+Connected staff management UI to role-protected backend endpoints.
+
