@@ -123,3 +123,6 @@ Added scripts to build and inspect upgraded recommendation rules.
 ### Week 11 (30 Sep) — Seasonal Calibration
 Added calibration checks for Kharif, Rabi, Summer, and year-round crops.
 
+### Week 11 (3 Oct) — Advisory Documentation & Catalogs
+Consolidated catalog expansion, variety injection, and Karnataka stats scripts.
+
