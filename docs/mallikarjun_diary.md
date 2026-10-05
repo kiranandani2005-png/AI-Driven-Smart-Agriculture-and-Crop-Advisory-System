@@ -121,3 +121,6 @@ Implemented unified tab navigation, KPI cards, and dashboard initialization.
 ### Week 11 (3 Oct) — Staff Dashboards Wiring
 Implemented officer and admin dashboard navigation and summary loaders.
 
+### Week 12 (5 Oct) — Frontend Module Integration
+Wired marketplace cart/checkout, fertilizer guide, and agri-news into farmer dashboard.
+
