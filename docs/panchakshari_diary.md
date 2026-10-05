@@ -126,3 +126,6 @@ Added calibration checks for Kharif, Rabi, Summer, and year-round crops.
 ### Week 11 (3 Oct) — Advisory Documentation & Catalogs
 Consolidated catalog expansion, variety injection, and Karnataka stats scripts.
 
+### Week 12 (5 Oct) — Module Testing Suite 1/11
+Added automated verification tests.
+
