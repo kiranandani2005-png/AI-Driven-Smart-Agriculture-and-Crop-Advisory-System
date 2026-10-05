@@ -145,3 +145,6 @@ Added client analytics helper for module usage reporting.
 ### Week 11 (3 Oct) — Advisory Workflow Review
 Connected staff management UI to role-protected backend endpoints.
 
+### Week 12 (5 Oct) — Backend Module Integration
+Patched management routes to unify user, scheme, and advisory administration.
+
