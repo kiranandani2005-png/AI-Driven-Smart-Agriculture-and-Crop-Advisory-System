@@ -124,3 +124,6 @@ Implemented officer and admin dashboard navigation and summary loaders.
 ### Week 12 (5 Oct) — Frontend Module Integration
 Wired marketplace cart/checkout, fertilizer guide, and agri-news into farmer dashboard.
 
+### Week 12 (6 Oct) — Live Dashboard Data
+Connected officer/admin dashboards to live feature management APIs.
+
