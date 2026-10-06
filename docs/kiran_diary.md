@@ -148,3 +148,6 @@ Connected staff management UI to role-protected backend endpoints.
 ### Week 12 (5 Oct) — Backend Module Integration
 Patched management routes to unify user, scheme, and advisory administration.
 
+### Week 12 (6 Oct) — Backend Response Verification
+Fixed dashboard summary counter aggregation queries.
+
