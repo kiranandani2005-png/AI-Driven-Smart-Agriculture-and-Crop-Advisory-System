@@ -141,3 +141,5 @@ Added reference pathology imagery batch 5/12.
 ### Week 12 (5 Oct) — Disease Assets Integration
 Added reference pathology imagery batch 6/12.
 
+Added reference pathology imagery batch 7/12.
+
