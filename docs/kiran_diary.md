@@ -154,3 +154,6 @@ Fixed dashboard summary counter aggregation queries.
 ### Week 12 (8 Oct) — Backend Integration Verification
 Updated district-taluk-hobli hierarchy resolution across APIs.
 
+### Week 12 (10 Oct) — Integration Demo Readiness
+Added tunnel utility for live external testing and demonstrations.
+
