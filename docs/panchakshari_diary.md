@@ -140,3 +140,6 @@ Added automated verification tests (batch 4/11).
 ### Week 12 (10 Oct) — Module-Level Testing
 Added automated verification tests (batch 5/11).
 
+### Week 13 (12 Oct) — Functional Testing
+Added automated verification tests (batch 6/11).
+
