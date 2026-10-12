@@ -133,3 +133,6 @@ Built interactive forum feed, post composer, comments, and voting.
 ### Week 12 (8 Oct) — Responsive Interface & Store UI
 Added government schemes explorer and officer AgriStore management UI.
 
+### Week 13 (12 Oct) — Frontend Functional Testing
+Added automated audits verifying responsive layout and broken links.
+
