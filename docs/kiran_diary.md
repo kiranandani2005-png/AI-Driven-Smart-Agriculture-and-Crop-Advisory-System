@@ -157,3 +157,6 @@ Updated district-taluk-hobli hierarchy resolution across APIs.
 ### Week 12 (10 Oct) — Integration Demo Readiness
 Added tunnel utility for live external testing and demonstrations.
 
+### Week 13 (13 Oct) — Database & Feature Testing
+Updated fertilizer feature handlers for reliable DB retrieval.
+
