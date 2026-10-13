@@ -136,3 +136,6 @@ Added government schemes explorer and officer AgriStore management UI.
 ### Week 13 (12 Oct) — Frontend Functional Testing
 Added automated audits verifying responsive layout and broken links.
 
+### Week 13 (13 Oct) — APMC Data Tooling
+Added canonical APMC dataset builders and date/DB inspection utilities.
+
