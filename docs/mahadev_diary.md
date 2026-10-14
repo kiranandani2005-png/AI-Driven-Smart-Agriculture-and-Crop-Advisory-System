@@ -148,3 +148,5 @@ Added reference pathology imagery batch 8/12.
 ### Week 13 (12 Oct) — AI Reference Verification
 Added reference pathology imagery batch 9/12.
 
+Added reference pathology imagery batch 10/12.
+
