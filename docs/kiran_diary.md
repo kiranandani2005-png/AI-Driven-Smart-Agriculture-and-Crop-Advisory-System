@@ -160,3 +160,6 @@ Added tunnel utility for live external testing and demonstrations.
 ### Week 13 (13 Oct) — Database & Feature Testing
 Updated fertilizer feature handlers for reliable DB retrieval.
 
+### Week 13 (14 Oct) — Weather & Feature API Testing
+Refined marketplace and scheme endpoint helper methods.
+
