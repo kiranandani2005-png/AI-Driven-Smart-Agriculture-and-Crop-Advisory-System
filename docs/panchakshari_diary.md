@@ -146,3 +146,6 @@ Added automated verification tests (batch 6/11).
 ### Week 13 (14 Oct) — Recommendation Output Testing
 Added automated verification tests (batch 7/11).
 
+### Week 13 (15 Oct) — Advisory & Market Review
+Added automated verification tests (batch 8/11).
+
