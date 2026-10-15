@@ -139,3 +139,6 @@ Added automated audits verifying responsive layout and broken links.
 ### Week 13 (13 Oct) — APMC Data Tooling
 Added canonical APMC dataset builders and date/DB inspection utilities.
 
+### Week 13 (15 Oct) — APMC Data Verification
+Added quick inspection utilities used to verify live mandi pricing output.
+
