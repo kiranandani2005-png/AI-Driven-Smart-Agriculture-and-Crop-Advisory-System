@@ -163,3 +163,6 @@ Updated fertilizer feature handlers for reliable DB retrieval.
 ### Week 13 (14 Oct) — Weather & Feature API Testing
 Refined marketplace and scheme endpoint helper methods.
 
+### Week 13 (16 Oct) — Backend Issue Fixes
+Resolved edge cases in dynamic crop and location resolvers.
+
