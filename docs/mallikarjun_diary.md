@@ -142,3 +142,6 @@ Added canonical APMC dataset builders and date/DB inspection utilities.
 ### Week 13 (15 Oct) — APMC Data Verification
 Added quick inspection utilities used to verify live mandi pricing output.
 
+### Week 13 (16 Oct) — UI Issue & Asset Fixes
+Added asset pipeline scripts for authentic crop and product photography.
+
