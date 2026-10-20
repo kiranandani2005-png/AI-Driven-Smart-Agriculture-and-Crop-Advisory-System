@@ -153,3 +153,6 @@ Added reference pathology imagery batch 10/12.
 ### Week 13 (17 Oct) — AI & Performance Review
 Added reference pathology imagery batch 11/12.
 
+### Week 14 (20 Oct) — Project Performance Review
+Completed disease reference pathology imagery upload (12/12).
+
