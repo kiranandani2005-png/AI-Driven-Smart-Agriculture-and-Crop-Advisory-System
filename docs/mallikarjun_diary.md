@@ -145,3 +145,6 @@ Added quick inspection utilities used to verify live mandi pricing output.
 ### Week 13 (16 Oct) — UI Issue & Asset Fixes
 Added asset pipeline scripts for authentic crop and product photography.
 
+### Week 14 (21 Oct) — Frontend Defect Fixes
+Consolidated UI patch utilities refining farmer dashboard and community views.
+
