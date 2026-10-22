@@ -148,3 +148,6 @@ Added asset pipeline scripts for authentic crop and product photography.
 ### Week 14 (21 Oct) — Frontend Defect Fixes
 Consolidated UI patch utilities refining farmer dashboard and community views.
 
+### Week 14 (22 Oct) — Frontend Screenshots & Polish
+Archived APMC sync and staff dashboard alignment scripts.
+
