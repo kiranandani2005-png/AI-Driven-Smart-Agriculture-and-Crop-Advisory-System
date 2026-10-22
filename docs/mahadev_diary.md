@@ -156,3 +156,6 @@ Added reference pathology imagery batch 11/12.
 ### Week 14 (20 Oct) — Project Performance Review
 Completed disease reference pathology imagery upload (12/12).
 
+### Week 14 (22 Oct) — AI Documentation & Hardening
+Consolidated plant-only gating, mildew CV rules, and fusion URL patch scripts.
+
