@@ -161,3 +161,6 @@ Completed full automated verification suite upload (11/11).
 ### Week 14 (22 Oct) — AI & Advisory Documentation
 Documented end-to-end validation findings across recommendation, weather, and market modules.
 
+### Week 14 (23 Oct) — User Guidance
+Prepared farmer and officer user guidance checklist covering core workflows.
+
