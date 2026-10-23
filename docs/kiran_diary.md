@@ -169,3 +169,6 @@ Resolved edge cases in dynamic crop and location resolvers.
 ### Week 13 (17 Oct) — Integration Performance Review
 Verified community API behavior and fallback data responses.
 
+### Week 14 (23 Oct) — Technical Documentation & i18n Prep
+Added language detection and localization middleware helper.
+
