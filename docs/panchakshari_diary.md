@@ -164,3 +164,6 @@ Documented end-to-end validation findings across recommendation, weather, and ma
 ### Week 14 (23 Oct) — User Guidance
 Prepared farmer and officer user guidance checklist covering core workflows.
 
+### Week 14 (24 Oct) — Presentation & Demonstration
+Verified live demo scripts and end-to-end walkthrough scenarios.
+
