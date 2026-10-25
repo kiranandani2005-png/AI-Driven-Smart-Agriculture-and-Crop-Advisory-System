@@ -167,3 +167,6 @@ Prepared farmer and officer user guidance checklist covering core workflows.
 ### Week 14 (24 Oct) — Presentation & Demonstration
 Verified live demo scripts and end-to-end walkthrough scenarios.
 
+### Week 14 (25 Oct) — Final Report & Viva Material
+Finalized testing summary, validation documentation, and viva preparation notes.
+
