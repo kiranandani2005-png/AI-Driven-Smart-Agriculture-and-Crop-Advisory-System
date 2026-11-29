@@ -151,3 +151,6 @@ Consolidated UI patch utilities refining farmer dashboard and community views.
 ### Week 14 (22 Oct) — Frontend Screenshots & Polish
 Archived APMC sync and staff dashboard alignment scripts.
 
+### Final Update (29 Nov) — Refreshed Visual Assets
+Added upgraded hero and feature photography across AgriSmart modules.
+
