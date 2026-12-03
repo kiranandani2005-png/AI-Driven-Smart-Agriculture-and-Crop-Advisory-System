@@ -170,3 +170,6 @@ Verified live demo scripts and end-to-end walkthrough scenarios.
 ### Week 14 (25 Oct) — Final Report & Viva Material
 Finalized testing summary, validation documentation, and viva preparation notes.
 
+### Final Update (3 Dec) — Kannada Fertilizer Catalog
+Added complete Kannada translation pack for crop fertilizer guidance and dosages.
+
