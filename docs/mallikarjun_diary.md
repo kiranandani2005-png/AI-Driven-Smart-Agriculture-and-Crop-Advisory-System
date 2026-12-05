@@ -154,3 +154,6 @@ Archived APMC sync and staff dashboard alignment scripts.
 ### Final Update (29 Nov) — Refreshed Visual Assets
 Added upgraded hero and feature photography across AgriSmart modules.
 
+### Final Update (5 Dec) — AgriStore Products Styling
+Added dedicated responsive stylesheet for standalone AgriStore catalog.
+
