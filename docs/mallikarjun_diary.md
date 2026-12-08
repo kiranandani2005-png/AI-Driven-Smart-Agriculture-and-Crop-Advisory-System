@@ -157,3 +157,6 @@ Added upgraded hero and feature photography across AgriSmart modules.
 ### Final Update (5 Dec) — AgriStore Products Styling
 Added dedicated responsive stylesheet for standalone AgriStore catalog.
 
+### Final Update (8 Dec) — AgriStore Products Catalog
+Launched dedicated products catalog page with category filtering and search.
+
