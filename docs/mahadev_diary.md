@@ -159,3 +159,6 @@ Completed disease reference pathology imagery upload (12/12).
 ### Week 14 (22 Oct) — AI Documentation & Hardening
 Consolidated plant-only gating, mildew CV rules, and fusion URL patch scripts.
 
+### Final Update (10 Dec) — Upgraded AI Training Pipeline
+Added upgraded transfer-learning trainer with improved augmentation and class balancing.
+
