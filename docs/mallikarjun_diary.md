@@ -160,3 +160,6 @@ Added dedicated responsive stylesheet for standalone AgriStore catalog.
 ### Final Update (8 Dec) — AgriStore Products Catalog
 Launched dedicated products catalog page with category filtering and search.
 
+### Final Update (12 Dec) — Mobile Home View
+Added streamlined mobile-first Smart Agri home experience.
+
