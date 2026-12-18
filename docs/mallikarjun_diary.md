@@ -163,3 +163,6 @@ Launched dedicated products catalog page with category filtering and search.
 ### Final Update (12 Dec) — Mobile Home View
 Added streamlined mobile-first Smart Agri home experience.
 
+### Final Update (18 Dec) — Kannada Frontend Localization
+Added client-side Kannada translation engine across dashboards and navigation.
+
