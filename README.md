@@ -1,86 +1,41 @@
-# SMARTAgri — Kiran Muttappa Andani (`Kiran` Branch)
+# SMARTAgri — AI-Driven Smart Agriculture & Micro-Crop Advisory System
 
-**GitHub:** `kiranandani2005-png` (`kiranandani2005@gmail.com`)  
-**Assigned Role:** Backend, MySQL Database, Weather API & System Integration  
-**Project:** AI-Driven Smart Agriculture & Micro-Crop Advisory System  
-**Timeline:** 20 July 2026 – 25 October 2026 (Weeks 1–14) + Latest Updates (Nov–Dec 2026)
+An integrated full-stack smart agriculture platform built for farmers, agricultural officers, and administrators. Combines **AI-based plant disease detection**, **personalized crop & fertilizer recommendations (FAO-56 & ICAR-backed)**, **real-time weather & MOSDAC agromet alerts**, **live APMC mandi market prices**, **bilingual English/Kannada support**, **direct AgriStore marketplace**, and a **unified farmer community forum**.
 
-> **Note:** This branch contains strictly **Kiran Muttappa Andani's** assigned modules, scripts, assets, and daily diary documentation. Switch to the [`main`](../../tree/main) branch to view the complete integrated SMARTAgri platform combining all 4 members' work.
+> Switch to any individual member branch to inspect **only that member's assigned code, modules, and diary work**. The `main` branch merges all four branches into the complete, latest integrated project (1381 project files).
 
-## Key Responsibilities
+## Team Members & Role Branches
 
-- Backend, MySQL Database, Weather API & System Integration
-- Detailed weekly progress log: [`docs/kiran_diary.md`](docs/kiran_diary.md)
+| Member | GitHub | Branch | Responsibility | Project Files | Diary Log |
+|--------|--------|--------|----------------|--------------|-----------|
+| **Kiran Muttappa Andani** | `kiranandani2005-png` | [`Kiran`](../../tree/Kiran) | Backend, MySQL Database, Weather API & System Integration | 101 | [`docs/kiran_diary.md`](docs/kiran_diary.md) |
+| **Mahadev Ramappa Naik** | `Mahadevnaik017` | [`Mahadev`](../../tree/Mahadev) | Project Lead; AI/ML, Plant-Disease Detection & System Methodology | 873 | [`docs/mahadev_diary.md`](docs/mahadev_diary.md) |
+| **Mallikarjun Vaddarganvi** | `Mallikarjunyv` | [`Mallikarjun`](../../tree/Mallikarjun) | Frontend/UI, Dashboard, APMC Market Prices & Commodity Information | 246 | [`docs/mallikarjun_diary.md`](docs/mallikarjun_diary.md) |
+| **Panchakshari Jogi** | `Panchakshari99` | [`Panchakshari`](../../tree/Panchakshari) | Crop Recommendation, Testing, Validation & Documentation | 161 | [`docs/panchakshari_diary.md`](docs/panchakshari_diary.md) |
 
-## Assigned Files (101 total)
+## System Modules
 
-- `.gitignore`
-- `app.py`
-- `backend/.env.example`
-- `backend/agristore_kn.py`
-- `backend/app.py`
-- `backend/auth.py`
-- `backend/check_tables.py`
-- `backend/cleanup_test_data.py`
-- `backend/community.py`
-- `backend/config.py`
-- `backend/database.py`
-- `backend/email_config.py`
-- `backend/features.py`
-- `backend/image_provider.py`
-- `backend/karnataka_agromet.py`
-- `backend/karnataka_places.py`
-- `backend/karnataka_places_dataset.json`
-- `backend/mailer.py`
-- `backend/management.py`
-- `backend/mosdac/check_evi_coverage.py`
-- `backend/mosdac/config.json`
-- `backend/mosdac/config_backup.json`
-- `backend/mosdac/mdapi.py`
-- `backend/mosdac_service.py`
-- `backend/news_sync.py`
-- `backend/payment_gateway.py`
-- `backend/requirements.txt`
-- `backend/sa_kn.py`
-- `backend/sa_lang.py`
-- `backend/seed_marketplace.py`
-- `backend/seed_schemes.py`
-- `backend/uploads/community_images/comm_01d01d1489704e1f.png`
-- `backend/uploads/community_images/comm_0c02aa66fba545cc.png`
-- `backend/uploads/community_images/comm_18c4a116b1cd43ad.png`
-- `backend/uploads/community_images/comm_2a5a60aaa9a64d7f.png`
-- `backend/uploads/community_images/comm_2eef00baa02f4616.png`
-- `backend/uploads/community_images/comm_35b1efc948d9493e.png`
-- `backend/uploads/community_images/comm_46e0bfb74acd42eb.png`
-- `backend/uploads/community_images/comm_5544fed785ae42a3.png`
-- `backend/uploads/community_images/comm_7868d58987ff44ab.png`
-- `backend/uploads/community_images/comm_950ea0122a854cd9.png`
-- `backend/uploads/community_images/comm_97d7fdcdd4fc4708.png`
-- `backend/uploads/community_images/comm_b9ba8a22f35f4dfc.png`
-- `backend/uploads/community_images/comm_ba3dedaf7d944669.png`
-- `backend/uploads/community_images/comm_bac8e184fff446a5.png`
-- `backend/uploads/community_images/comm_baeb04178e5e42dd.png`
-- `backend/uploads/community_images/comm_c4fd143541c44832.png`
-- `backend/uploads/community_images/comm_ca277c44202b4900.png`
-- `backend/uploads/community_images/comm_dc47dba24f7f47ad.png`
-- `backend/uploads/community_images/comm_e03d663cf3cb4b28.png`
-- `backend/uploads/community_images/comm_e6018cbda0a642ee.png`
-- `backend/uploads/community_images/comm_e601d78d57154b1a.png`
-- `backend/uploads/community_images/comm_eecd8ccb507c4d0a.png`
-- `backend/uploads/community_images/comm_f8d646ade5274dce.png`
-- `backend/uploads/community_images/comm_fe33aa0bb42b4f0b.png`
-- `backend/uploads/marketplace_images/listing45_staff1_5b61af49d2ecc303.png`
-- `backend/uploads/marketplace_images/listing46_staff1_beb27d186becbe6e.png`
-- `backend/uploads/marketplace_images/listing47_staff1_1a78f76575053f0e.png`
-- `backend/uploads/marketplace_images/listing48_staff1_5754b3887c9d1153.png`
-- `backend/uploads/marketplace_images/listing49_staff1_6149a70ec1ae0e98.png`
-- ... and 41 more files (datasets/images/assets)
+1. **Backend & System Integration (`Kiran`)** — Flask REST API (`backend/app.py`), RBAC authentication, MySQL/SQLite persistence (`backend/database.py`), OpenWeather & MOSDAC satellite agromet integration, payment gateway, community & marketplace APIs, bilingual runtime helpers (`sa_lang.py`, `sa_kn.py`, `agristore_kn.py`).
+2. **AI/ML Plant-Disease Detection (`Mahadev`)** — Transfer-learning MobileNetV2 pipeline (`backend/disease/`), upgraded training workflow (`train_upgraded.py`), multi-provider vision fusion (OpenCV, Gemini, OpenAI), ICAR pathology catalog, PlantVillage dataset & reference imagery, system architecture diagrams.
+3. **Frontend/UI & APMC Market Prices (`Mallikarjun`)** — Responsive Farmer/Officer/Admin dashboards, landing & auth pages, dedicated AgriStore catalog (`products.html`), mobile home view (`smart-agri-mobile-home.html`), live APMC mandi sync & commodity-image mapping, Kannada UI localization (`js/sa-i18n.js`).
+4. **Crop Recommendation, Testing & Validation (`Panchakshari`)** — Soil/climate crop recommendation engine (`backend/crop_recommendation_engine.py`), FAO-56 water requirement calculator, Karnataka crop & fertilizer catalogs (`fertilizer_kn.py`), advisory datasets, soil sample verification assets, automated unit/API/E2E test suites (`scripts/test_*.py`, `backend/*test*.py`).
 
-## Team Branches
+## Project Timeline
 
-| Member | GitHub | Branch | Role |
-|--------|--------|--------|------|
-| Kiran Muttappa Andani | `kiranandani2005-png` | [`Kiran`](../../tree/Kiran) | Backend, MySQL Database, Weather API & System Integration |
-| Mahadev Ramappa Naik | `Mahadevnaik017` | [`Mahadev`](../../tree/Mahadev) | Project Lead; AI/ML, Plant-Disease Detection & System Methodology |
-| Mallikarjun Vaddarganvi | `Mallikarjunyv` | [`Mallikarjun`](../../tree/Mallikarjun) | Frontend/UI, Dashboard, APMC Market Prices & Commodity Information |
-| Panchakshari Jogi | `Panchakshari99` | [`Panchakshari`](../../tree/Panchakshari) | Crop Recommendation, Testing, Validation & Documentation |
+- **Weeks 1–14 (20 July 2026 – 25 October 2026):** Structured development following the daily project progress reports in `docs/`.
+- **Latest Updates (November–December 2026):** Kannada bilingual support, upgraded disease model training pipeline, AgriStore products catalog, mobile home interface, refreshed visual assets, and dashboard refinements.
+
+## Quick Start
+
+```bash
+# 1. Install backend dependencies
+pip install -r backend/requirements.txt
+
+# 2. Configure environment variables
+cp backend/.env.example backend/.env
+
+# 3. Run the integrated application
+python run_production.py
+```
+
+> **Note:** Raw bulk dataset archives under `backend/disease/data/raw/` (14,000+ files) are excluded via `.gitignore` to keep the repository lightweight.
