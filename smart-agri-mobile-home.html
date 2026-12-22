@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Smart Agri Advisory — Gokak, Belagavi</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-outer: #dfeee1;
+      --bg-page: #f1f8f2;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f7fbf8;
+      --bg-chip: #e2f1e4;
+      --bg-nav: #ffffff;
+      --text-primary: #112416;
+      --text-secondary: #324b38;
+      --text-muted: #4b6551;
+      --border-color: #c6dcc9;
+      --border-strong: #9bc0a0;
+
+      /* Hero & actions */
+      --hero-bg: #14532d;
+      --hero-circle: rgba(255, 255, 255, 0.08);
+      --hero-text: #ffffff;
+      --hero-sub: #e6f4ea;
+      --btn-primary-bg: #facc15;
+      --btn-primary-bg-active: #eab308;
+      --btn-primary-text: #112416;
+      --btn-secondary-bg: rgba(255, 255, 255, 0.14);
+      --btn-secondary-border: rgba(255, 255, 255, 0.55);
+      --btn-secondary-text: #ffffff;
+
+      /* Category icon tinted squares */
+      --tint-grow-bg: #dcfce7;
+      --tint-grow-fg: #14532d;
+      --tint-sell-bg: #fef3c7;
+      --tint-sell-fg: #92400e;
+      --tint-info-bg: #dbeafe;
+      --tint-info-fg: #1e40af;
+
+      /* Status row tints */
+      --status-good-bg: #dcfce7;
+      --status-good-fg: #14532d;
+      --status-warn-bg: #fef3c7;
+      --status-warn-fg: #854d0e;
+
+      --whatsapp-bg: #15803d;
+      --whatsapp-text: #ffffff;
+      --badge-bg: #b91c1c;
+      --badge-text: #ffffff;
+      --focus-ring: #1d4ed8;
+      --toast-bg: #112416;
+      --toast-text: #ffffff;
+      --nav-active: #14532d;
+      --nav-active-bg: #dcfce7;
+    }
+
+    html[data-theme="dark"] {
+      --bg-outer: #08120b;
+      --bg-page: #0d1a11;
+      --bg-card: #14261a;
+      --bg-card-hover: #1a3122;
+      --bg-chip: #1c3524;
+      --bg-nav: #112116;
+      --text-primary: #f4faf5;
+      --text-secondary: #d4e8d8;
+      --text-muted: #a7c4ae;
+      --border-color: #274730;
+      --border-strong: #3c6949;
+
+      --hero-bg: #0f4424;
+      --hero-circle: rgba(255, 255, 255, 0.07);
+      --hero-text: #ffffff;
+      --hero-sub: #dcfce7;
+      --btn-primary-bg: #facc15;
+      --btn-primary-bg-active: #fde047;
+      --btn-primary-text: #112416;
+      --btn-secondary-bg: rgba(255, 255, 255, 0.12);
+      --btn-secondary-border: rgba(255, 255, 255, 0.6);
+      --btn-secondary-text: #ffffff;
+
+      --tint-grow-bg: #173d25;
+      --tint-grow-fg: #86efac;
+      --tint-sell-bg: #3f2e0f;
+      --tint-sell-fg: #fde047;
+      --tint-info-bg: #172f4f;
+      --tint-info-fg: #93c5fd;
+
+      --status-good-bg: #173d25;
+      --status-good-fg: #86efac;
+      --status-warn-bg: #3f2e0f;
+      --status-warn-fg: #fde047;
+
+      --whatsapp-bg: #16a34a;
+      --whatsapp-text: #05200e;
+      --badge-bg: #ef4444;
+      --badge-text: #ffffff;
+      --focus-ring: #facc15;
+      --toast-bg: #facc15;
+      --toast-text: #112416;
+      --nav-active: #86efac;
+      --nav-active-bg: #1c4429;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Noto Sans', 'Noto Sans Kannada', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-outer);
+      color: var(--text-primary);
+      line-height: 1.4;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Enforce sentence case globally (no all-caps labels) */
+    h1, h2, h3, h4, p, span, button, a {
+      text-transform: none;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    button, a {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    /* Centered mobile-first shell */
+    .app-shell {
+      width: 100%;
+      max-width: 460px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background-color: var(--bg-page);
+      border-left: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+      padding-bottom: 132px; /* room for floating WhatsApp + bottom nav */
+      position: relative;
+    }
+
+    @media (max-width: 460px) {
+      .app-shell {
+        border-left: none;
+        border-right: none;
+      }
+    }
+
+    .page-pad {
+      padding: 12px 14px 0;
+    }
+
+    /* 1. Header */
+    .top-header {
+      padding: 12px 14px 10px;
+      background-color: var(--bg-page);
+    }
+
+    .header-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .greeting-block {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .greeting-en {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .greeting-kn {
+      margin: 3px 0 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 0 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+
+    .icon-btn:active {
+      background-color: var(--bg-chip);
+    }
+
+    .bell-badge {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      min-width: 19px;
+      height: 19px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background-color: var(--badge-bg);
+      color: var(--badge-text);
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--bg-card);
+      line-height: 1;
+    }
+
+    .meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background-color: var(--bg-chip);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .meta-chip svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    /* 2. Hero Card */
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--hero-bg);
+      color: var(--hero-text);
+      border-radius: 16px;
+      border: 1px solid #0f3f21;
+      padding: 15px 15px 14px;
+      margin-bottom: 12px;
+    }
+
+    /* Subtle static circle pattern on the hero */
+    .hero-circles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .hero-circle-1 {
+      position: absolute;
+      width: 156px;
+      height: 156px;
+      border-radius: 50%;
+      border: 18px solid var(--hero-circle);
+      top: -54px;
+      right: -36px;
+    }
+
+    .hero-circle-2 {
+      position: absolute;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background-color: var(--hero-circle);
+      bottom: -38px;
+      right: 54px;
+    }
+
+    .hero-circle-3 {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 10px solid var(--hero-circle);
+      bottom: -24px;
+      left: -20px;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 6px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #fde68a;
+    }
+
+    .hero-advice {
+      margin: 0 0 13px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--hero-text);
+    }
+
+    .hero-actions {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-hero-primary {
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid #eab308;
+      background-color: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      font-size: 0.94rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-align: center;
+    }
+
+    .btn-hero-primary:active {
+      background-color: var(--btn-primary-bg-active);
+    }
+
+    .btn-hero-secondary {
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--btn-secondary-border);
+      background-color: var(--btn-secondary-bg);
+      color: var(--btn-secondary-text);
+      font-size: 0.94rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-align: center;
+    }
+
+    .btn-hero-secondary:active {
+      background-color: rgba(255, 255, 255, 0.24);
+    }
+
+    /* 3. One Status Card with 4 Tappable Rows */
+    .status-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .status-row {
+      width: 100%;
+      min-height: 54px;
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .status-row:last-child {
+      border-bottom: none;
+    }
+
+    .status-row:active {
+      background-color: var(--bg-card-hover);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .status-ic.weather { background: var(--tint-info-bg); color: var(--tint-info-fg); }
+    .status-ic.mandi { background: var(--tint-sell-bg); color: var(--tint-sell-fg); }
+    .status-ic.tasks { background: var(--tint-grow-bg); color: var(--tint-grow-fg); }
+    .status-ic.alerts { background: var(--status-good-bg); color: var(--status-good-fg); }
+
+    .status-label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .status-value {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .status-chevron {
+      color: var(--text-muted);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    /* 4. Three Grouped Sections of 2-Column Tiles */
+    .tile-section {
+      margin-bottom: 16px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 2px 8px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .section-kn {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .tool-tile {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 12px;
+      min-height: 104px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--text-primary);
+    }
+
+    .tool-tile:active {
+      background-color: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .tile-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .tile-icon-box.grow {
+      background-color: var(--tint-grow-bg);
+      color: var(--tint-grow-fg);
+    }
+
+    .tile-icon-box.sell {
+      background-color: var(--tint-sell-bg);
+      color: var(--tint-sell-fg);
+    }
+
+    .tile-icon-box.info {
+      background-color: var(--tint-info-bg);
+      color: var(--tint-info-fg);
+    }
+
+    .tile-name {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .tile-desc {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1.3;
+    }
+
+    /* Extras section at the end: Crop focus & Preferences */
+    .extras-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .extras-title {
+      margin: 0 0 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .crop-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .crop-pill {
+      min-height: 40px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-size: 0.86rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .crop-pill.active {
+      background-color: var(--hero-bg);
+      border-color: var(--hero-bg);
+      color: #ffffff;
+    }
+
+    .data-note {
+      margin: 0 2px 16px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    /* 5. Floating WhatsApp Help Button */
+    .whatsapp-wrap {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 460px;
+      padding: 0 14px;
+      pointer-events: none;
+      display: flex;
+      justify-content: flex-end;
+      z-index: 30;
+    }
+
+    .whatsapp-btn {
+      pointer-events: auto;
+      min-height: 46px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid #14532d;
+      background-color: var(--whatsapp-bg);
+      color: var(--whatsapp-text);
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+
+    /* Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 460px;
+      background-color: var(--bg-nav);
+      border-top: 1px solid var(--border-color);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      z-index: 40;
+    }
+
+    .nav-btn {
+      min-height: 50px;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 4px 2px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .nav-btn svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .nav-btn.active {
+      background-color: var(--nav-active-bg);
+      color: var(--nav-active);
+      font-weight: 700;
+    }
+
+    /* Short tap message bar (no decorative animation) */
+    .tap-message {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 420px;
+      width: calc(100% - 28px);
+      background-color: var(--toast-bg);
+      color: var(--toast-text);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 60;
+      border: 1px solid var(--border-strong);
+    }
+
+    .tap-message.visible {
+      display: flex;
+    }
+
+    @media (max-width: 360px) {
+      .hero-actions {
+        grid-template-columns: 1fr;
+      }
+      .tile-grid {
+        gap: 8px;
+      }
+      .tool-tile {
+        padding: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="tap-message" id="tapMessage" role="status" aria-live="polite">
+    <span id="tapMessageText"></span>
+  </div>
+
+  <div class="app-shell">
+    <!-- 1. Header -->
+    <header class="top-header">
+      <div class="header-top-row">
+        <div class="greeting-block">
+          <h1 class="greeting-en" id="greetingEn">Good evening, Mallikarjun 👋</h1>
+          <p class="greeting-kn" id="greetingKn">ಶುಭ ಸಂಜೆ, ಮಲ್ಲಿಕಾರ್ಜುನ — ನಿಮ್ಮ ಹೊಲಕ್ಕೆ ನಮ್ಮ ನೆರವು</p>
+        </div>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="langToggleBtn"
+            aria-label="Switch language between English and Kannada"
+            title="Switch language">
+            ಕನ್ನಡ
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="themeToggleBtn"
+            aria-label="Toggle light and dark mode"
+            title="Toggle light and dark mode">
+            <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg id="themeIconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="icon-btn"
+            id="bellBtn"
+            data-action-en="Opening 8 farm notifications…"
+            data-action-kn="8 ಕೃಷಿ ಸೂಚನೆಗಳನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ…"
+            aria-label="Notifications, 8 unread">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span class="bell-badge">8</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="meta-chips">
+        <span class="meta-chip" id="chipLocation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span id="locationText">Gokak, Belagavi, Karnataka</span>
+        </span>
+        <span class="meta-chip" id="chipDate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span id="dateText">Fri, 18 Dec 2026</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="page-pad">
+      <!-- 2. Hero Card: Today's advice for your farm -->
+      <section class="hero-card" aria-labelledby="heroHeading">
+        <div class="hero-circles" aria-hidden="true">
+          <div class="hero-circle-1"></div>
+          <div class="hero-circle-2"></div>
+          <div class="hero-circle-3"></div>
+        </div>
+        <div class="hero-content">
+          <p class="hero-eyebrow" id="heroHeading">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2z"></path>
+            </svg>
+            <span id="heroHeadingText">Today's advice for your farm</span>
+          </p>
+          <p class="hero-advice" id="heroAdviceText">Soil moisture is low. Irrigate tomorrow before 9 AM.</p>
+          <div class="hero-actions">
+            <button
+              type="button"
+              class="btn-hero-primary"
+              data-action-en="Opening Crop Advisor…"
+              data-action-kn="ಬೆಳೆ ಸಲಹೆಗಾರ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+              <span id="btnAskAdvisorText">Ask Crop Advisor</span>
+            </button>
+            <button
+              type="button"
+              class="btn-hero-secondary"
+              data-action-en="Opening leaf scanner…"
+              data-action-kn="ಎಲೆ ಸ್ಕ್ಯಾನರ್ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span id="btnScanLeafText">Scan a leaf</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. One Status Card with Four Tappable Rows -->
+      <section class="status-card" aria-label="Farm status summary">
+        <button
+          type="button"
+          class="status-row"
+          data-action-en="Opening Gokak Weather forecast…"
+          data-action-kn="ಗೋಕಾಕ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+          <span class="status-left">
+            <span class="status-ic weather" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v2m4.93.07l-1.41 1.41M20 12h2M6.34 6.34L4.93 4.93M2 12h2"></path>
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M17 18a4 4 0 0 0-8 0"></path>
+              </svg>
+            </span>
+            <span class="status-label" id="rowWeatherLabel">Weather</span>
+          </span>
+          <span class="status-right">
+            <span class="status-value" id="rowWeatherVal">29°C, partly cloudy</span>
+            <svg class="status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="status-row"
+          data-action-en="Opening Gokak APMC Mandi prices…"
+          data-action-kn="ಗೋಕಾಕ ಎಪಿಎಂಸಿ ಮಂಡಿ ದರ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+          <span class="status-left">
+            <span class="status-ic mandi" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                <polyline points="16 7 22 7 22 13"></polyline>
+              </svg>
+            </span>
+            <span class="status-label" id="rowMandiLabel">Mandi price</span>
+          </span>
+          <span class="status-right">
+            <span class="status-value" id="rowMandiVal">₹2,450/q</span>
+            <svg class="status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="status-row"
+          data-action-en="Opening Farm tasks…"
+          data-action-kn="ಕೃಷಿ ಕೆಲಸಗಳ ಪಟ್ಟಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+          <span class="status-left">
+            <span class="status-ic tasks" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 11l3 3L22 4"></path>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </span>
+            <span class="status-label" id="rowTasksLabel">Farm tasks</span>
+          </span>
+          <span class="status-right">
+            <span class="status-value" id="rowTasksVal">None</span>
+            <svg class="status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="status-row"
+          data-action-en="Opening Farm alerts…"
+          data-action-kn="ಕೃಷಿ ಎಚ್ಚರಿಕೆಗಳನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+          <span class="status-left">
+            <span class="status-ic alerts" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+            </span>
+            <span class="status-label" id="rowAlertsLabel">Alerts</span>
+          </span>
+          <span class="status-right">
+            <span class="status-value" id="rowAlertsVal">None</span>
+            <svg class="status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </button>
+      </section>
+
+      <!-- 4. Section 1: Grow your crop -->
+      <section class="tile-section" aria-labelledby="secGrowHeading">
+        <div class="section-head">
+          <h2 class="section-title" id="secGrowHeading">Grow your crop</h2>
+          <span class="section-kn" id="secGrowKn">ಬೆಳೆ ಬೆಳೆಸಿ</span>
+        </div>
+        <div class="tile-grid">
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Disease Detector…"
+            data-action-kn="ರೋಗ ಪತ್ತೆ ಸಾಧನ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box grow" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileDisease">Disease Detector</h3>
+              <p class="tile-desc" data-i18n="descDisease">Check leaf spots by photo</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Crop Advisor…"
+            data-action-kn="ಬೆಳೆ ಸಲಹೆಗಾರ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box grow" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 20h10"></path>
+                <path d="M10 20c5.5-2.5.8-6.4 3-10"></path>
+                <path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"></path>
+                <path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileCropAdvisor">Crop Advisor</h3>
+              <p class="tile-desc" data-i18n="descCropAdvisor">Best crops for your soil</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Fertilizer Guide…"
+            data-action-kn="ರಸಗೊಬ್ಬರ ಮಾರ್ಗದರ್ಶಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box grow" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 3h6"></path>
+                <path d="M10 3v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3"></path>
+                <path d="M7.5 14h9"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileFertilizer">Fertilizer Guide</h3>
+              <p class="tile-desc" data-i18n="descFertilizer">Right dose at right time</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Personal Advisory…"
+            data-action-kn="ವೈಯಕ್ತಿಕ ಸಲಹೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box grow" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                <path d="M9 14l2 2 4-4"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tilePersonal">Personal Advisory</h3>
+              <p class="tile-desc" data-i18n="descPersonal">Officer plan for your farm</p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. Section 2: Buy and sell -->
+      <section class="tile-section" aria-labelledby="secSellHeading">
+        <div class="section-head">
+          <h2 class="section-title" id="secSellHeading">Buy and sell</h2>
+          <span class="section-kn" id="secSellKn">ಕೊಳ್ಳಿ ಮತ್ತು ಮಾರಿ</span>
+        </div>
+        <div class="tile-grid">
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Agri Store…"
+            data-action-kn="ಕೃಷಿ ಮಳಿಗೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box sell" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l1-5h16l1 5"></path>
+                <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"></path>
+                <path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileStore">Agri Store</h3>
+              <p class="tile-desc" data-i18n="descStore">Buy seeds &amp; sell produce</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Mandi Rates…"
+            data-action-kn="ಮಂಡಿ ದರಗಳು ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box sell" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="20" x2="12" y2="10"></line>
+                <line x1="18" y1="20" x2="18" y2="4"></line>
+                <line x1="6" y1="20" x2="6" y2="16"></line>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileMandi">Mandi Rates</h3>
+              <p class="tile-desc" data-i18n="descMandi">Gokak &amp; nearby prices</p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. Section 3: Stay informed -->
+      <section class="tile-section" aria-labelledby="secInfoHeading">
+        <div class="section-head">
+          <h2 class="section-title" id="secInfoHeading">Stay informed</h2>
+          <span class="section-kn" id="secInfoKn">ಮಾಹಿತಿ ಪಡೆಯಿರಿ</span>
+        </div>
+        <div class="tile-grid">
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Weather…"
+            data-action-kn="ಹವಾಮಾನ ವರದಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box info" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileWeather">Weather</h3>
+              <p class="tile-desc" data-i18n="descWeather">7-day rain &amp; heat forecast</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Government Schemes…"
+            data-action-kn="ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box info" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 21h18"></path>
+                <path d="M5 21V10"></path>
+                <path d="M19 21V10"></path>
+                <path d="M9 21V10"></path>
+                <path d="M15 21V10"></path>
+                <polygon points="12 3 2 8 22 8 12 3"></polygon>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileSchemes">Government Schemes</h3>
+              <p class="tile-desc" data-i18n="descSchemes">Subsidies &amp; crop insurance</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Community Forum…"
+            data-action-kn="ರೈತರ ವೇದಿಕೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box info" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileForum">Community Forum</h3>
+              <p class="tile-desc" data-i18n="descForum">Ask officers &amp; farmers</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="tool-tile"
+            data-action-en="Opening Agriculture News…"
+            data-action-kn="ಕೃಷಿ ಸುದ್ದಿಗಳು ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+            <span class="tile-icon-box info" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+                <path d="M10 6h8"></path>
+                <path d="M10 10h8"></path>
+                <path d="M10 14h5"></path>
+              </svg>
+            </span>
+            <div>
+              <h3 class="tile-name" data-i18n="tileNews">Agriculture News</h3>
+              <p class="tile-desc" data-i18n="descNews">Local farming updates</p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <!-- Extras at the end: Gokak Crop Focus -->
+      <section class="extras-card" aria-label="Crop focus for Gokak">
+        <div class="extras-title">
+          <span id="cropFocusTitle">My crop focus in Gokak</span>
+          <span class="section-kn" id="cropFocusKn">ನನ್ನ ಬೆಳೆ ಆಯ್ಕೆ</span>
+        </div>
+        <div class="crop-pills" role="group" aria-label="Select crop focus">
+          <button type="button" class="crop-pill active" data-crop="maize" id="pillMaize">Maize (ಮೆಕ್ಕೆಜೋಳ)</button>
+          <button type="button" class="crop-pill" data-crop="sugarcane" id="pillSugarcane">Sugarcane (ಕಬ್ಬು)</button>
+          <button type="button" class="crop-pill" data-crop="onion" id="pillOnion">Onion (ಈರುಳ್ಳಿ)</button>
+        </div>
+      </section>
+
+      <p class="data-note" id="dataNote">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span id="dataNoteText">Sample data is shown for Gokak. Live weather and Gokak APMC mandi prices load from connected services.</span>
+      </p>
+    </main>
+  </div>
+
+  <!-- 5. Floating green WhatsApp help button -->
+  <div class="whatsapp-wrap">
+    <a
+      href="https://wa.me/919380448143?text=Hello%20Smart%20Agri%20Advisory%2C%20I%20need%20help%20for%20my%20Gokak%20farm."
+      target="_blank"
+      rel="noopener noreferrer"
+      class="whatsapp-btn"
+      id="whatsappBtn"
+      data-action-en="Opening WhatsApp help chat…"
+      data-action-kn="ವಾಟ್ಸಾಪ್ ಸಹಾಯ ಚಾಟ್ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12.04 2a9.93 9.93 0 0 0-8.46 15.16L2 22l5-1.3A9.94 9.94 0 1 0 12.04 2Zm5.8 14.08c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.11-.42-.14-.96-.32-1.65-.62-2.9-1.26-4.8-4.2-4.95-4.4-.15-.2-1.18-1.57-1.18-3s.75-2.12 1.02-2.42c.26-.3.58-.37.77-.37h.55c.18 0 .42-.07.65.5.24.58.82 2 .9 2.15.07.15.12.33.02.53-.1.2-.15.32-.3.5-.15.17-.31.38-.44.51-.15.15-.3.32-.13.62.17.3.76 1.26 1.64 2.04 1.12 1 2.07 1.31 2.37 1.46.3.15.47.12.64-.08.18-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.72.81 2.02.96.3.15.5.22.57.34.07.12.07.7-.17 1.38Z"/>
+      </svg>
+      <span id="whatsappText">Need help?</span>
+    </a>
+  </div>
+
+  <!-- 5. Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="Primary navigation">
+    <button type="button" class="nav-btn active" data-nav="home" data-action-en="Showing Home…" data-action-kn="ಮುಖಪುಟ ತೋರಿಸಲಾಗುತ್ತಿದೆ…">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+        <polyline points="9 22 9 12 15 12 15 22"></polyline>
+      </svg>
+      <span id="navHome">Home</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-nav="advisor" data-action-en="Opening Crop Advisor…" data-action-kn="ಬೆಳೆ ಸಲಹೆಗಾರ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20h9"></path>
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+      </svg>
+      <span id="navAdvisor">Advisor</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-nav="scan" data-action-en="Opening Leaf Scanner…" data-action-kn="ಎಲೆ ಸ್ಕ್ಯಾನರ್ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+        <circle cx="12" cy="13" r="4"></circle>
+      </svg>
+      <span id="navScan">Scan</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-nav="prices" data-action-en="Opening Gokak APMC Prices…" data-action-kn="ಗೋಕಾಕ ಮಂಡಿ ದರ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+        <polyline points="16 7 22 7 22 13"></polyline>
+      </svg>
+      <span id="navPrices">Prices</span>
+    </button>
+
+    <button type="button" class="nav-btn" data-nav="profile" data-action-en="Opening Mallikarjun's Profile…" data-action-kn="ಮಲ್ಲಿಕಾರ್ಜುನ ಅವರ ಪ್ರೊಫೈಲ್ ತೆರೆಯಲಾಗುತ್ತಿದೆ…">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </svg>
+      <span id="navProfile">Profile</span>
+    </button>
+  </nav>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const tapBox = document.getElementById("tapMessage");
+      const tapText = document.getElementById("tapMessageText");
+      const langBtn = document.getElementById("langToggleBtn");
+      const themeBtn = document.getElementById("themeToggleBtn");
+      const sunIcon = document.getElementById("themeIconSun");
+      const moonIcon = document.getElementById("themeIconMoon");
+
+      let currentLang = "en";
+      let currentCrop = "maize";
+      let tapTimer = null;
+
+      const CROPS = {
+        maize: {
+          adviceEn: "Soil moisture is low. Irrigate tomorrow before 9 AM.",
+          adviceKn: "ಮಣ್ಣಿನ ತೇವಾಂಶ ಕಡಿಮೆಯಿದೆ. ನಾಳೆ ಬೆಳಿಗ್ಗೆ 9 ಗಂಟೆಯೊಳಗೆ ನೀರು ಹಾಯಿಸಿ.",
+          priceEn: "₹2,450/q",
+          priceKn: "₹2,450/ಕ್ವಿಂ",
+          noteEn: "Switched crop focus to Maize.",
+          noteKn: "ಬೆಳೆ ಆಯ್ಕೆಯನ್ನು ಮೆಕ್ಕೆಜೋಳಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+        },
+        sugarcane: {
+          adviceEn: "Check lower sugarcane leaves for early rust spots and keep furrow moisture steady.",
+          adviceKn: "ಕಬ್ಬಿನ ಕೆಳಗಿನ ಎಲೆಗಳಲ್ಲಿ ತುಕ್ಕು ರೋಗ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮಣ್ಣಿನ ತೇವಾಂಶ ಕಾಪಾಡಿ.",
+          priceEn: "₹3,150/t",
+          priceKn: "₹3,150/ಟನ್",
+          noteEn: "Switched crop focus to Sugarcane.",
+          noteKn: "ಬೆಳೆ ಆಯ್ಕೆಯನ್ನು ಕಬ್ಬಿಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+        },
+        onion: {
+          adviceEn: "Clear field drainage before evening dew and avoid spraying during afternoon heat.",
+          adviceKn: "ಬಸಿಗಾಲುವೆ ಸ್ವಚ್ಛವಾಗಿಡಿ ಮತ್ತು ಮಧ್ಯಾಹ್ನದ ಬಿಸಿಲಿನಲ್ಲಿ ಸಿಂಪಡಣೆ ಮಾಡಬೇಡಿ.",
+          priceEn: "₹2,280/q",
+          priceKn: "₹2,280/ಕ್ವಿಂ",
+          noteEn: "Switched crop focus to Onion.",
+          noteKn: "ಬೆಳೆ ಆಯ್ಕೆಯನ್ನು ಈರುಳ್ಳಿಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+        }
+      };
+
+      const COPY = {
+        en: {
+          langToggle: "ಕನ್ನಡ",
+          greetingEn: "Good evening, Mallikarjun 👋",
+          greetingKn: "ಶುಭ ಸಂಜೆ, ಮಲ್ಲಿಕಾರ್ಜುನ — ನಿಮ್ಮ ಹೊಲಕ್ಕೆ ನಮ್ಮ ನೆರವು",
+          location: "Gokak, Belagavi, Karnataka",
+          date: "Fri, 18 Dec 2026",
+          heroHeading: "Today's advice for your farm",
+          btnAskAdvisor: "Ask Crop Advisor",
+          btnScanLeaf: "Scan a leaf",
+          rowWeatherLabel: "Weather",
+          rowWeatherVal: "29°C, partly cloudy",
+          rowMandiLabel: "Mandi price",
+          rowTasksLabel: "Farm tasks",
+          rowTasksVal: "None",
+          rowAlertsLabel: "Alerts",
+          rowAlertsVal: "None",
+          secGrowHeading: "Grow your crop",
+          secGrowKn: "ಬೆಳೆ ಬೆಳೆಸಿ",
+          secSellHeading: "Buy and sell",
+          secSellKn: "ಕೊಳ್ಳಿ ಮತ್ತು ಮಾರಿ",
+          secInfoHeading: "Stay informed",
+          secInfoKn: "ಮಾಹಿತಿ ಪಡೆಯಿರಿ",
+          tileCropAdvisor: "Crop Advisor",
+          descCropAdvisor: "Best crops for your soil",
+          tileFertilizer: "Fertilizer Guide",
+          descFertilizer: "Right dose at right time",
+          tileDisease: "Disease Detector",
+          descDisease: "Check leaf spots by photo",
+          tilePersonal: "Personal Advisory",
+          descPersonal: "Officer plan for your farm",
+          tileStore: "Agri Store",
+          descStore: "Buy seeds & sell produce",
+          tileMandi: "Mandi Rates",
+          descMandi: "Gokak & nearby prices",
+          tileWeather: "Weather",
+          descWeather: "7-day rain & heat forecast",
+          tileSchemes: "Government Schemes",
+          descSchemes: "Subsidies & crop insurance",
+          tileNews: "Agriculture News",
+          descNews: "Local farming updates",
+          tileForum: "Community Forum",
+          descForum: "Ask officers & farmers",
+          cropFocusTitle: "My crop focus in Gokak",
+          cropFocusKn: "ನನ್ನ ಬೆಳೆ ಆಯ್ಕೆ",
+          dataNoteText: "Sample data is shown for Gokak. Live weather and Gokak APMC mandi prices load from connected services.",
+          whatsappText: "Need help?",
+          navHome: "Home",
+          navAdvisor: "Advisor",
+          navScan: "Scan",
+          navPrices: "Prices",
+          navProfile: "Profile"
+        },
+        kn: {
+          langToggle: "EN",
+          greetingEn: "ಶುಭ ಸಂಜೆ, ಮಲ್ಲಿಕಾರ್ಜುನ 👋",
+          greetingKn: "Good evening, Mallikarjun — Gokak Farm",
+          location: "ಗೋಕಾಕ, ಬೆಳಗಾವಿ, ಕರ್ನಾಟಕ",
+          date: "ಶುಕ್ರ, 18 ಡಿಸೆಂ 2026",
+          heroHeading: "ಇಂದಿನ ನಿಮ್ಮ ಹೊಲದ ಸಲಹೆ",
+          btnAskAdvisor: "ಬೆಳೆ ಸಲಹೆ ಕೇಳಿ",
+          btnScanLeaf: "ಎಲೆ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+          rowWeatherLabel: "ಹವಾಮಾನ",
+          rowWeatherVal: "29°C, ಭಾಗಶಃ ಮೋಡ",
+          rowMandiLabel: "ಗೋಕಾಕ ಎಪಿಎಂಸಿ ದರ",
+          rowTasksLabel: "ಹೊಲದ ಕೆಲಸಗಳು",
+          rowTasksVal: "ಬಾಕಿ ಇಲ್ಲ",
+          rowAlertsLabel: "ಎಚ್ಚರಿಕೆಗಳು",
+          rowAlertsVal: "ಯಾವುದೂ ಇಲ್ಲ",
+          secGrowHeading: "ಬೆಳೆ ಬೆಳೆಸಿ",
+          secGrowKn: "Grow your crop",
+          secSellHeading: "ಕೊಳ್ಳಿ ಮತ್ತು ಮಾರಿ",
+          secSellKn: "Buy and sell",
+          secInfoHeading: "ಮಾಹಿತಿ ಪಡೆಯಿರಿ",
+          secInfoKn: "Stay informed",
+          tileCropAdvisor: "ಬೆಳೆ ಸಲಹೆಗಾರ",
+          descCropAdvisor: "ನಿಮ್ಮ ಮಣ್ಣಿಗೆ ಸೂಕ್ತ ಬೆಳೆ",
+          tileFertilizer: "ರಸಗೊಬ್ಬರ ಮಾರ್ಗದರ್ಶಿ",
+          descFertilizer: "ಸರಿಯಾದ ಪ್ರಮಾಣ ಮತ್ತು ಸಮಯ",
+          tileDisease: "ರೋಗ ಪತ್ತೆ",
+          descDisease: "ಫೋಟೋದಿಂದ ಎಲೆ ರೋಗ ಗುರುತಿಸಿ",
+          tilePersonal: "ವೈಯಕ್ತಿಕ ಸಲಹೆ",
+          descPersonal: "ಅಧಿಕಾರಿಗಳ ಬೆಳೆ ಯೋಜನೆ",
+          tileStore: "ಕೃಷಿ ಮಳಿಗೆ",
+          descStore: "ಬೀಜ ಖರೀದಿ ಮತ್ತು ಉತ್ಪನ್ನ ಮಾರಾಟ",
+          tileMandi: "ಮಂಡಿ ದರಗಳು",
+          descMandi: "ಗೋಕಾಕ ಮತ್ತು ಹತ್ತಿರದ ದರ",
+          tileWeather: "ಹವಾಮಾನ",
+          descWeather: "7 ದಿನಗಳ ಮಳೆ ಮತ್ತು ಬಿಸಿಲು",
+          tileSchemes: "ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು",
+          descSchemes: "ಸಬ್ಸಿಡಿ ಮತ್ತು ಬೆಳೆ ವಿಮೆ",
+          tileNews: "ಕೃಷಿ ಸುದ್ದಿಗಳು",
+          descNews: "ಸ್ಥಳೀಯ ಕೃಷಿ ಮಾಹಿತಿ",
+          tileForum: "ರೈತರ ವೇದಿಕೆ",
+          descForum: "ಅಧಿಕಾರಿಗಳು ಮತ್ತು ರೈತರೊಂದಿಗೆ ಚರ್ಚೆ",
+          cropFocusTitle: "ಗೋಕಾಕದಲ್ಲಿ ನನ್ನ ಬೆಳೆ ಆಯ್ಕೆ",
+          cropFocusKn: "My crop focus",
+          dataNoteText: "ಗೋಕಾಕ ಪ್ರದೇಶದ ಮಾದರಿ ಮಾಹಿತಿ ತೋರಿಸಲಾಗಿದೆ. ಲೈವ್ ಹವಾಮಾನ ಮತ್ತು ಎಪಿಎಂಸಿ ದರಗಳು ಸೇವೆಗಳಿಂದ ಲೋಡ್ ಆಗುತ್ತವೆ.",
+          whatsappText: "ಸಹಾಯ ಬೇಕೇ?",
+          navHome: "ಮುಖಪುಟ",
+          navAdvisor: "ಸಲಹೆ",
+          navScan: "ಸ್ಕ್ಯಾನ್",
+          navPrices: "ದರಗಳು",
+          navProfile: "ಪ್ರೊಫೈಲ್"
+        }
+      };
+
+      function showTapMessage(msg) {
+        tapText.textContent = msg;
+        tapBox.classList.add("visible");
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(function () {
+          tapBox.classList.remove("visible");
+        }, 2200);
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang;
+        root.setAttribute("data-lang", lang);
+        root.setAttribute("lang", lang === "kn" ? "kn" : "en");
+        const c = COPY[lang];
+        const crop = CROPS[currentCrop];
+
+        langBtn.textContent = c.langToggle;
+        document.getElementById("greetingEn").textContent = c.greetingEn;
+        document.getElementById("greetingKn").textContent = c.greetingKn;
+        document.getElementById("locationText").textContent = c.location;
+        document.getElementById("dateText").textContent = c.date;
+        document.getElementById("heroHeadingText").textContent = c.heroHeading;
+        document.getElementById("heroAdviceText").textContent = lang === "kn" ? crop.adviceKn : crop.adviceEn;
+        document.getElementById("btnAskAdvisorText").textContent = c.btnAskAdvisor;
+        document.getElementById("btnScanLeafText").textContent = c.btnScanLeaf;
+
+        document.getElementById("rowWeatherLabel").textContent = c.rowWeatherLabel;
+        document.getElementById("rowWeatherVal").textContent = c.rowWeatherVal;
+        document.getElementById("rowMandiLabel").textContent = c.rowMandiLabel;
+        document.getElementById("rowMandiVal").textContent = lang === "kn" ? crop.priceKn : crop.priceEn;
+        document.getElementById("rowTasksLabel").textContent = c.rowTasksLabel;
+        document.getElementById("rowTasksVal").textContent = c.rowTasksVal;
+        document.getElementById("rowAlertsLabel").textContent = c.rowAlertsLabel;
+        document.getElementById("rowAlertsVal").textContent = c.rowAlertsVal;
+
+        document.getElementById("secGrowHeading").textContent = c.secGrowHeading;
+        document.getElementById("secGrowKn").textContent = c.secGrowKn;
+        document.getElementById("secSellHeading").textContent = c.secSellHeading;
+        document.getElementById("secSellKn").textContent = c.secSellKn;
+        document.getElementById("secInfoHeading").textContent = c.secInfoHeading;
+        document.getElementById("secInfoKn").textContent = c.secInfoKn;
+
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          const key = el.getAttribute("data-i18n");
+          if (c[key]) el.textContent = c[key];
+        });
+
+        document.getElementById("cropFocusTitle").textContent = c.cropFocusTitle;
+        document.getElementById("cropFocusKn").textContent = c.cropFocusKn;
+        document.getElementById("dataNoteText").textContent = c.dataNoteText;
+        document.getElementById("whatsappText").textContent = c.whatsappText;
+
+        document.getElementById("navHome").textContent = c.navHome;
+        document.getElementById("navAdvisor").textContent = c.navAdvisor;
+        document.getElementById("navScan").textContent = c.navScan;
+        document.getElementById("navPrices").textContent = c.navPrices;
+        document.getElementById("navProfile").textContent = c.navProfile;
+      }
+
+      function applyTheme(theme) {
+        root.setAttribute("data-theme", theme);
+        if (theme === "dark") {
+          sunIcon.style.display = "block";
+          moonIcon.style.display = "none";
+        } else {
+          sunIcon.style.display = "none";
+          moonIcon.style.display = "block";
+        }
+      }
+
+      // Initialize theme from system preference
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        applyTheme("dark");
+      } else {
+        applyTheme("light");
+      }
+
+      langBtn.addEventListener("click", function () {
+        const next = currentLang === "en" ? "kn" : "en";
+        applyLanguage(next);
+        showTapMessage(next === "kn" ? "ಕನ್ನಡ ಭಾಷೆ ಆಯ್ಕೆಯಾಗಿದೆ" : "Switched to English");
+      });
+
+      themeBtn.addEventListener("click", function () {
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next);
+        showTapMessage(
+          currentLang === "kn"
+            ? (next === "dark" ? "ಡಾರ್ಕ್ ಮೋಡ್ ಆನ್ ಆಗಿದೆ" : "ಲೈಟ್ ಮೋಡ್ ಆನ್ ಆಗಿದೆ")
+            : (next === "dark" ? "Switched to dark mode" : "Switched to light mode")
+        );
+      });
+
+      // Short tap messages for interactive buttons, rows, tiles, and links
+      document.querySelectorAll("[data-action-en]").forEach(function (el) {
+        el.addEventListener("click", function (e) {
+          if (el.classList.contains("nav-btn")) {
+            document.querySelectorAll(".nav-btn").forEach(function (n) { n.classList.remove("active"); });
+            el.classList.add("active");
+          }
+          if (el.id === "whatsappBtn") {
+            e.preventDefault();
+          }
+          const msg = currentLang === "kn" ? el.getAttribute("data-action-kn") : el.getAttribute("data-action-en");
+          showTapMessage(msg);
+        });
+      });
+
+      // Crop focus selector at end
+      document.querySelectorAll(".crop-pill").forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          document.querySelectorAll(".crop-pill").forEach(function (p) { p.classList.remove("active"); });
+          pill.classList.add("active");
+          currentCrop = pill.getAttribute("data-crop");
+          const crop = CROPS[currentCrop];
+          document.getElementById("heroAdviceText").textContent = currentLang === "kn" ? crop.adviceKn : crop.adviceEn;
+          document.getElementById("rowMandiVal").textContent = currentLang === "kn" ? crop.priceKn : crop.priceEn;
+          showTapMessage(currentLang === "kn" ? crop.noteKn : crop.noteEn);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

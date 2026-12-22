@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Products | Smart Agri</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Kannada:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/css/products.css?v=1">
+</head>
+<body>
+
+  <!-- Fixed Frosted Top Navigation -->
+  <header class="sa-nav" id="saNav">
+    <div class="sa-nav-inner">
+      <a href="/products" class="sa-brand" aria-label="Smart Agri Home">
+        <span class="sa-brand-mark"><i class="fa-solid fa-leaf"></i></span>
+        <span class="sa-brand-text">SMART AGRI</span>
+      </a>
+
+      <nav class="sa-nav-links" aria-label="Primary navigation">
+        <a href="#hero" data-i18n="navHome">Home</a>
+        <a href="#products" class="active" data-i18n="navProducts">Products</a>
+        <a href="#ai-tools" data-i18n="navTools">AI Tools</a>
+        <a href="#faq" data-i18n="navFaq">FAQ</a>
+        <a href="#support" data-i18n="navSupport">Support</a>
+      </nav>
+
+      <div class="sa-nav-actions">
+        <a href="/farmer-login" class="sa-nav-pill" data-i18n="navPortal">Farmer Portal</a>
+        <button type="button" class="sa-lang-btn" id="saLangToggle" aria-label="Switch language">
+          <i class="fa-solid fa-globe"></i>
+          <span id="saLangLabel">ಕನ್ನಡ</span>
+        </button>
+        <button type="button" class="sa-burger" id="saBurger" aria-label="Open menu">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="sa-mobile-menu" id="saMobileMenu">
+      <a href="#hero" data-i18n="navHome">Home</a>
+      <a href="#products" data-i18n="navProducts">Products</a>
+      <a href="#ai-tools" data-i18n="navTools">AI Tools</a>
+      <a href="#faq" data-i18n="navFaq">FAQ</a>
+      <a href="#support" data-i18n="navSupport">Support</a>
+      <a href="/farmer-login" class="sa-mobile-cta" data-i18n="navPortal">Farmer Portal</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Banner -->
+    <section class="sa-hero" id="hero">
+      <img src="/images/hero-paddy-karnataka.jpg" alt="Smart Agriculture green paddy field" class="sa-hero-bg">
+      <div class="sa-hero-overlay"></div>
+      <div class="sa-hero-content">
+        <h1 data-i18n="heroTitle">Products</h1>
+        <p data-i18n="heroSub">Verified seeds, fertilizers, farm tools, and irrigation equipment for modern farming.</p>
+      </div>
+    </section>
+
+    <!-- Products Grid Section -->
+    <section class="sa-products-section" id="products">
+      <div class="sa-container">
+        <div class="sa-filter-bar" id="saFilterBar" role="tablist" aria-label="Filter products by category">
+          <button type="button" class="sa-filter-pill active" data-cat="ALL" data-i18n="catAll">All</button>
+          <button type="button" class="sa-filter-pill" data-cat="Fertilizers" data-i18n="catFert">Fertilizers</button>
+          <button type="button" class="sa-filter-pill" data-cat="Seeds" data-i18n="catSeeds">Seeds</button>
+          <button type="button" class="sa-filter-pill" data-cat="Organic" data-i18n="catOrg">Organic &amp; Bio</button>
+          <button type="button" class="sa-filter-pill" data-cat="Tools" data-i18n="catTools">Tools &amp; Machinery</button>
+          <button type="button" class="sa-filter-pill" data-cat="Irrigation" data-i18n="catIrrig">Irrigation</button>
+          <button type="button" class="sa-filter-pill" data-cat="Crop Produce" data-i18n="catProduce">Crop Produce</button>
+        </div>
+
+        <div class="sa-grid" id="saProductsGrid" aria-live="polite">
+          <div class="sa-loader" id="saLoader">
+            <span class="sa-spinner" aria-hidden="true"></span>
+            <span data-i18n="loading">Loading products…</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compact AI Tools Strip (Smart Agri Platform Modules) -->
+    <section class="sa-tools-section" id="ai-tools">
+      <div class="sa-container">
+        <div class="sa-tools-head">
+          <span class="sa-eyebrow" data-i18n="toolsEyebrow">Smart Agri Platform</span>
+          <h2 data-i18n="toolsTitle">Digital Farming Tools</h2>
+          <p data-i18n="toolsSub">Free decision-support tools included in the Farmer Portal.</p>
+        </div>
+
+        <div class="sa-tools-grid">
+          <a href="/farmer-login" class="sa-tool-card">
+            <div class="sa-tool-img">
+              <img src="/images/feature-disease-detect.jpg" alt="AI Disease Detector" loading="lazy">
+            </div>
+            <div class="sa-tool-body">
+              <h3 data-i18n="toolDisease">AI Disease Detector</h3>
+              <p data-i18n="toolDiseaseD">Scan leaf photos for instant crop disease guidance.</p>
+            </div>
+          </a>
+
+          <a href="/farmer-login" class="sa-tool-card">
+            <div class="sa-tool-img">
+              <img src="/images/feature-crop-match.jpg" alt="Crop Advisor" loading="lazy">
+            </div>
+            <div class="sa-tool-body">
+              <h3 data-i18n="toolCrop">Crop Advisor</h3>
+              <p data-i18n="toolCropD">Find the best crops for your soil and season.</p>
+            </div>
+          </a>
+
+          <a href="/farmer-login" class="sa-tool-card">
+            <div class="sa-tool-img">
+              <img src="/images/feature-mandi-market.jpg" alt="APMC Mandi Rates" loading="lazy">
+            </div>
+            <div class="sa-tool-body">
+              <h3 data-i18n="toolMandi">APMC Mandi Rates</h3>
+              <p data-i18n="toolMandiD">Check daily commodity prices across Karnataka markets.</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Royal Blue FAQ Section -->
+    <section class="sa-faq-section" id="faq">
+      <div class="sa-container sa-faq-layout">
+        <div class="sa-faq-intro">
+          <span class="sa-faq-eyebrow">FAQ's</span>
+          <h2 data-i18n="faqTitle">Frequently Asked Questions</h2>
+          <p data-i18n="faqSub">Quick answers about our verified agricultural products, pricing, and smart farming tools.</p>
+          <div class="sa-faq-badge">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span data-i18n="faqBadge">Verified Government &amp; Cooperative Rates</span>
+          </div>
+        </div>
+
+        <div class="sa-accordion" id="saAccordion">
+          <!-- Accordion items injected by products.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Service & Support Section -->
+    <section class="sa-support-section" id="support">
+      <div class="sa-container sa-support-inner">
+        <span class="sa-eyebrow" data-i18n="supEyebrow">Get in touch</span>
+        <h2 data-i18n="supTitle">Service And Support</h2>
+        <p class="sa-support-text" data-i18n="supText">
+          Product orders, advisory support, and verified agricultural guidance are available through the Smart Agri Portal and authorized Raitha Samparka Kendra partners.
+        </p>
+        <a id="saWhatsappLink" href="https://wa.me/919380448143" target="_blank" rel="noopener noreferrer" class="sa-phone-link">
+          <i class="fa-brands fa-whatsapp"></i>
+          <span id="saSupportPhone">+91 93804 48143</span>
+        </a>
+
+        <div class="sa-support-media">
+          <img src="/images/hero-farmer-field.jpg" alt="Smart Agriculture field support" loading="lazy">
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Full-Width Dark Footer Banner -->
+  <footer class="sa-footer">
+    <img src="/images/hero-paddy-karnataka.jpg" alt="" class="sa-footer-bg" aria-hidden="true">
+    <div class="sa-footer-overlay"></div>
+    <div class="sa-footer-content">
+      <h2 data-i18n="footerTitle">Grow Smarter, Not Harder.</h2>
+      <p data-i18n="footerSub">Discover innovative tools and verified inputs that simplify farming while maximizing yields.</p>
+
+      <div class="sa-socials" aria-label="Quick links">
+        <a href="#hero" aria-label="Home" title="Home"><i class="fa-solid fa-house"></i></a>
+        <a href="#products" aria-label="Products" title="Products"><i class="fa-solid fa-box-open"></i></a>
+        <a href="/farmer-login" aria-label="Farmer Portal" title="Farmer Portal"><i class="fa-solid fa-tractor"></i></a>
+        <a id="saFooterWa" href="https://wa.me/919380448143" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Support" title="WhatsApp Support"><i class="fa-brands fa-whatsapp"></i></a>
+      </div>
+
+      <div class="sa-footer-legal">
+        <span>Smart Agriculture Platform</span>
+        <span aria-hidden="true">•</span>
+        <a href="/privacy-policy">Privacy Policy</a>
+        <span aria-hidden="true">•</span>
+        <a href="/terms-conditions">Terms</a>
+        <span aria-hidden="true">•</span>
+        <a href="/contact-legal">Contact</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Floating Cart Pill (bottom-right) -->
+  <button type="button" class="sa-cart-pill" id="saCartPill" style="display:none" aria-label="Open cart">
+    <span class="sa-cart-count" id="saCartCount">0</span>
+    <span class="sa-cart-icon"><i class="fa-solid fa-cart-shopping"></i></span>
+    <span class="sa-cart-label" data-i18n="cartLabel">Cart</span>
+  </button>
+
+  <!-- Cart Drawer -->
+  <div class="sa-drawer-backdrop" id="saCartBackdrop" style="display:none"></div>
+  <aside class="sa-drawer" id="saCartDrawer" aria-label="Shopping cart" style="display:none">
+    <div class="sa-drawer-head">
+      <h3 data-i18n="cartTitle">Your Selected Products</h3>
+      <button type="button" class="sa-icon-close" id="saCartClose" aria-label="Close cart">&times;</button>
+    </div>
+    <div class="sa-drawer-body" id="saCartItems"></div>
+    <div class="sa-drawer-foot">
+      <div class="sa-cart-total-row">
+        <span data-i18n="cartTotal">Estimated Total</span>
+        <strong id="saCartTotal">Rs. 0.00 INR</strong>
+      </div>
+      <a href="/farmer-login" class="sa-drawer-cta" data-i18n="cartCheckout">Continue in Farmer Portal</a>
+    </div>
+  </aside>
+
+  <!-- Product Detail Modal -->
+  <div class="sa-modal-wrap" id="saProductModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="saModalTitle">
+    <div class="sa-modal-backdrop" id="saModalBackdrop"></div>
+    <div class="sa-modal-box">
+      <button type="button" class="sa-modal-close" id="saModalClose" aria-label="Close">&times;</button>
+      <div class="sa-modal-img-wrap">
+        <img id="saModalImg" src="" alt="">
+      </div>
+      <div class="sa-modal-body">
+        <span class="sa-modal-cat" id="saModalCat"></span>
+        <h3 id="saModalTitle"></h3>
+        <div class="sa-modal-price" id="saModalPrice"></div>
+        <p class="sa-modal-desc" id="saModalDesc"></p>
+        <div class="sa-modal-meta" id="saModalMeta"></div>
+        <button type="button" class="sa-modal-add" id="saModalAddBtn"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/products.js?v=1"></script>
+</body>
+</html>
