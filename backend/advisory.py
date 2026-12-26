@@ -1686,12 +1686,12 @@ def _advisory_detail(conn, advisory_id, include_deleted=False):
             t_date = t.get("due_date", now_ts[:10])
             conn.execute(
                 """INSERT INTO advisory_tasks
-                   (advisory_id, farmer_id, stage_name, title, task_title, activity_type, task_type,
-                    description, due_date, target_date, water_liters, status, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (advisory_id, farmer_id, stage_name, title, activity_type,
+                    description, due_date, water_liters, status, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (advisory_id, row["farmer_id"], t.get("stage_name", "General"),
-                 t_title, t_title, t_type, t_type,
-                 t.get("description", ""), t_date, t_date,
+                 t_title, t_type,
+                 t.get("description", ""), t_date,
                  t.get("water_liters"), t.get("status", "pending"), now_ts, now_ts)
             )
         conn.commit()
@@ -1895,12 +1895,12 @@ def farmer_advisory_create(user):
         t_date = task.get("due_date", now_ts[:10])
         conn.execute(
             """INSERT INTO advisory_tasks
-               (advisory_id, farmer_id, stage_name, title, task_title, activity_type, task_type,
-                description, due_date, target_date, water_liters, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (advisory_id, farmer_id, stage_name, title, activity_type,
+                description, due_date, water_liters, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (advisory_id, user["id"], task.get("stage_name", "General"),
-             t_title, t_title, t_type, t_type,
-             task.get("description", ""), t_date, t_date,
+             t_title, t_type,
+             task.get("description", ""), t_date,
              task.get("water_liters"), task.get("status", "pending"), now_ts, now_ts)
         )
 
@@ -3624,38 +3624,57 @@ def farmer_home_overview(user):
 
     # 1. Farmer profile info
     u_row = conn.execute("SELECT id, name, email, phone, location FROM users WHERE id=?", (farmer_id,)).fetchone()
-    farmer_name = (u_row["name"] if u_row and u_row["name"] else user.get("name", "Farmer"))
-    location_name = (u_row["location"] if u_row and u_row["location"] and u_row["location"] != "-" else None) or user.get("location") or "Dharwad, Karnataka"
+    user_dict = dict(user)
+    farmer_name = (u_row["name"] if u_row and u_row["name"] else user_dict.get("name", "Farmer"))
+    location_name = (u_row["location"] if u_row and u_row["location"] and u_row["location"] != "-" else None) or user_dict.get("location") or "Dharwad, Karnataka"
 
     # 2. Latest active advisories & crop
     adv_row = conn.execute(
-        "SELECT id, crop_name, location_name, plant_variety, planting_date FROM personal_advisories WHERE farmer_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1",
+        "SELECT id, crop_name, location_name, latitude, longitude, plant_variety, planting_date FROM personal_advisories WHERE farmer_id=? AND status!='deleted' ORDER BY id DESC LIMIT 1",
         (farmer_id,)
     ).fetchone()
     featured_crop = (adv_row["crop_name"] if adv_row and adv_row["crop_name"] else "Sona Masuri (Paddy/Rice)")
 
     # 3. Resilient weather
     weather_info = {
-        "temperature": "28°C",
-        "condition": "Partly Cloudy",
-        "rainfall_forecast": "10% Chance • Clear Skies",
-        "humidity": "64%",
-        "wind_speed": "12 km/h",
+        "temperature": None,
+        "condition": None,
+        "rainfall_forecast": None,
+        "humidity": None,
+        "wind_speed": None,
         "location": location_name,
-        "available": True
+        "provider": "Open-Meteo",
+        "available": False,
+        "message": "Live weather unavailable",
     }
     try:
-        from karnataka_agromet import fetch_weather_with_resilient_fallback
-        w_res = fetch_weather_with_resilient_fallback(15.4589, 75.0078, location_name)
-        if w_res and w_res.get("data"):
+        from openmeteo_service import fetch_openmeteo_bundle
+        adv_lat = adv_row["latitude"] if adv_row and adv_row["latitude"] is not None else None
+        adv_lon = adv_row["longitude"] if adv_row and adv_row["longitude"] is not None else None
+        short_loc = (location_name or "").replace("→", ",").replace("—", ",").split(",")[0].strip()
+        w_res = fetch_openmeteo_bundle(latitude=adv_lat, longitude=adv_lon, place_name=short_loc)
+        if w_res and w_res.get("status") == "success" and w_res.get("data"):
             cur = w_res["data"].get("current", {})
-            temp = cur.get("temperature_2m") or cur.get("temp")
-            cond = cur.get("weather_desc") or cur.get("condition") or "Partly Cloudy"
-            rain = cur.get("precipitation") or 0.0
-            weather_info["temperature"] = f"{int(round(temp))}°C" if temp is not None else "28°C"
-            weather_info["condition"] = str(cond).title()
-            weather_info["rainfall_forecast"] = f"{rain} mm precipitation • " + ("Rain expected" if rain > 2 else "No heavy rain expected today")
-            weather_info["humidity"] = f"{cur.get('relative_humidity_2m', 64)}%"
+            temp = cur.get("temperature_2m")
+            hum = cur.get("relative_humidity_2m")
+            wind = cur.get("wind_speed_10m")
+            cond = cur.get("condition")
+            rain = cur.get("precipitation")
+            resolved_loc = (w_res.get("location") or {}).get("name") or short_loc or location_name
+            weather_info = {
+                "temperature": f"{int(round(temp))}°C" if temp is not None else None,
+                "condition": str(cond) if cond else None,
+                "rainfall_forecast": f"{rain} mm precipitation" if rain is not None else None,
+                "humidity": f"{hum}%" if hum is not None else None,
+                "wind_speed": f"{wind} km/h" if wind is not None else None,
+                "location": resolved_loc,
+                "provider": "Open-Meteo",
+                "available": temp is not None,
+                "message": None,
+            }
+        elif w_res and w_res.get("message"):
+            weather_info["message"] = w_res["message"]
+            weather_info["error_code"] = w_res.get("error_code")
     except Exception:
         pass
 
@@ -3694,12 +3713,11 @@ def farmer_home_overview(user):
 
     # 5. Farm Activities / Tasks from advisory_tasks
     task_rows = conn.execute(
-        """SELECT id, advisory_id, task_title, task_type, target_date, status, description, created_at,
-                  title, activity_type, due_date
+        """SELECT id, advisory_id, title, activity_type, due_date, status, description, created_at
              FROM advisory_tasks
             WHERE farmer_id=?
             ORDER BY CASE status WHEN 'pending' THEN 1 ELSE 2 END,
-                     COALESCE(due_date, target_date) ASC, id DESC
+                     due_date ASC, id DESC
             LIMIT 15""",
         (farmer_id,)
     ).fetchall()
@@ -3707,9 +3725,9 @@ def farmer_home_overview(user):
     tasks = []
     for tr in task_rows:
         t_id = tr["id"]
-        t_title = tr["title"] or tr["task_title"] or "Farm Activity"
-        t_type = tr["activity_type"] or tr["task_type"] or "general"
-        t_due = tr["due_date"] or tr["target_date"] or (tr["created_at"][:10] if tr["created_at"] else "2026-11-01")
+        t_title = tr["title"] or "Farm Activity"
+        t_type = tr["activity_type"] or "general"
+        t_due = tr["due_date"] or (tr["created_at"][:10] if tr["created_at"] else "2026-11-01")
         t_desc = tr["description"] or ""
         t_stat = tr["status"] or "pending"
         tasks.append({
@@ -3800,21 +3818,20 @@ def farmer_home_overview(user):
 def farmer_list_all_tasks(user):
     conn = get_conn()
     rows = conn.execute(
-        """SELECT id, advisory_id, task_title, task_type, target_date, status, description, created_at,
-                  title, activity_type, due_date
+        """SELECT id, advisory_id, title, activity_type, due_date, status, description, created_at
              FROM advisory_tasks
             WHERE farmer_id=?
             ORDER BY CASE status WHEN 'pending' THEN 1 ELSE 2 END,
-                     COALESCE(due_date, target_date) ASC, id DESC""",
+                     due_date ASC, id DESC""",
         (user["id"],)
     ).fetchall()
     tasks = []
     for tr in rows:
         tasks.append({
             "id": tr["id"],
-            "title": tr["title"] or tr["task_title"] or "Farm Activity",
-            "type": tr["activity_type"] or tr["task_type"] or "general",
-            "due_date": tr["due_date"] or tr["target_date"] or "",
+            "title": tr["title"] or "Farm Activity",
+            "type": tr["activity_type"] or "general",
+            "due_date": tr["due_date"] or "",
             "description": tr["description"] or "",
             "status": tr["status"] or "pending"
         })
@@ -3848,18 +3865,18 @@ def farmer_create_task(user):
         cur_adv = conn.execute(
             """INSERT INTO personal_advisories
                (farmer_id, crop_name, status, location_name, advisory_type, created_at, updated_at)
-               VALUES (?, 'General Farm Operations', 'active', ?, 'general', ?, ?)""",
-            (user["id"], user.get("location") or "Karnataka", now_ts, now_ts)
+               VALUES (?, 'General Farm Operations', 'ready_for_review', ?, 'general', ?, ?)""",
+            (user["id"], dict(user).get("location") or "Karnataka", now_ts, now_ts)
         )
         advisory_id = cur_adv.lastrowid
 
     stage_name = (data.get("stage_name") or "Field Management").strip()
     cur = conn.execute(
         """INSERT INTO advisory_tasks
-           (farmer_id, advisory_id, stage_name, title, task_title, activity_type, task_type,
-            due_date, target_date, description, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
-        (user["id"], advisory_id, stage_name, title, title, activity_type, norm_type, due_date, due_date, description, now_ts, now_ts)
+           (farmer_id, advisory_id, stage_name, title, activity_type,
+            due_date, description, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (user["id"], advisory_id, stage_name, title, activity_type, due_date, description, now_ts, now_ts)
     )
     new_id = cur.lastrowid
     conn.commit()
