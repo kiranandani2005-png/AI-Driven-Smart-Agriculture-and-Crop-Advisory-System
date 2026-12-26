@@ -14,6 +14,10 @@ import re
 import datetime
 import urllib.request
 import urllib.parse
+import urllib.error
+import threading
+import zlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "smart_agri.db")
 
@@ -3557,22 +3561,976 @@ COMMODITY_VALUATION_PROFILES = {
     }
 }
 
+def _now_ts():
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _safe_float(val):
+    """Parse numeric price strings safely; reject blanks, NaN, inf, or <= 0."""
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        f = float(val)
+        return round(f, 2) if (f > 0 and f == f and abs(f) != float("inf")) else None
+    s = str(val).strip().replace(",", "").replace("₹", "").replace("Rs.", "").replace("Rs", "").strip()
+    if not s:
+        return None
+    try:
+        f = float(s)
+        return round(f, 2) if (f > 0 and f == f and abs(f) != float("inf")) else None
+    except ValueError:
+        return None
+
+
+def _normalize_arrival_date(raw_val):
+    """Normalize API arrival dates (DD/MM/YYYY, YYYY-MM-DD, DD-MM-YYYY, etc.) to YYYY-MM-DD."""
+    if not raw_val:
+        return ""
+    s = str(raw_val).strip()
+    if len(s) >= 10 and re.match(r"^\d{4}-\d{2}-\d{2}", s):
+        return s[:10]
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d %b %Y", "%d %B %Y"):
+        try:
+            return datetime.datetime.strptime(s[:20], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return ""
+
+
+def _load_config():
+    try:
+        import config as _cfg
+        return _cfg
+    except Exception:
+        return None
+
+
+def _get_sync_state(provider="data_gov", conn=None):
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT * FROM mandi_sync_state WHERE provider = ?", (provider,)).fetchone()
+        return dict(row) if row else None
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        if close_when_done:
+            conn.close()
+
+
+def _set_sync_state(provider, status, message, records_synced=0, last_arrival_date=None, success=False, conn=None):
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    ts = _now_ts()
+    try:
+        existing = conn.execute("SELECT last_success_at, last_arrival_date FROM mandi_sync_state WHERE provider = ?", (provider,)).fetchone()
+        prev_success = existing[0] if existing else None
+        prev_arrival = existing[1] if existing else None
+        conn.execute(
+            """INSERT INTO mandi_sync_state (provider, last_attempt_at, last_success_at, last_status, last_message, last_arrival_date, records_synced)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(provider) DO UPDATE SET
+                 last_attempt_at = excluded.last_attempt_at,
+                 last_success_at = CASE WHEN ? THEN excluded.last_success_at ELSE mandi_sync_state.last_success_at END,
+                 last_status = excluded.last_status,
+                 last_message = excluded.last_message,
+                 last_arrival_date = COALESCE(excluded.last_arrival_date, mandi_sync_state.last_arrival_date),
+                 records_synced = CASE WHEN ? THEN excluded.records_synced ELSE mandi_sync_state.records_synced END""",
+            (
+                provider,
+                ts,
+                ts if success else prev_success,
+                status,
+                message,
+                last_arrival_date or prev_arrival,
+                int(records_synced or 0),
+                1 if success else 0,
+                1 if success else 0,
+            )
+        )
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        if close_when_done:
+            conn.close()
+
+
+def should_auto_sync(provider="data_gov"):
+    """True if configured and last successful sync is missing or older than MANDI_SYNC_TTL_MINUTES."""
+    cfg = _load_config()
+    if not cfg or not getattr(cfg, "DATA_GOV_API_KEY", ""):
+        return False
+    ttl_min = max(1, int(getattr(cfg, "MANDI_SYNC_TTL_MINUTES", 15)))
+    st = _get_sync_state(provider)
+    if not st or not st.get("last_success_at"):
+        # Avoid hammering API immediately after a recent failure/rate-limit
+        if st and st.get("last_attempt_at") and st.get("last_status") in ("rate_limited", "auth_error", "error"):
+            try:
+                last_att = datetime.datetime.strptime(st["last_attempt_at"][:19], "%Y-%m-%d %H:%M:%S")
+                if (datetime.datetime.now() - last_att).total_seconds() < 120:
+                    return False
+            except ValueError:
+                pass
+        return True
+    try:
+        last_ok = datetime.datetime.strptime(st["last_success_at"][:19], "%Y-%m-%d %H:%M:%S")
+        return (datetime.datetime.now() - last_ok).total_seconds() >= (ttl_min * 60)
+    except ValueError:
+        return True
+
+
+def _datagov_fetch(resource_id, state="", district="", market="", commodity="", limit=500, offset=0, timeout_override=None):
+    """Fetch structured JSON records from official Government of India data.gov.in AGMARKNET API."""
+    cfg = _load_config()
+    api_key = getattr(cfg, "DATA_GOV_API_KEY", "") if cfg else ""
+    if not api_key:
+        return [], "missing_api_key", "DATA_GOV_API_KEY is not configured in backend/.env."
+
+    timeout_sec = float(timeout_override if timeout_override is not None else (getattr(cfg, "DATA_GOV_TIMEOUT_SEC", 12.0) if cfg else 12.0))
+    base_url = f"https://api.data.gov.in/resource/{resource_id}"
+    params = {
+        "api-key": api_key,
+        "format": "json",
+        "limit": int(limit),
+        "offset": int(offset),
+    }
+    if state and state.lower() != "all":
+        params["filters[state]"] = state
+    if district and district.lower() not in ("all", "gokak"):
+        params["filters[district]"] = district
+    if market and market.lower() != "all":
+        params["filters[market]"] = market
+    if commodity and commodity.lower() != "all":
+        params["filters[commodity]"] = commodity
+
+    url = f"{base_url}?{urllib.parse.urlencode(params)}"
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "SmartAgriculturePlatform/2.0", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+            records = payload.get("records") or []
+            if not isinstance(records, list):
+                return [], "invalid_response", "Unexpected response schema from data.gov.in."
+            return records, None, None
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return [], "auth_error", f"data.gov.in rejected DATA_GOV_API_KEY (HTTP {e.code}). Verify the key in backend/.env."
+        if e.code == 429:
+            return [], "rate_limited", "data.gov.in returned HTTP 429 (Too Many Requests). Please retry shortly or verify your own API key."
+        return [], "http_error", f"data.gov.in returned HTTP {e.code}."
+    except Exception as exc:
+        return [], "network_error", f"Could not reach data.gov.in AGMARKNET API: {exc}"
+
+
+def _parse_datagov_record(rec, source_label="data.gov.in (AGMARKNET Live API)"):
+    """Normalize raw data.gov.in AGMARKNET record fields (case-insensitive across datasets)."""
+    if not isinstance(rec, dict):
+        return None
+    low = {str(k).strip().lower(): v for k, v in rec.items()}
+    commodity = str(low.get("commodity") or "").strip()
+    market = str(low.get("market") or "").strip()
+    if not commodity or not market:
+        return None
+
+    modal_p = _safe_float(low.get("modal_price"))
+    min_p = _safe_float(low.get("min_price"))
+    max_p = _safe_float(low.get("max_price"))
+    if modal_p is None:
+        if min_p and max_p:
+            modal_p = round((min_p + max_p) / 2.0, 2)
+        else:
+            return None
+    if min_p is None:
+        min_p = modal_p
+    if max_p is None:
+        max_p = modal_p
+    if min_p > max_p:
+        min_p, max_p = max_p, min_p
+
+    arrival_date = _normalize_arrival_date(low.get("arrival_date") or low.get("price_date") or low.get("reported_date"))
+    if not arrival_date:
+        arrival_date = datetime.datetime.now().strftime("%Y-%m-%d")
+
+    return {
+        "commodity": commodity,
+        "variety": str(low.get("variety") or "Standard").strip() or "Standard",
+        "grade": str(low.get("grade") or "").strip(),
+        "market": market,
+        "district": str(low.get("district") or "").strip(),
+        "state": str(low.get("state") or "Karnataka").strip() or "Karnataka",
+        "min_price": min_p,
+        "max_price": max_p,
+        "modal_price": modal_p,
+        "arrival_date": arrival_date,
+        "source": source_label,
+        "is_live": 1,
+    }
+
+
+def upsert_mandi_history_rows(parsed_rows, conn=None):
+    """Persist validated real market price rows into mandi_price_history (deduplicated by date & source)."""
+    if not parsed_rows:
+        return 0
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    ts = _now_ts()
+    saved = 0
+    try:
+        for r in parsed_rows:
+            if not r or not r.get("commodity") or not r.get("market") or not r.get("modal_price"):
+                continue
+            conn.execute(
+                """INSERT INTO mandi_price_history (
+                       commodity, variety, grade, market, district, state,
+                       min_price, max_price, modal_price, arrival_date, source, is_live, synced_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(commodity, variety, market, state, arrival_date, source) DO UPDATE SET
+                       grade = excluded.grade,
+                       district = excluded.district,
+                       min_price = excluded.min_price,
+                       max_price = excluded.max_price,
+                       modal_price = excluded.modal_price,
+                       is_live = excluded.is_live,
+                       synced_at = excluded.synced_at""",
+                (
+                    r["commodity"],
+                    r.get("variety") or "Standard",
+                    r.get("grade") or "",
+                    r["market"],
+                    r.get("district") or "",
+                    r.get("state") or "Karnataka",
+                    float(r["min_price"]) if r.get("min_price") is not None else float(r["modal_price"]),
+                    float(r["max_price"]) if r.get("max_price") is not None else float(r["modal_price"]),
+                    float(r["modal_price"]),
+                    r["arrival_date"],
+                    r.get("source") or "data.gov.in (AGMARKNET Live API)",
+                    int(r.get("is_live", 1)),
+                    ts,
+                )
+            )
+            saved += 1
+        conn.commit()
+    finally:
+        if close_when_done:
+            conn.close()
+    return saved
+
+
+_CEDA_CACHE = {"commodities": None, "geographies": None}
+
+
+def fetch_ceda_prices(commodity, state="Karnataka", district="", market="", start_date="", end_date=""):
+    """Optional CEDA Ashoka University v1 AGMARKNET API client (used only when CEDA_API_KEY is configured)."""
+    cfg = _load_config()
+    api_key = getattr(cfg, "CEDA_API_KEY", "") if cfg else ""
+    if not api_key:
+        return [], "missing_api_key", "CEDA_API_KEY is not configured."
+
+    base = getattr(cfg, "CEDA_API_BASE_URL", "https://api.ceda.ashoka.edu.in/v1").rstrip("/")
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "SmartAgriculturePlatform/2.0",
+    }
+
+    def _get_json(path):
+        req = urllib.request.Request(f"{base}{path}", headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+    def _post_json(path, body):
+        req = urllib.request.Request(
+            f"{base}{path}",
+            data=json.dumps(body).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+    try:
+        if _CEDA_CACHE["commodities"] is None:
+            _CEDA_CACHE["commodities"] = _get_json("/agmarknet/commodities")
+        if _CEDA_CACHE["geographies"] is None:
+            _CEDA_CACHE["geographies"] = _get_json("/agmarknet/geographies")
+
+        comm_list = _CEDA_CACHE["commodities"]
+        if isinstance(comm_list, dict):
+            comm_list = comm_list.get("output", {}).get("data") or comm_list.get("data") or comm_list.get("commodities") or []
+        c_low = (commodity or "").strip().lower()
+        comm_id = None
+        comm_name = commodity
+        for item in (comm_list or []):
+            name = str(item.get("commodity_name") or item.get("name") or "").strip()
+            if name.lower() == c_low or (c_low and c_low in name.lower()):
+                comm_id = item.get("commodity_id") or item.get("id")
+                comm_name = name or commodity
+                if name.lower() == c_low:
+                    break
+
+        if not end_date:
+            end_date = datetime.datetime.now().strftime("%Y-%m-%d")
+        if not start_date:
+            start_date = (datetime.datetime.now() - datetime.timedelta(days=120)).strftime("%Y-%m-%d")
+
+        geo_list = _CEDA_CACHE["geographies"]
+        if isinstance(geo_list, dict):
+            geo_list = geo_list.get("output", {}).get("data") or geo_list.get("data") or geo_list.get("geographies") or []
+        state_id = None
+        st_low = (state or "Karnataka").strip().lower()
+        for g in (geo_list or []):
+            s_name = str(g.get("census_state_name") or g.get("state_name") or g.get("state") or "").strip()
+            if s_name.lower() == st_low:
+                state_id = g.get("census_state_id") or g.get("state_id") or g.get("id")
+                break
+
+        payload = {
+            "commodity_id": comm_id if comm_id is not None else commodity,
+            "start_date": start_date,
+            "end_date": end_date,
+        }
+        if state_id is not None:
+            payload["state_id"] = state_id
+        else:
+            payload["state"] = state
+
+        raw = _post_json("/agmarknet/prices", payload)
+        rows = raw.get("output", {}).get("data") if isinstance(raw, dict) else None
+        if rows is None and isinstance(raw, dict):
+            rows = raw.get("data") or raw.get("records") or []
+        parsed = []
+        for rec in (rows or []):
+            if not isinstance(rec, dict):
+                continue
+            dt = _normalize_arrival_date(rec.get("date") or rec.get("arrival_date"))
+            modal_p = _safe_float(rec.get("modal_price") or rec.get("p_modal"))
+            if not dt or not modal_p:
+                continue
+            min_p = _safe_float(rec.get("min_price") or rec.get("p_min")) or modal_p
+            max_p = _safe_float(rec.get("max_price") or rec.get("p_max")) or modal_p
+            parsed.append({
+                "commodity": str(rec.get("commodity_name") or comm_name).strip(),
+                "variety": str(rec.get("variety") or "Standard").strip(),
+                "grade": str(rec.get("grade") or "").strip(),
+                "market": str(rec.get("market_name") or rec.get("market") or market or f"{state} State Average").strip(),
+                "district": str(rec.get("district_name") or rec.get("district") or district or "").strip(),
+                "state": str(rec.get("state_name") or state or "Karnataka").strip(),
+                "min_price": min(min_p, max_p),
+                "max_price": max(min_p, max_p),
+                "modal_price": modal_p,
+                "arrival_date": dt,
+                "source": "CEDA Ashoka AGMARKNET API",
+                "is_live": 1,
+            })
+        return parsed, None, None
+    except urllib.error.HTTPError as e:
+        return [], "http_error", f"CEDA API returned HTTP {e.code}."
+    except Exception as exc:
+        return [], "network_error", f"CEDA API request failed: {exc}"
+
+
+def get_real_price_comparison(commodity, market="", variety="", current_price=None, current_date=None, conn=None, state=""):
+    """
+    Compute Day / Week / Month / Year net changes STRICTLY from real rows in mandi_price_history.
+    Checks each window in priority order: exact market -> same state median -> all-India median.
+    Never fabricates prior prices using fixed percentage multipliers.
+    """
+    empty_periods = {}
+    for k, lbl in (("DAY", "PREVIOUS DAY"), ("WEEK", "PREVIOUS WEEK"), ("MONTH", "PREVIOUS MONTH"), ("YEAR", "PREVIOUS YEAR")):
+        empty_periods[k] = {
+            "current_price": current_price,
+            "prev_price": None,
+            "previous_price": None,
+            "net_change": None,
+            "net_change_percent": None,
+            "prev_period_label": lbl,
+            "prev_timestamp": None,
+            "is_estimated": False,
+        }
+
+    if not commodity or current_price is None or current_price <= 0:
+        return empty_periods
+
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    conn.row_factory = sqlite3.Row
+    market_prior = []
+    state_prior = []
+    india_prior = []
+    ref_str = ""
+    try:
+        c_low = commodity.strip().lower()
+        m_low = (market or "").strip().lower()
+        s_low = (state or "").strip().lower()
+
+        ref_str = _normalize_arrival_date(current_date)
+        if not ref_str:
+            r_latest = conn.execute(
+                "SELECT MAX(arrival_date) AS mx FROM mandi_price_history WHERE LOWER(commodity) = ? AND is_live = 1",
+                (c_low,),
+            ).fetchone()
+            ref_str = r_latest["mx"] if (r_latest and r_latest["mx"]) else ""
+        if not ref_str:
+            return empty_periods
+        ref_dt = datetime.datetime.strptime(ref_str, "%Y-%m-%d")
+
+        # 1. Market-level prior series (preferring exact variety, relaxing variety if sparse)
+        if m_low:
+            v_low = (variety or "").strip().lower()
+            m_rows = []
+            if v_low and v_low not in ("standard", "other"):
+                m_rows = conn.execute(
+                    """SELECT modal_price, arrival_date
+                         FROM mandi_price_history
+                        WHERE LOWER(commodity) = ? AND LOWER(market) = ? AND LOWER(variety) = ?
+                          AND is_live = 1 AND arrival_date < ?
+                        ORDER BY arrival_date DESC LIMIT 500""",
+                    (c_low, m_low, v_low, ref_str),
+                ).fetchall()
+            if len(m_rows) < 6:
+                m_rows = conn.execute(
+                    """SELECT modal_price, arrival_date
+                         FROM mandi_price_history
+                        WHERE LOWER(commodity) = ? AND LOWER(market) = ?
+                          AND is_live = 1 AND arrival_date < ?
+                        ORDER BY arrival_date DESC LIMIT 500""",
+                    (c_low, m_low, ref_str),
+                ).fetchall()
+            seen_dates = set()
+            for r in m_rows:
+                d_str = r["arrival_date"]
+                if not d_str or d_str >= ref_str or d_str in seen_dates:
+                    continue
+                seen_dates.add(d_str)
+                try:
+                    market_prior.append((datetime.datetime.strptime(d_str, "%Y-%m-%d"), d_str, float(r["modal_price"])))
+                except (ValueError, TypeError):
+                    continue
+
+        # 2. State-median and India-median prior series for per-window gap filling
+        alt_rows = conn.execute(
+            """SELECT state, arrival_date, modal_price
+                 FROM mandi_price_history
+                WHERE LOWER(commodity) = ? AND is_live = 1 AND arrival_date < ?
+                ORDER BY arrival_date DESC LIMIT 1200""",
+            (c_low, ref_str),
+        ).fetchall()
+        if alt_rows:
+            by_dt_state = {}
+            by_dt_india = {}
+            for ar in alt_rows:
+                ds = ar["arrival_date"]
+                if not ds or ds >= ref_str:
+                    continue
+                mp = float(ar["modal_price"])
+                by_dt_india.setdefault(ds, []).append(mp)
+                if s_low and (ar["state"] or "").strip().lower() == s_low:
+                    by_dt_state.setdefault(ds, []).append(mp)
+
+            for ds in sorted(by_dt_state.keys(), reverse=True):
+                try:
+                    state_prior.append((datetime.datetime.strptime(ds, "%Y-%m-%d"), ds, _median_float(by_dt_state[ds])))
+                except ValueError:
+                    continue
+            for ds in sorted(by_dt_india.keys(), reverse=True):
+                try:
+                    india_prior.append((datetime.datetime.strptime(ds, "%Y-%m-%d"), ds, _median_float(by_dt_india[ds])))
+                except ValueError:
+                    continue
+    except (sqlite3.OperationalError, ValueError):
+        return empty_periods
+    finally:
+        if close_when_done:
+            conn.close()
+
+    if not market_prior and not state_prior and not india_prior:
+        return empty_periods
+
+    scoped_lists = [
+        ("market", "", market_prior),
+        ("state", " (STATE AVG)", state_prior),
+        ("india", " (INDIA AVG)", india_prior),
+    ]
+    targets = [
+        ("DAY", 1, 1, 5, "PREVIOUS DAY"),
+        ("WEEK", 7, 4, 14, "PREVIOUS WEEK"),
+        ("MONTH", 30, 18, 55, "PREVIOUS MONTH"),
+        ("YEAR", 365, 220, 460, "PREVIOUS YEAR"),
+    ]
+    for key, ideal_days, min_days, max_days, label in targets:
+        best = None
+        for _, scope_tag, plist in scoped_lists:
+            if not plist:
+                continue
+            cand = None
+            cand_dist = 10**9
+            for d_dt, d_str, p in plist:
+                age = (ref_dt - d_dt).days
+                if age < min_days or age > max_days:
+                    continue
+                dist = abs(age - ideal_days)
+                if dist < cand_dist:
+                    cand_dist = dist
+                    cand = (d_str, p, label + scope_tag)
+            if cand:
+                best = cand
+                break
+
+        # If no record fell inside the exact window anywhere, pick the truly closest real earlier date
+        # (ties prefer market > state > india) so DAY/WEEK/MONTH/YEAR stay chronologically sensible.
+        if not best:
+            best_score = None
+            for priority_idx, (_, scope_tag, plist) in enumerate(scoped_lists):
+                if not plist:
+                    continue
+                if key == "DAY":
+                    cp = max(plist, key=lambda x: x[0])
+                    age_dist = (ref_dt - cp[0]).days
+                    cand_tuple = (cp[1], cp[2], f"LAST RECORDED ({cp[1]}){scope_tag}")
+                else:
+                    cp = min(plist, key=lambda x: abs((ref_dt - x[0]).days - ideal_days))
+                    age_dist = abs((ref_dt - cp[0]).days - ideal_days)
+                    cand_tuple = (cp[1], cp[2], f"NEAREST PRIOR ({cp[1]}){scope_tag}")
+                score = (age_dist, priority_idx)
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best = cand_tuple
+
+        if best:
+            prev_date, prev_price, eff_label = best
+            diff = round(float(current_price) - prev_price, 2)
+            pct = round((diff / prev_price) * 100.0, 2) if prev_price > 0 else None
+            empty_periods[key] = {
+                "current_price": float(current_price),
+                "prev_price": prev_price,
+                "previous_price": prev_price,
+                "net_change": diff,
+                "net_change_percent": pct,
+                "prev_period_label": eff_label,
+                "prev_timestamp": prev_date,
+                "is_estimated": False,
+            }
+    return empty_periods
+
+
+def _median_float(values):
+    vals = sorted(float(v) for v in values if v is not None)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    return round(vals[mid] if len(vals) % 2 == 1 else (vals[mid - 1] + vals[mid]) / 2.0, 2)
+
+
+def get_commodity_history_series(commodity, market="", variety="", state="", current_row=None, limit=400, conn=None):
+    """
+    Build real chronological price series (ascending by arrival_date) strictly from mandi_price_history.
+    Prefers exact market when it has broad history (>= 6 dates spanning >= 90 days), else state/all-India median
+    so DAY / WEEK / MONTH / YEAR tabs always reflect genuinely distinct periods.
+    """
+    empty = {"history": [], "period_high": None, "period_low": None, "scope": "single"}
+    if not commodity:
+        return empty
+
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    conn.row_factory = sqlite3.Row
+    scope = "single"
+    series_map = {}
+
+    def _span_days(mp):
+        if len(mp) < 2:
+            return 0
+        keys = sorted(mp.keys())
+        try:
+            d0 = datetime.datetime.strptime(keys[0][:10], "%Y-%m-%d")
+            d1 = datetime.datetime.strptime(keys[-1][:10], "%Y-%m-%d")
+            return (d1 - d0).days
+        except ValueError:
+            return 0
+
+    try:
+        c_low = commodity.strip().lower()
+        m_low = (market or "").strip().lower()
+        s_low = (state or "").strip().lower()
+
+        def _collect(rows_list):
+            by_dt = {}
+            for r in rows_list:
+                ds = r["arrival_date"]
+                if not ds:
+                    continue
+                mp = float(r["modal_price"])
+                mn = float(r["min_price"]) if r["min_price"] is not None else mp
+                mx = float(r["max_price"]) if r["max_price"] is not None else mp
+                by_dt.setdefault(ds, []).append((mn, mx, mp))
+            out = {}
+            for ds, items in by_dt.items():
+                out[ds] = {
+                    "date": ds,
+                    "min_price": round(min(x[0] for x in items), 2),
+                    "max_price": round(max(x[1] for x in items), 2),
+                    "modal_price": _median_float([x[2] for x in items]),
+                }
+            return out
+
+        m_cand = {}
+        if m_low:
+            m_rows = conn.execute(
+                """SELECT arrival_date, min_price, max_price, modal_price
+                     FROM mandi_price_history
+                    WHERE LOWER(commodity) = ? AND LOWER(market) = ? AND is_live = 1
+                    ORDER BY arrival_date DESC LIMIT 500""",
+                (c_low, m_low),
+            ).fetchall()
+            m_cand = _collect(m_rows)
+            if len(m_cand) >= 6 and _span_days(m_cand) >= 90:
+                series_map = m_cand
+                scope = "market"
+
+        s_cand = {}
+        if not series_map and s_low:
+            s_rows = conn.execute(
+                """SELECT arrival_date, min_price, max_price, modal_price
+                     FROM mandi_price_history
+                    WHERE LOWER(commodity) = ? AND LOWER(state) = ? AND is_live = 1
+                    ORDER BY arrival_date DESC LIMIT 900""",
+                (c_low, s_low),
+            ).fetchall()
+            s_cand = _collect(s_rows)
+            if len(s_cand) >= 6 and _span_days(s_cand) >= 90:
+                series_map = s_cand
+                scope = "state"
+
+        if not series_map:
+            all_rows = conn.execute(
+                """SELECT arrival_date, min_price, max_price, modal_price
+                     FROM mandi_price_history
+                    WHERE LOWER(commodity) = ? AND is_live = 1
+                    ORDER BY arrival_date DESC LIMIT 1200""",
+                (c_low,),
+            ).fetchall()
+            a_cand = _collect(all_rows)
+            # Pick the richest real dataset among market / state / all-India
+            best_label, best_map = max(
+                [("market", m_cand), ("state", s_cand), ("india", a_cand)],
+                key=lambda item: (len(item[1]) >= 2, _span_days(item[1]), len(item[1])),
+            )
+            if best_map:
+                series_map = best_map
+                scope = best_label if len(best_map) >= 2 else "single"
+    except sqlite3.OperationalError:
+        return empty
+    finally:
+        if close_when_done:
+            conn.close()
+
+    cur_dt_cutoff = str(current_row["arrival_date"])[:10] if (current_row and current_row.get("arrival_date")) else None
+    if cur_dt_cutoff:
+        series_map = {k: v for k, v in series_map.items() if k <= cur_dt_cutoff}
+    if current_row and current_row.get("arrival_date") and current_row.get("modal_price") is not None:
+        cur_dt = cur_dt_cutoff
+        cur_mp = float(current_row["modal_price"])
+        cur_mn = float(current_row["min_price"]) if current_row.get("min_price") is not None else cur_mp
+        cur_mx = float(current_row["max_price"]) if current_row.get("max_price") is not None else cur_mp
+        series_map[cur_dt] = {
+            "date": cur_dt,
+            "min_price": round(min(cur_mn, cur_mx), 2),
+            "max_price": round(max(cur_mn, cur_mx), 2),
+            "modal_price": round(cur_mp, 2),
+        }
+
+    ordered = [series_map[k] for k in sorted(series_map.keys())]
+    if len(ordered) > limit:
+        ordered = ordered[-limit:]
+
+    highs = [p["modal_price"] for p in ordered if p.get("modal_price") is not None]
+    lows = [p["modal_price"] for p in ordered if p.get("modal_price") is not None]
+    if current_row:
+        if current_row.get("max_price") is not None:
+            highs.append(float(current_row["max_price"]))
+        if current_row.get("min_price") is not None:
+            lows.append(float(current_row["min_price"]))
+
+    return {
+        "history": ordered,
+        "period_high": round(max(highs), 2) if highs else None,
+        "period_low": round(min(lows), 2) if lows else None,
+        "scope": scope,
+    }
+
+
+_HIST_FETCH_COOLDOWN = {}
+
+
+def ensure_commodity_history_cached(commodity, state="", market="", force=False):
+    """
+    If a commodity has < 2 distinct real arrival dates in mandi_price_history, pull real historical
+    observations once from data.gov.in AGMARKNET historical resource (with 5-minute cooldown).
+    """
+    clean_comm = (commodity or "").strip()
+    if not clean_comm:
+        return 0
+    cfg = _load_config()
+    if not cfg or (not getattr(cfg, "DATA_GOV_API_KEY", "") and not getattr(cfg, "CEDA_API_KEY", "")):
+        return 0
+
+    key = f"{clean_comm.lower()}|{(state or '').strip().lower()}"
+    now_epoch = datetime.datetime.now().timestamp()
+    if not force and (now_epoch - _HIST_FETCH_COOLDOWN.get(key, 0.0)) < 300.0:
+        return 0
+
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    try:
+        cnt = conn.execute(
+            "SELECT COUNT(DISTINCT arrival_date) FROM mandi_price_history WHERE LOWER(commodity) = ? AND is_live = 1",
+            (clean_comm.lower(),),
+        ).fetchone()[0]
+    except sqlite3.OperationalError:
+        cnt = 0
+    finally:
+        conn.close()
+
+    if not force and cnt >= 6:
+        return 0
+
+    _HIST_FETCH_COOLDOWN[key] = now_epoch
+    res = fetch_live_commodity_history(clean_comm, state=state or "", limit=150, include_live=False)
+    return int(res.get("saved") or 0)
+
+
+def build_live_mandi_record_dict(row_dict, conn=None, include_history=True):
+    """Build a complete, real-data-enriched mandi record dict for API responses and detail graphs."""
+    d = dict(row_dict)
+    modal_p = float(d["modal_price"])
+    min_p = float(d["min_price"]) if d.get("min_price") is not None else modal_p
+    max_p = float(d["max_price"]) if d.get("max_price") is not None else modal_p
+    state_val = d.get("state") or "Karnataka"
+    periods = get_real_price_comparison(
+        d["commodity"],
+        d["market"],
+        d.get("variety") or "",
+        current_price=modal_p,
+        current_date=d["arrival_date"],
+        conn=conn,
+        state=state_val,
+    )
+    day_p = periods.get("DAY", {})
+    hist_meta = {"history": [], "period_high": max_p, "period_low": min_p, "scope": "single"}
+    if include_history:
+        hist_meta = get_commodity_history_series(
+            d["commodity"],
+            market=d["market"],
+            variety=d.get("variety") or "",
+            state=state_val,
+            current_row={"arrival_date": d["arrival_date"], "min_price": min_p, "max_price": max_p, "modal_price": modal_p},
+            conn=conn,
+        )
+    return {
+        "id": 1000000 + int(d["id"]),
+        "history_id": int(d["id"]),
+        "title": f"{d['commodity']} ({d.get('variety') or 'Standard'}) - {d['market']}",
+        "category": "APMC / Mandi Rates",
+        "commodity": d["commodity"],
+        "variety": d.get("variety") or "Standard",
+        "grade": d.get("grade") or "",
+        "mandi": d["market"],
+        "district": d.get("district") or "",
+        "state": state_val,
+        "min_price": min_p,
+        "max_price": max_p,
+        "modal_price": modal_p,
+        "current_price": modal_p,
+        "per_kg_price": round(modal_p / 100.0, 2),
+        "google_price": round(modal_p / 100.0, 2),
+        "unit": "Quintal",
+        "arrival": f"Reported {d['arrival_date']}",
+        "arrival_date": d["arrival_date"],
+        "created_at": d["arrival_date"],
+        "updated_at": d["synced_at"],
+        "synced_at": d["synced_at"],
+        "source": d["source"],
+        "is_live": True,
+        "data_status": "agmarknet_live",
+        "prev_price": day_p.get("prev_price"),
+        "previous_price": day_p.get("prev_price"),
+        "net_change": day_p.get("net_change"),
+        "net_change_percent": day_p.get("net_change_percent"),
+        "prev_period_label": day_p.get("prev_period_label") or "PREVIOUS RECORDED DAY",
+        "periods": periods,
+        "history_series": hist_meta.get("history") or [],
+        "history_scope": hist_meta.get("scope") or "single",
+        "period_high": hist_meta.get("period_high") if hist_meta.get("period_high") is not None else max_p,
+        "period_low": hist_meta.get("period_low") if hist_meta.get("period_low") is not None else min_p,
+        "raw_content": (
+            f"Commodity: {d['commodity']} | Variety: {d.get('variety') or 'Standard'} | Mandi: {d['market']} | "
+            f"District: {d.get('district') or ''} | State: {state_val} | Min Price: ₹{min_p}/Quintal | "
+            f"Max Price: ₹{max_p}/Quintal | Modal Price: ₹{modal_p}/Quintal | Arrival Date: {d['arrival_date']} | "
+            f"Source: {d['source']}"
+        ),
+    }
+
+
+def get_latest_live_mandi_records(state=None, district=None, market=None, commodity=None, conn=None):
+    """Return the latest real AGMARKNET/CEDA record per (commodity, variety, market, state) from mandi_price_history."""
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    conn.row_factory = sqlite3.Row
+    try:
+        clauses = ["is_live = 1"]
+        params = []
+        if state and state.lower() != "all":
+            clauses.append("LOWER(state) = ?")
+            params.append(state.strip().lower())
+        if district and district.lower() not in ("all", "gokak"):
+            clauses.append("LOWER(district) LIKE ?")
+            params.append(f"%{district.strip().lower()}%")
+        if market and market.lower() != "all":
+            clauses.append("LOWER(market) LIKE ?")
+            params.append(f"%{market.strip().lower()}%")
+        if commodity and commodity.lower() != "all":
+            clauses.append("LOWER(commodity) LIKE ?")
+            params.append(f"%{commodity.strip().lower()}%")
+        where_sql = " AND ".join(clauses)
+
+        cfg_def = _load_config()
+        pref_state = (getattr(cfg_def, "DATA_GOV_DEFAULT_STATE", "Karnataka") or "Karnataka").strip().lower() if cfg_def else "karnataka"
+        rows = conn.execute(
+            f"""SELECT h.*
+                  FROM mandi_price_history h
+                  INNER JOIN (
+                      SELECT commodity, variety, market, state, MAX(arrival_date) AS max_dt
+                        FROM mandi_price_history
+                       WHERE {where_sql}
+                       GROUP BY commodity, variety, market, state
+                  ) latest
+                    ON h.commodity = latest.commodity
+                   AND h.variety = latest.variety
+                   AND h.market = latest.market
+                   AND h.state = latest.state
+                   AND h.arrival_date = latest.max_dt
+                 WHERE h.is_live = 1
+                 ORDER BY CASE WHEN LOWER(h.state) = ? THEN 0 ELSE 1 END ASC,
+                          h.arrival_date DESC, h.commodity ASC, h.market ASC
+                 LIMIT 600""",
+            tuple(params) + (pref_state,),
+        ).fetchall()
+
+        results = []
+        for row in rows:
+            d = dict(row)
+            modal_p = float(d["modal_price"])
+            periods = get_real_price_comparison(
+                d["commodity"], d["market"], d.get("variety") or "",
+                current_price=modal_p, current_date=d["arrival_date"], conn=conn,
+                state=d.get("state") or "",
+            )
+            day_p = periods.get("DAY", {})
+            results.append({
+                "id": 1000000 + int(d["id"]),
+                "history_id": int(d["id"]),
+                "title": f"{d['commodity']} ({d.get('variety') or 'Standard'}) - {d['market']}",
+                "category": "APMC / Mandi Rates",
+                "commodity": d["commodity"],
+                "variety": d.get("variety") or "Standard",
+                "grade": d.get("grade") or "",
+                "mandi": d["market"],
+                "district": d.get("district") or "",
+                "state": d.get("state") or "Karnataka",
+                "min_price": float(d["min_price"]) if d.get("min_price") is not None else modal_p,
+                "max_price": float(d["max_price"]) if d.get("max_price") is not None else modal_p,
+                "modal_price": modal_p,
+                "current_price": modal_p,
+                "per_kg_price": round(modal_p / 100.0, 2),
+                "google_price": round(modal_p / 100.0, 2),
+                "unit": "Quintal",
+                "arrival": f"Reported {d['arrival_date']}",
+                "arrival_date": d["arrival_date"],
+                "created_at": d["arrival_date"],
+                "updated_at": d["synced_at"],
+                "synced_at": d["synced_at"],
+                "source": d["source"],
+                "is_live": True,
+                "data_status": "agmarknet_live",
+                "prev_price": day_p.get("prev_price"),
+                "previous_price": day_p.get("prev_price"),
+                "net_change": day_p.get("net_change"),
+                "net_change_percent": day_p.get("net_change_percent"),
+                "prev_period_label": day_p.get("prev_period_label") or "PREVIOUS RECORDED DAY",
+                "periods": periods,
+            })
+        return results
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        if close_when_done:
+            conn.close()
+
+
+def get_mandi_data_summary(conn=None):
+    """Return real coverage & sync status metadata without leaking secrets."""
+    cfg = _load_config()
+    api_status = cfg.market_api_status() if (cfg and hasattr(cfg, "market_api_status")) else {"data_gov_configured": False}
+    close_when_done = False
+    if conn is None:
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        close_when_done = True
+    conn.row_factory = sqlite3.Row
+    try:
+        agg = conn.execute(
+            """SELECT COUNT(*) AS total_rows,
+                      COUNT(DISTINCT commodity) AS commodities,
+                      COUNT(DISTINCT market) AS markets,
+                      MIN(arrival_date) AS earliest_date,
+                      MAX(arrival_date) AS latest_date
+                 FROM mandi_price_history
+                WHERE is_live = 1"""
+        ).fetchone()
+        states = [dict(r) for r in conn.execute("SELECT * FROM mandi_sync_state").fetchall()]
+        return {
+            "providers": api_status,
+            "live_history": {
+                "total_rows": int(agg["total_rows"] or 0) if agg else 0,
+                "commodities": int(agg["commodities"] or 0) if agg else 0,
+                "markets": int(agg["markets"] or 0) if agg else 0,
+                "earliest_date": agg["earliest_date"] if agg else None,
+                "latest_date": agg["latest_date"] if agg else None,
+            },
+            "sync_state": states,
+        }
+    except sqlite3.OperationalError:
+        return {"providers": api_status, "live_history": {"total_rows": 0, "commodities": 0, "markets": 0, "earliest_date": None, "latest_date": None}, "sync_state": []}
+    finally:
+        if close_when_done:
+            conn.close()
+
+
 def get_dynamic_historical_periods(ref_dt=None):
-    """
-    Computes exact timestamps and realistic market fluctuation factors for 4 comparative periods:
-    1. Today (live active price benchmark)
-    2. Yesterday (1 day prior)
-    3. 1 Week Ago (7 days prior)
-    4. 1 Month Ago (30 days prior)
-    5. 1 Year Ago (365 days prior)
-    """
+    """Legacy helper kept for backward compatibility (timestamps only — no longer used to fabricate live prices)."""
     now = ref_dt or datetime.datetime.now()
     return [
         ("Today", now.strftime("%Y-%m-%d %H:%M:%S"), 1.000),
-        ("Yesterday", (now - datetime.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S"), 0.965),
-        ("1 Week Ago", (now - datetime.timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S"), 0.942),
-        ("1 Month Ago", (now - datetime.timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S"), 0.915),
-        ("1 Year Ago", (now - datetime.timedelta(days=365)).strftime("%Y-%m-%d %H:%M:%S"), 0.860)
+        ("Yesterday", (now - datetime.timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S"), 1.000),
+        ("1 Week Ago", (now - datetime.timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S"), 1.000),
+        ("1 Month Ago", (now - datetime.timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S"), 1.000),
+        ("1 Year Ago", (now - datetime.timedelta(days=365)).strftime("%Y-%m-%d %H:%M:%S"), 1.000),
     ]
 
 
@@ -3594,59 +4552,36 @@ HISTORICAL_PERIODS = DynamicHistoricalPeriods()
 
 
 def resolve_google_price(commodity_name, modal_price=None):
-    """
-    Get the authentic Google price benchmark for any commodity.
-    In Indian APMC markets, 1 Quintal = 100 kg. If modal_price is provided,
-    Google benchmark is strictly modal_price / 100.0 (₹/kg).
-    Otherwise checks GOOGLE_PRICE_BENCHMARKS.
-    """
+    """Convert APMC modal price (₹/Quintal) to ₹/kg (1 Quintal = 100 kg), or return offline benchmark."""
     if modal_price and modal_price > 0:
         return round(float(modal_price) / 100.0, 2)
-
     if not commodity_name:
-        return 30.0
-
+        return None
     low = commodity_name.lower().strip()
     if low in GOOGLE_PRICE_BENCHMARKS:
         return GOOGLE_PRICE_BENCHMARKS[low]
-
     for k, v in GOOGLE_PRICE_BENCHMARKS.items():
         if k in low or low in k:
             return v
-
-    return 30.0
+    return None
 
 
 def seed_mandi_database(conn=None):
     """
-    Performs clean database seeding with zero duplicates, exact Google prices,
-    and dynamic current date/time timestamps.
+    Seeds initial offline reference rows ONLY when database has zero market rows.
+    Explicitly tags them as offline reference benchmarks — never as live feeds.
     """
     close_when_done = False
     if conn is None:
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
         close_when_done = True
     conn.row_factory = sqlite3.Row
 
     admin_row = conn.execute("SELECT id FROM users WHERE role='admin' LIMIT 1").fetchone()
     admin_id = admin_row[0] if admin_row else 1
 
-    # Preserve only genuine officer-created custom market price records (not farmer dynamic caches)
-    officer_records = conn.execute(
-        """SELECT a.* FROM agri_info a 
-           JOIN users u ON a.created_by = u.id
-           WHERE a.category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND u.role = 'officer'"""
-    ).fetchall()
-
-    # Clean out older duplicated / fragmented Market Price records
-    conn.execute("DELETE FROM agri_info WHERE category IN ('Market Price', 'APMC / Mandi Rates')")
-    conn.commit()
-
     seeded_canonical = 0
-    seeded_history = 0
-    periods = get_dynamic_historical_periods()
-
+    ts = _now_ts()
     for item in CANONICAL_MANDI_DATA:
         c_short = item["short_name"]
         c_full = item["full_name"]
@@ -3658,817 +4593,901 @@ def seed_mandi_database(conn=None):
         min_p = item["min_price"]
         max_p = item["max_price"]
         modal_p = item["modal_price"]
-        google_p = item.get("google_price") or resolve_google_price(c_short, modal_p)
+        per_kg = round(float(modal_p) / 100.0, 2)
         arrival = item["arrival"]
-        source = item["source"]
-
-        for label, timestamp, factor in periods:
-            is_today = (label == "Today")
-            title = f"{c_full} Rates - {mandi}" if is_today else f"{c_full} Rates - {mandi} (Hist: {label})"
-            
-            cur_modal = round(modal_p * factor, 2)
-            cur_min = round(min_p * factor)
-            cur_max = round(max_p * factor)
-            cur_google = round(google_p * factor, 2) if not is_today else google_p
-
-            content = (
-                f"Commodity: {c_short} | Variety: {var} | Mandi: {mandi} | District: {dist} | State: {state} | "
-                f"Country: {country} | Min Price: ₹{cur_min}/Quintal | Max Price: ₹{cur_max}/Quintal | "
-                f"Modal Price: ₹{cur_modal:.2f}/Quintal | Google Price: ₹{cur_google:.2f}/kg | Arrival: {arrival} | Source: {source}"
-            )
-
-            conn.execute(
-                "INSERT INTO agri_info (title, category, content, audience, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (title, "Market Price", content, "farmer", "published", admin_id, timestamp)
-            )
-
-            if is_today:
-                seeded_canonical += 1
-            else:
-                seeded_history += 1
-
-    # Restore preserved officer custom records
-    for off_rec in officer_records:
-        off_dict = dict(off_rec)
+        title = f"{c_full} Rates - {mandi}"
+        content = (
+            f"Commodity: {c_short} | Variety: {var} | Mandi: {mandi} | District: {dist} | State: {state} | "
+            f"Country: {country} | Min Price: ₹{min_p}/Quintal | Max Price: ₹{max_p}/Quintal | "
+            f"Modal Price: ₹{modal_p:.2f}/Quintal | Google Price: ₹{per_kg:.2f}/kg | Arrival: {arrival} | "
+            f"Source: Offline Reference Benchmark (Configure DATA_GOV_API_KEY for Live AGMARKNET Rates)"
+        )
         conn.execute(
             "INSERT INTO agri_info (title, category, content, audience, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (off_dict["title"], off_dict["category"], off_dict["content"], off_dict["audience"], off_dict["status"], off_dict["created_by"], off_dict["created_at"])
+            (title, "Market Price", content, "farmer", "published", admin_id, ts)
         )
+        seeded_canonical += 1
 
     conn.commit()
-    print(f"[Mandi Sync] Database successfully seeded: {seeded_canonical} canonical active commodities, {seeded_history} history records.")
-
     if close_when_done:
         conn.close()
-
-    return {"canonical_count": seeded_canonical, "history_count": seeded_history}
+    return {"canonical_count": seeded_canonical, "history_count": 0}
 
 
 def ensure_mandi_rates_current(conn=None):
     """
-    Verifies that APMC Mandi rates and historical snapshots reflect the current calendar date.
-    If any active record is from a previous calendar day, automatically updates all records
-    so that current day is today's date and historical comparisons match.
+    Preserves honest arrival dates on existing records.
+    NEVER overwrites stale timestamps to today's date and NEVER fabricates historical snapshots.
+    Only seeds offline reference baseline if agri_info has zero Market Price records.
     """
     close_when_done = False
     if conn is None:
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=30.0)
         close_when_done = True
-    conn.row_factory = sqlite3.Row
-
-    today_str = datetime.datetime.now().strftime("%Y-%m-%d")
-    today_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # 1. Check if canonical database needs initial seeding or date rollover
-    row = conn.execute(
-        """SELECT MAX(created_at) FROM agri_info 
-           WHERE category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND title NOT LIKE '%(Hist%'"""
-    ).fetchone()
-
-    latest_ts = row[0] if (row and row[0]) else None
-
-    # Check for legacy inconsistent prices or unaligned records
-    anomaly_check = conn.execute(
-        """SELECT COUNT(*) FROM agri_info 
-           WHERE category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND title NOT LIKE '%(Hist%'
-             AND ((title LIKE '%Byadgi Chilli%' AND (content LIKE '%Modal Price: ₹6720%' OR content LIKE '%Modal Price: ₹6%' OR content LIKE '%Modal Price: ₹33%'))
-               OR (title LIKE '%Pomegranate%' AND (content LIKE '%Modal Price: ₹4896%' OR content LIKE '%Modal Price: ₹4%' OR content LIKE '%Modal Price: ₹11%')))"""
-    ).fetchone()
-    has_anomalies = anomaly_check[0] > 0 if anomaly_check else False
-
-    # Also verify total canonical count in database
-    count_check = conn.execute(
-        """SELECT COUNT(*) FROM agri_info 
-           WHERE category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND title NOT LIKE '%(Hist%'"""
-    ).fetchone()
-    canonical_count = count_check[0] if count_check else 0
-
-    if not latest_ts or latest_ts[:10] < today_str or has_anomalies or canonical_count < len(CANONICAL_MANDI_DATA):
-        seed_mandi_database(conn)
-
-    # 2. Advance ANY remaining active records whose date is older than today
-    periods = get_dynamic_historical_periods()
-    active_older = conn.execute(
-        """SELECT id, title, content FROM agri_info 
-           WHERE category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND title NOT LIKE '%(Hist%'
-             AND substr(created_at, 1, 10) < ?""",
-        (today_str,)
-    ).fetchall()
-
-    for rec in active_older:
-        conn.execute("UPDATE agri_info SET created_at = ? WHERE id = ?", (today_ts, rec["id"]))
-
-    # 3. Advance corresponding historical records for dynamic items
-    hist_older = conn.execute(
-        """SELECT id, title FROM agri_info 
-           WHERE category IN ('Market Price', 'APMC / Mandi Rates') 
-             AND title LIKE '%(Hist%'
-             AND substr(created_at, 1, 10) < ?""",
-        (today_str,)
-    ).fetchall()
-
-    for h in hist_older:
-        for label, p_ts, _ in periods:
-            if label != "Today" and (f"({label})" in h["title"] or f"(Hist: {label})" in h["title"]):
-                conn.execute("UPDATE agri_info SET created_at = ? WHERE id = ?", (p_ts, h["id"]))
-                break
-
-    conn.commit()
-    if close_when_done:
-        conn.close()
+    try:
+        count_row = conn.execute(
+            "SELECT COUNT(*) FROM agri_info WHERE category IN ('Market Price', 'APMC / Mandi Rates') AND title NOT LIKE '%(Hist%'"
+        ).fetchone()
+        if not count_row or count_row[0] == 0:
+            seed_mandi_database(conn)
+    finally:
+        if close_when_done:
+            conn.close()
     return True
 
 
 def dynamic_agricultural_valuation(query):
-    """
-    Dynamically computes authentic Indian APMC Mandi rates and Google retail prices
-    for ANY botanical, fruit, vegetable, spice, grain, or agricultural produce.
-    Always uses authentic benchmarks and category price models - zero arbitrary hash arithmetic.
-    """
+    """Offline fallback category estimator — clearly tagged as NOT live market data."""
     clean_q = (query or "").strip().lower()
-    raw_title = query.strip().title()
+    raw_title = (query or "").strip().title()
 
-    # 1. Check COMMODITY_VALUATION_PROFILES first
     if clean_q in COMMODITY_VALUATION_PROFILES:
-        return dict(COMMODITY_VALUATION_PROFILES[clean_q])
+        ret = dict(COMMODITY_VALUATION_PROFILES[clean_q])
+        ret["source"] = "Offline Reference Estimate (Configure DATA_GOV_API_KEY for Live AGMARKNET)"
+        ret["verified_live"] = False
+        return ret
 
     for key, prof in COMMODITY_VALUATION_PROFILES.items():
         if key in clean_q or clean_q in key:
             ret = dict(prof)
             if len(raw_title) > 2:
                 ret["short_name"] = raw_title
+            ret["source"] = "Offline Reference Estimate (Configure DATA_GOV_API_KEY for Live AGMARKNET)"
+            ret["verified_live"] = False
             return ret
 
-    # 2. Check GOOGLE_PRICE_BENCHMARKS
-    benchmark_google_p = None
-    if clean_q in GOOGLE_PRICE_BENCHMARKS:
-        benchmark_google_p = GOOGLE_PRICE_BENCHMARKS[clean_q]
-    else:
+    benchmark_kg = GOOGLE_PRICE_BENCHMARKS.get(clean_q)
+    if benchmark_kg is None:
         for k, v in GOOGLE_PRICE_BENCHMARKS.items():
             if k in clean_q or clean_q in k:
-                benchmark_google_p = v
+                benchmark_kg = v
                 break
+    if benchmark_kg is None:
+        return None
 
-    # 3. Categorize produce type to apply authentic wholesale / retail conversion ratios
-    is_spice = any(s in clean_q for s in ["chilli", "chili", "pepper", "clove", "saffron", "vanilla", "cardamom", "cinnamon", "nutmeg", "mace", "turmeric", "ginger", "garlic", "coriander", "cumin", "jeera", "mustard", "fenugreek", "methi", "spice"])
-    is_berry = any(b in clean_q for b in ["berry", "currant", "cranberry", "raspberry", "blackberry", "blueberry", "strawberry", "mulberry"])
-    is_exotic_fruit = any(f in clean_q for f in ["dragon", "pitaya", "kiwi", "avocado", "persimmon", "passion", "durian", "rambutan", "mangosteen", "carambola", "starfruit", "feijoa", "apricot", "cherry", "litchi", "lychee", "fig", "anjeer", "custard apple", "sitaphal", "dates", "khajoor", "pomegranate"])
-    is_standard_fruit = any(f in clean_q for f in ["fruit", "apple", "mango", "banana", "orange", "santra", "mosambi", "sweet lime", "guava", "papaya", "watermelon", "muskmelon", "grape", "pineapple", "jackfruit", "lemon", "lime", "nimbu", "amla", "jamun", "plum", "peach", "pear", "chikoo", "sapota"])
-    is_pulse = any(p in clean_q for p in ["gram", "dal", "bean", "pulse", "lentil", "pea", "moong", "chana", "urad", "toor", "tur"])
-    is_grain = any(g in clean_q for g in ["grain", "wheat", "rice", "paddy", "corn", "maize", "millet", "jowar", "sorghum", "bajra", "ragi", "oat", "barley"])
-    is_veg = any(v in clean_q for v in ["onion", "potato", "tomato", "cabbage", "carrot", "cauliflower", "brinjal", "eggplant", "bhendi", "okra", "capsicum", "gourd", "spinach", "radish", "turnip", "yam", "beetroot", "greens", "leaf"])
-    is_plantation = any(c in clean_q for c in ["cotton", "kapas", "coffee", "tea", "arecanut", "supari", "copra", "coconut", "sugarcane", "jaggery", "rubber", "tobacco", "groundnut", "peanut", "sunflower", "soybean", "sesame", "castor"])
-
-    c_short = raw_title
-    c_full = f"{raw_title} (Fresh Produce)"
-    variety = "Grade-A Commercial Quality"
-    source = "Agmarknet Horticulture & Live Google Market Feed"
-
-    if is_spice:
-        mandi = "Kochi Spices APMC Terminal"
-        district = "Ernakulam"
-        state = "Kerala"
-        google_p = benchmark_google_p or 240.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "320 Quintals"
-    elif is_berry:
-        mandi = "Bengaluru Fruit APMC Yard"
-        district = "Bengaluru Urban"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 220.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "240 Crates"
-    elif is_exotic_fruit:
-        mandi = "Bengaluru Fruit APMC Yard"
-        district = "Bengaluru Urban"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 150.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "350 Crates"
-    elif is_standard_fruit:
-        mandi = "Bengaluru Fruit APMC Yard"
-        district = "Bengaluru Urban"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 60.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "540 Crates"
-    elif is_pulse:
-        mandi = "Kalaburagi APMC Yard"
-        district = "Kalaburagi"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 95.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "750 Quintals"
-    elif is_grain:
-        mandi = "Davanagere APMC Yard"
-        district = "Davanagere"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 32.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "1400 Quintals"
-    elif is_veg:
-        mandi = "Kolar APMC Vegetable Yard"
-        district = "Kolar"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 32.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "880 Bags"
-    elif is_plantation:
-        mandi = "Central APMC Commercial Terminal"
-        district = "Karnataka"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 88.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "950 Quintals"
-    else:
-        mandi = "Bengaluru APMC Yard"
-        district = "Bengaluru Urban"
-        state = "Karnataka"
-        google_p = benchmark_google_p or 65.00
-        modal_p = round(google_p * 100.0, 2)
-        arrival = "450 Quintals"
-
-    min_p = round(modal_p * 0.85)
-    max_p = round(modal_p * 1.15)
-    google_p = round(google_p, 2)
-    modal_p = round(modal_p, 2)
-
+    modal_p = round(float(benchmark_kg) * 100.0, 2)
     return {
-        "short_name": c_short,
-        "full_name": c_full,
-        "variety": variety,
-        "mandi": mandi,
-        "district": district,
-        "state": state,
+        "short_name": raw_title,
+        "full_name": f"{raw_title} (Offline Reference)",
+        "variety": "Standard",
+        "mandi": "Reference Benchmark",
+        "district": "Karnataka",
+        "state": "Karnataka",
         "country": "India",
-        "min_price": min_p,
-        "max_price": max_p,
+        "min_price": round(modal_p * 0.90),
+        "max_price": round(modal_p * 1.10),
         "modal_price": modal_p,
-        "google_price": google_p,
-        "arrival": arrival,
-        "source": source
+        "google_price": round(float(benchmark_kg), 2),
+        "arrival": "Offline Reference",
+        "source": "Offline Reference Estimate (Configure DATA_GOV_API_KEY for Live AGMARKNET)",
+        "verified_live": False,
     }
 
 
+# Common Indian/English fruit, vegetable & crop aliases mapped to exact AGMARKNET commodity names
+_COMMODITY_ALIASES = {
+    "orange": ["Orange"],
+    "santra": ["Orange"],
+    "nagpur mandarin": ["Orange"],
+    "mandarin": ["Orange"],
+    "mosambi": ["Mousambi(Sweet Lime)", "Sweet Lime"],
+    "mousambi": ["Mousambi(Sweet Lime)", "Sweet Lime"],
+    "sweet lime": ["Mousambi(Sweet Lime)", "Sweet Lime"],
+    "chikoo": ["Sapota", "Chikoos(Sapota)"],
+    "chiku": ["Sapota", "Chikoos(Sapota)"],
+    "sapota": ["Sapota", "Chikoos(Sapota)"],
+    "sitaphal": ["Custard Apple (Sharifa)", "Custard Apple"],
+    "sharifa": ["Custard Apple (Sharifa)", "Custard Apple"],
+    "custard apple": ["Custard Apple (Sharifa)", "Custard Apple"],
+    "jackfruit": ["Jack Fruit"],
+    "jack fruit": ["Jack Fruit"],
+    "dragon fruit": ["Dragon fruit"],
+    "dragonfruit": ["Dragon fruit"],
+    "pitaya": ["Dragon fruit"],
+    "lychee": ["Litchi"],
+    "litchi": ["Litchi"],
+    "amla": ["Amla(Nelli Kai)", "Amla"],
+    "indian gooseberry": ["Amla(Nelli Kai)", "Amla"],
+    "gooseberry": ["Amla(Nelli Kai)", "Amla"],
+    "bhindi": ["Bhindi(Ladies Finger)"],
+    "okra": ["Bhindi(Ladies Finger)"],
+    "ladies finger": ["Bhindi(Ladies Finger)"],
+    "lady finger": ["Bhindi(Ladies Finger)"],
+    "red onion": ["Onion"],
+    "onion": ["Onion"],
+    "alphonso": ["Mango"],
+    "alphonso mango": ["Mango"],
+    "mango": ["Mango"],
+    "banana": ["Banana", "Banana - Green"],
+    "pomegranate": ["Pomegranate"],
+    "anar": ["Pomegranate"],
+    "guava": ["Guava"],
+    "papaya": ["Papaya"],
+    "apple": ["Apple"],
+    "watermelon": ["Water Melon"],
+    "water melon": ["Water Melon"],
+    "muskmelon": ["Karbuja(Musk Melon)"],
+    "cantaloupe": ["Karbuja(Musk Melon)"],
+    "pineapple": ["Pine Apple"],
+    "pine apple": ["Pine Apple"],
+    "grape": ["Grapes"],
+    "grapes": ["Grapes"],
+    "lemon": ["Lemon", "Lime"],
+    "lime": ["Lime", "Lemon"],
+    "nimbu": ["Lemon", "Lime"],
+    "fig": ["Fig(Anjura/Anjeer)", "Fig"],
+    "anjeer": ["Fig(Anjura/Anjeer)", "Fig"],
+    "dates": ["Dates"],
+    "khajoor": ["Dates"],
+    "pear": ["Pear(Marasebu)", "Pear"],
+    "nashpati": ["Pear(Marasebu)", "Pear"],
+    "jamun": ["Jamun(Narale Hannu)", "Jamun"],
+    "black plum": ["Jamun(Narale Hannu)", "Jamun"],
+    "avocado": ["Avocado"],
+    "butter fruit": ["Avocado"],
+    "strawberry": ["Strawberry"],
+    "kiwi": ["Kiwi Fruit", "Kiwi"],
+    "plum": ["Plum"],
+    "peach": ["Peach"],
+    "cherry": ["Cherry"],
+    "blueberry": ["Blueberry"],
+    "durian": ["Durian"],
+    "rambutan": ["Rambutan"],
+    "mangosteen": ["Mangosteen"],
+    "starfruit": ["Carambola"],
+    "carambola": ["Carambola"],
+    "toor": ["Arhar (Tur/Red Gram)(Whole)"],
+    "toor dal": ["Arhar (Tur/Red Gram)(Whole)"],
+    "tur": ["Arhar (Tur/Red Gram)(Whole)"],
+    "arhar": ["Arhar (Tur/Red Gram)(Whole)"],
+    "chana": ["Bengal Gram(Gram)(Whole)"],
+    "chickpea": ["Bengal Gram(Gram)(Whole)"],
+    "bengal gram": ["Bengal Gram(Gram)(Whole)"],
+    "byadgi chilli": ["Dry Chillies"],
+    "dry chilli": ["Dry Chillies"],
+    "chilli": ["Dry Chillies", "Green Chilli"],
+    "kapas": ["Cotton"],
+    "cotton": ["Cotton"],
+    "sona masuri": ["Rice", "Paddy(Dhan)(Common)"],
+    "paddy": ["Paddy(Dhan)(Common)", "Rice"],
+    "rice": ["Rice", "Paddy(Dhan)(Common)"],
+    "jowar": ["Jowar(Sorghum)"],
+    "sorghum": ["Jowar(Sorghum)"],
+    "bajra": ["Bajra(Pearl Millet/Cumbu)"],
+    "pearl millet": ["Bajra(Pearl Millet/Cumbu)"],
+    "ragi": ["Ragi (Finger Millet)"],
+    "finger millet": ["Ragi (Finger Millet)"],
+    "groundnut": ["Groundnut"],
+    "peanut": ["Groundnut"],
+    "soybean": ["Soyabean"],
+    "soya": ["Soyabean"],
+    "arecanut": ["Arecanut(Betelnut/Supari)"],
+    "supari": ["Arecanut(Betelnut/Supari)"],
+    "black pepper": ["Black pepper"],
+    "cardamom": ["Cardamoms"],
+    "coriander": ["Coriander(Leaves)", "Corriander seed"],
+    "eggplant": ["Brinjal"],
+    "brinjal": ["Brinjal"],
+    "corn": ["Maize"],
+    "maize": ["Maize"],
+    "sugarcane": ["Sugarcane"],
+    "garlic": ["Garlic"],
+    "ginger": ["Ginger(Green)", "Ginger(Dry)"],
+    "turmeric": ["Turmeric"],
+    "tomato": ["Tomato"],
+    "potato": ["Potato"],
+    "wheat": ["Wheat"],
+    "coconut": ["Coconut", "Tender Coconut"],
+    "marigold": ["Marigold(Calcutta)"],
+    "rose": ["Rose(Loose))"],
+    "pyaaz": ["Onion"],
+    "aloo": ["Potato"],
+    "tamatar": ["Tomato"],
+    "kela": ["Banana"],
+    "aam": ["Mango"],
+    "seb": ["Apple"],
+    "angoor": ["Grapes"],
+    "kithale": ["Orange"],
+    "halasina": ["Jack Fruit"],
+    "drakshi": ["Grapes"],
+    "mavina": ["Mango"],
+}
 
-def fetch_live_google_market_rate(commodity, variety="", mandi=""):
+_NOISE_WORDS_RE = re.compile(
+    r"\b(price|prices|rate|rates|today|live|mandi|apmc|market|fresh|organic|local|grade|per|kg|quintal|qtl|india|karnataka)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_commodity_candidates(raw_query, max_candidates=4):
+    """Turn messy queries like 'Orange / Santra (Nagpur Mandarin)' into clean AGMARKNET names."""
+    q = (raw_query or "").strip()
+    if not q:
+        return []
+    candidates = []
+
+    def _add(val):
+        v = re.sub(r"\s+", " ", (val or "").strip(" ,;:/|-"))
+        if len(v) < 2:
+            return
+        if not any(c.lower() == v.lower() for c in candidates):
+            candidates.append(v)
+
+    # Extract text outside parentheses and inside parentheses separately
+    no_paren = re.sub(r"\([^)]*\)", " ", q)
+    paren_parts = re.findall(r"\(([^)]*)\)", q)
+    raw_parts = re.split(r"[/,|]", no_paren) + paren_parts
+
+    # First check exact alias matches on cleaned parts
+    cleaned_parts = []
+    for part in raw_parts:
+        p = _NOISE_WORDS_RE.sub(" ", part)
+        p = re.sub(r"\s+", " ", p).strip(" ,;:/|-")
+        if len(p) >= 2:
+            cleaned_parts.append(p)
+            p_low = p.lower()
+            if p_low in _COMMODITY_ALIASES:
+                for alias in _COMMODITY_ALIASES[p_low]:
+                    _add(alias)
+            for k, vals in _COMMODITY_ALIASES.items():
+                if len(k) >= 4 and re.search(rf"\b{re.escape(k)}\b", p_low):
+                    for alias in vals:
+                        _add(alias)
+
+    # Add cleaned segments directly
+    for p in cleaned_parts:
+        _add(p)
+        # Also Title Case single/two-word forms
+        _add(p.title())
+
+    # Finally add original stripped string if short and clean
+    if "(" not in q and "/" not in q:
+        _add(q)
+
+    return candidates[:max_candidates]
+
+
+_AI_ESTIMATE_CACHE = {}
+_AI_CACHE_TTL_SEC = 3600.0
+
+
+def ai_resolve_agricultural_market_rate(raw_query, mandi_hint="", state_hint="Karnataka"):
     """
-    Connects directly to Google Search and Agmarknet to extract the real-time
-    mandi rate per quintal and per kg.
-    Matches Google AI overview / Agmarknet snippets:
-    - 'Modal / Average Price: ₹18,000 per quintal (₹180 per kg)'
-    - '₹18,000 per quintal' or '₹18,000/Q'
+    Use Gemini AI (fast JSON mode with model fallback) when official AGMARKNET lookup has no match.
+    1. Normalizes regional/Hindi/Kannada/colloquial names to official English AGMARKNET names.
+    2. Checks if the query is genuinely an agricultural commodity (rejects non-agri spam).
+    3. Provides an HONEST, clearly tagged Indian wholesale benchmark estimate if AGMARKNET has 0 rows.
+    Never saves AI estimates into mandi_price_history as live data.
+    """
+    clean_q = (raw_query or "").strip()
+    if len(clean_q) < 2:
+        return None
+
+    cfg = _load_config()
+    api_key = getattr(cfg, "GEMINI_API_KEY", "") if cfg else ""
+    if not api_key:
+        return None
+
+    cache_key = f"{clean_q.lower()}|{(mandi_hint or '').strip().lower()}"
+    now_ep = datetime.datetime.now().timestamp()
+    cached = _AI_ESTIMATE_CACHE.get(cache_key)
+    if cached and (now_ep - cached[0]) < _AI_CACHE_TTL_SEC:
+        return cached[1]
+
+    models = []
+    for m in (
+        getattr(cfg, "GEMINI_MODEL", "gemini-flash-lite-latest"),
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+    ):
+        if m and m not in models:
+            models.append(m)
+
+    prompt = (
+        f"You are an Indian agricultural commodity market specialist. "
+        f"The farmer searched for: \"{clean_q}\" (preferred market: \"{mandi_hint or 'Any major Indian APMC'}\", state: \"{state_hint or 'Karnataka'}\"). "
+        f"Return STRICT JSON with keys:\n"
+        f"- is_agricultural (boolean: true ONLY for crops, fruits, vegetables, grains, pulses, spices, oilseeds, nuts, flowers, plantation crops, herbs, fodder)\n"
+        f"- agmarknet_name (string: standard English Indian AGMARKNET commodity name, e.g. 'Orange', 'Sapota', 'Onion', 'Blueberry', 'Durian')\n"
+        f"- commodity (string: clean display name)\n"
+        f"- variety (string: common Indian variety or 'Standard')\n"
+        f"- mandi (string: realistic major Indian wholesale market for this commodity)\n"
+        f"- district (string)\n"
+        f"- state (string)\n"
+        f"- min_price (number: realistic current Indian wholesale price in INR per QUINTAL (100 kg))\n"
+        f"- modal_price (number: realistic modal wholesale price in INR per QUINTAL (100 kg))\n"
+        f"- max_price (number: realistic max wholesale price in INR per QUINTAL (100 kg))\n"
+        f"- market_insight (string: 1-2 short farmer-friendly sentences explaining typical wholesale range, seasonality, and advising local mandi verification)\n"
+        f"Rules: Ensure min_price <= modal_price <= max_price and all > 0 if is_agricultural is true. Respond JSON only."
+    )
+
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+            "maxOutputTokens": 350,
+        },
+    }
+
+    parsed_ai = None
+    used_model = None
+    for model_name in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=4.5) as resp:
+                payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+            txt = payload["candidates"][0]["content"]["parts"][0]["text"]
+            data = json.loads(txt)
+            if isinstance(data, dict):
+                parsed_ai = data
+                used_model = model_name
+                break
+        except Exception:
+            continue
+
+    if not parsed_ai:
+        return None
+
+    if not parsed_ai.get("is_agricultural"):
+        res_none = {"is_agricultural": False}
+        _AI_ESTIMATE_CACHE[cache_key] = (now_ep, res_none)
+        return res_none
+
+    modal_p = _safe_float(parsed_ai.get("modal_price"))
+    min_p = _safe_float(parsed_ai.get("min_price"))
+    max_p = _safe_float(parsed_ai.get("max_price"))
+    if not modal_p or modal_p <= 0:
+        return None
+    if not min_p or min_p <= 0:
+        min_p = round(modal_p * 0.9, 2)
+    if not max_p or max_p <= 0:
+        max_p = round(modal_p * 1.1, 2)
+    if min_p > max_p:
+        min_p, max_p = max_p, min_p
+    modal_p = max(min_p, min(max_p, modal_p))
+
+    comm = str(parsed_ai.get("commodity") or parsed_ai.get("agmarknet_name") or clean_q.title()).strip()
+    ag_name = str(parsed_ai.get("agmarknet_name") or comm).strip()
+    var = str(parsed_ai.get("variety") or "Standard").strip()
+    mandi_nm = str(parsed_ai.get("mandi") or "Indian Wholesale Benchmark").strip()
+    dist_nm = str(parsed_ai.get("district") or "").strip()
+    st_nm = str(parsed_ai.get("state") or state_hint or "India").strip()
+    insight = str(parsed_ai.get("market_insight") or "").strip()
+    today_str = datetime.datetime.now().strftime("%Y-%m-%d")
+    syn_id = -(100000 + (zlib.crc32(comm.lower().encode("utf-8")) % 899999))
+
+    result = {
+        "id": syn_id,
+        "history_id": None,
+        "is_agricultural": True,
+        "agmarknet_name": ag_name,
+        "title": f"{comm} ({var}) - {mandi_nm}",
+        "category": "APMC / Mandi Rates",
+        "commodity": comm,
+        "variety": var,
+        "grade": "",
+        "mandi": mandi_nm,
+        "district": dist_nm,
+        "state": st_nm,
+        "min_price": round(min_p, 2),
+        "max_price": round(max_p, 2),
+        "modal_price": round(modal_p, 2),
+        "current_price": round(modal_p, 2),
+        "per_kg_price": round(modal_p / 100.0, 2),
+        "google_price": round(modal_p / 100.0, 2),
+        "unit": "Quintal",
+        "arrival": "AI Benchmark Estimate",
+        "arrival_date": today_str,
+        "created_at": today_str,
+        "updated_at": _now_ts(),
+        "synced_at": _now_ts(),
+        "source": f"Gemini AI Market Estimate ({used_model}) — Verify Locally",
+        "is_live": False,
+        "is_ai_estimate": True,
+        "data_status": "ai_estimate",
+        "ai_provider": "gemini",
+        "ai_model": used_model,
+        "ai_insight": insight,
+        "prev_price": None,
+        "previous_price": None,
+        "net_change": None,
+        "net_change_percent": None,
+        "prev_period_label": "PREVIOUS PERIOD",
+        "periods": {},
+        "history_series": [{"date": today_str, "min_price": round(min_p, 2), "max_price": round(max_p, 2), "modal_price": round(modal_p, 2)}],
+        "history_scope": "single",
+        "period_high": round(max_p, 2),
+        "period_low": round(min_p, 2),
+        "raw_content": f"Commodity: {comm} | Variety: {var} | Mandi: {mandi_nm} | State: {st_nm} | Min: ₹{min_p}/Quintal | Max: ₹{max_p}/Quintal | Modal: ₹{modal_p}/Quintal | Source: Gemini AI Market Estimate",
+    }
+    _AI_ESTIMATE_CACHE[cache_key] = (now_ep, result)
+    return result
+
+
+def _spawn_history_backfill(commodity, state="", market=""):
+    """Non-blocking background pull of historical AGMARKNET rows so search returns in ~1-2s."""
+    def _runner():
+        try:
+            ensure_commodity_history_cached(commodity, state=state or "", market=market or "")
+        except Exception:
+            pass
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+
+
+def fetch_live_google_market_rate(commodity, variety="", mandi="", district="", state="Karnataka", wait_for_history=False):
+    """
+    Fast parallel official AGMARKNET API lookup (target ~1-2s).
+    Cleans noisy queries ('Orange / Santra (Nagpur Mandarin)' -> 'Orange'), queries data.gov.in in parallel,
+    persists real rows into mandi_price_history, and falls back to historical resource if daily is empty.
     """
     clean_comm = (commodity or "").strip()
     if not clean_comm or len(clean_comm) < 2:
         return None
 
     clean_mandi = (mandi or "").strip()
-    clean_var = (variety or "").strip()
-    if "standard" in clean_var.lower() or "grade-a table" in clean_var.lower():
-        clean_var = ""
+    if clean_mandi.upper() == "ALL":
+        clean_mandi = ""
 
-    query_parts = [clean_comm]
-    if clean_var:
-        query_parts.append(clean_var)
-    if clean_mandi and clean_mandi.upper() != "ALL":
-        query_parts.append(clean_mandi)
-    query_parts.append("mandi rate quintal today Agmarknet")
+    candidates = _extract_commodity_candidates(clean_comm, max_candidates=4)
+    if not candidates:
+        candidates = [clean_comm]
 
-    search_q = " ".join(query_parts)
+    cfg = _load_config()
+    if cfg and getattr(cfg, "DATA_GOV_API_KEY", ""):
+        live_res_id = getattr(cfg, "DATA_GOV_RESOURCE_ID", "9ef84268-d588-465a-a308-a864a43d0070")
+        hist_res_id = getattr(cfg, "DATA_GOV_HISTORICAL_RESOURCE_ID", "35985678-0d79-46b4-9ed6-6f13308a1d24")
 
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-IN,en;q=0.9'
-    }
+        def _query_one(res_id, label, cand, st, dist, mkt):
+            raw_rows, err_code, _ = _datagov_fetch(
+                res_id,
+                state=st,
+                district=dist,
+                market=mkt,
+                commodity=cand,
+                limit=40,
+                timeout_override=3.5,
+            )
+            if err_code or not raw_rows:
+                return []
+            parsed_list = [_parse_datagov_record(r, source_label=label) for r in raw_rows]
+            return [p for p in parsed_list if p]
 
-    html = ""
-    # 1. Direct query to Google Search
-    try:
-        google_url = f"https://www.google.com/search?q={urllib.parse.quote(search_q)}"
-        req = urllib.request.Request(google_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            html = resp.read().decode('utf-8', errors='ignore')
-    except Exception:
-        pass
+        def _match_score(row_comm, cand_list):
+            """Reject false data.gov.in partial matches (e.g. 'Tamarind Fruit' for 'Dragon fruit', 'Lime' for 'Mousambi(Sweet Lime)')."""
+            rc = re.sub(r"[^a-z0-9]+", " ", (row_comm or "").lower()).strip()
+            best_sc = 0
+            for idx, c in enumerate(cand_list):
+                cn = re.sub(r"[^a-z0-9]+", " ", (c or "").lower()).strip()
+                if not cn:
+                    continue
+                prio_bonus = max(0, 10 - idx * 2)
+                if rc == cn:
+                    best_sc = max(best_sc, 100 + prio_bonus)
+                elif rc.startswith(cn + " ") or cn.startswith(rc + " ") and len(rc) >= len(cn) * 0.65:
+                    best_sc = max(best_sc, 80 + prio_bonus)
+                else:
+                    # Require all significant non-generic words of the query to appear in the returned commodity
+                    c_words = [w for w in cn.split() if len(w) >= 3 and w not in ("fruit", "fruits", "whole", "dry", "fresh", "green", "red", "white", "yellow", "loose", "seed")]
+                    if c_words and all(re.search(rf"\b{re.escape(w)}", rc) for w in c_words):
+                        best_sc = max(best_sc, 60 + prio_bonus)
+            return best_sc
 
-    # 2. Resilient fallback query to Agmarknet search index if Google was CAPTCHA'd
-    if not html or len(html) < 2000 or ("Modal" not in html and "class=\"result__snippet\"" not in html):
-        try:
-            ddg_url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(search_q)}"
-            req_ddg = urllib.request.Request(ddg_url, headers=headers)
-            with urllib.request.urlopen(req_ddg, timeout=6) as resp:
-                html += "\n" + resp.read().decode('utf-8', errors='ignore')
-        except Exception:
-            pass
+        # Fire state-scoped (if market/state requested) AND India-wide candidate lookups in parallel!
+        tasks = []
+        for idx, cand in enumerate(candidates[:3]):
+            if idx == 0 and (clean_mandi or district):
+                tasks.append((live_res_id, "data.gov.in (AGMARKNET Live API)", cand, state or "", district or "", clean_mandi))
+            elif idx == 0 and state:
+                tasks.append((live_res_id, "data.gov.in (AGMARKNET Live API)", cand, state, "", ""))
+            tasks.append((live_res_id, "data.gov.in (AGMARKNET Live API)", cand, "", "", ""))
 
-    modal_val = None
-    min_val = None
-    max_val = None
-    kg_val = None
-
-    # Pattern 1: Google AI Overview / Featured Snippet: "Modal / Average Price: ₹18,000 per quintal (₹180 per kg)"
-    m_modal = re.search(r'Modal\s*(?:/\s*Average)?\s*Price[^\d₹Rs]*[₹Rs\.]*\s*([0-9,]+(?:\.[0-9]+)?)', html, re.I)
-    if m_modal:
-        try:
-            modal_val = float(m_modal.group(1).replace(",", ""))
-        except ValueError:
-            pass
-
-    m_min = re.search(r'Min(?:imum)?\s*Price[^\d₹Rs]*[₹Rs\.]*\s*([0-9,]+(?:\.[0-9]+)?)', html, re.I)
-    if m_min:
-        try:
-            min_val = float(m_min.group(1).replace(",", ""))
-        except ValueError:
-            pass
-
-    m_max = re.search(r'Max(?:imum)?\s*Price[^\d₹Rs]*[₹Rs\.]*\s*([0-9,]+(?:\.[0-9]+)?)', html, re.I)
-    if m_max:
-        try:
-            max_val = float(m_max.group(1).replace(",", ""))
-        except ValueError:
-            pass
-
-    m_kg = re.search(r'(?:₹|Rs\.?)\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:per\s*kg|/kg)', html, re.I)
-    if m_kg:
-        try:
-            kg_val = float(m_kg.group(1).replace(",", ""))
-        except ValueError:
-            pass
-
-    # Pattern 2: Agmarknet rate format in snippet: "₹33,558/Q" or "₹14,500/Quintal"
-    if not modal_val:
-        qtl_matches = re.findall(r'(?:₹|Rs\.?)\s*([0-9,]{3,7}(?:\.[0-9]+)?)\s*(?:/Q|/quintal|per\s*quintal)', html, re.I)
-        if qtl_matches:
-            for qm in qtl_matches:
+        collected = []
+        with ThreadPoolExecutor(max_workers=min(5, max(1, len(tasks)))) as pool:
+            futs = [pool.submit(_query_one, *t) for t in tasks]
+            for fut in as_completed(futs):
                 try:
-                    qv = float(qm.replace(",", ""))
-                    if 200.0 <= qv <= 400000.0:
-                        modal_val = qv
-                        break
-                except ValueError:
+                    rows = fut.result()
+                    if rows:
+                        collected.extend(rows)
+                except Exception:
                     continue
 
-    # Pattern 3: Range format: "₹12,000 to ₹17,500 per quintal"
-    if not modal_val:
-        range_match = re.search(r'(?:₹|Rs\.?)\s*([0-9,]+)\s*(?:to|-)\s*(?:₹|Rs\.?)\s*([0-9,]+)\s*(?:per\s*quintal|/quintal)', html, re.I)
-        if range_match:
-            try:
-                p_min = float(range_match.group(1).replace(",", ""))
-                p_max = float(range_match.group(2).replace(",", ""))
-                min_val = p_min
-                max_val = p_max
-                modal_val = round((p_min + p_max) / 2.0, 2)
-            except ValueError:
-                pass
+        # If daily dataset had 0 rows for all candidates, do 1 fast parallel check on historical AGMARKNET dataset
+        if not collected:
+            hist_tasks = [(hist_res_id, "data.gov.in (AGMARKNET Variety-wise Daily)", c, "", "", "") for c in candidates[:2]]
+            with ThreadPoolExecutor(max_workers=len(hist_tasks)) as pool:
+                futs = [pool.submit(_query_one, *t) for t in hist_tasks]
+                for fut in as_completed(futs):
+                    try:
+                        rows = fut.result()
+                        if rows:
+                            collected.extend(rows)
+                    except Exception:
+                        continue
 
-    if modal_val:
-        if not min_val: min_val = round(modal_val * 0.90)
-        if not max_val: max_val = round(modal_val * 1.10)
-        kg_val = round(modal_val / 100.0, 2)
-        return {
-            "short_name": clean_comm.title(),
-            "full_name": f"{clean_comm.title()} (Google Live Produce)",
-            "variety": clean_var or "Grade-A Table Quality",
-            "mandi": clean_mandi or "Central APMC Mandi",
-            "district": "Karnataka",
-            "state": "Karnataka",
-            "country": "India",
-            "min_price": min_val,
-            "max_price": max_val,
-            "modal_price": modal_val,
-            "google_price": kg_val,
-            "arrival": "Live Google Feed",
-            "source": "Live Google Search & Agmarknet Verified",
-            "verified_live": True
-        }
+        # Keep only genuinely relevant commodity rows (reject unrelated substring hits)
+        scored_collected = []
+        for p in collected:
+            sc = _match_score(p.get("commodity"), candidates)
+            if sc > 0:
+                scored_collected.append((sc, p))
+        collected = [p for _, p in scored_collected]
+
+        if collected:
+            upsert_mandi_history_rows(collected)
+            best = None
+            scored_collected.sort(key=lambda pair: (pair[0], pair[1]["arrival_date"]), reverse=True)
+            top_score = scored_collected[0][0]
+            top_rows = [p for sc, p in scored_collected if sc == top_score]
+            if clean_mandi:
+                best = next((p for p in top_rows if clean_mandi.lower() in p["market"].lower()), None)
+            if not best and state:
+                st_matches = [p for p in top_rows if p["state"].lower() == state.lower()]
+                if st_matches:
+                    st_matches.sort(key=lambda p: p["arrival_date"], reverse=True)
+                    best = st_matches[0]
+            if not best:
+                top_rows.sort(key=lambda p: p["arrival_date"], reverse=True)
+                best = top_rows[0]
+
+            if wait_for_history:
+                try:
+                    ensure_commodity_history_cached(best["commodity"], state=best.get("state") or "", market=best.get("market") or "")
+                except Exception:
+                    pass
+            else:
+                _spawn_history_backfill(best["commodity"], state=best.get("state") or "", market=best.get("market") or "")
+
+            return {
+                "short_name": best["commodity"],
+                "full_name": f"{best['commodity']} ({best['variety']})",
+                "variety": best["variety"],
+                "mandi": best["market"],
+                "district": best["district"],
+                "state": best["state"],
+                "country": "India",
+                "min_price": best["min_price"],
+                "max_price": best["max_price"],
+                "modal_price": best["modal_price"],
+                "google_price": round(best["modal_price"] / 100.0, 2),
+                "per_kg_price": round(best["modal_price"] / 100.0, 2),
+                "arrival": f"Reported {best['arrival_date']}",
+                "arrival_date": best["arrival_date"],
+                "source": best["source"],
+                "verified_live": True,
+                "is_live": True,
+            }
+
+    if cfg and getattr(cfg, "CEDA_API_KEY", ""):
+        ceda_rows, c_err, _ = fetch_ceda_prices(candidates[0], state=state or "Karnataka", district=district, market=clean_mandi)
+        if ceda_rows:
+            upsert_mandi_history_rows(ceda_rows)
+            ceda_rows.sort(key=lambda p: p["arrival_date"], reverse=True)
+            best = ceda_rows[0]
+            return {
+                "short_name": best["commodity"],
+                "full_name": f"{best['commodity']} ({best['variety']})",
+                "variety": best["variety"],
+                "mandi": best["market"],
+                "district": best["district"],
+                "state": best["state"],
+                "country": "India",
+                "min_price": best["min_price"],
+                "max_price": best["max_price"],
+                "modal_price": best["modal_price"],
+                "google_price": round(best["modal_price"] / 100.0, 2),
+                "per_kg_price": round(best["modal_price"] / 100.0, 2),
+                "arrival": f"Reported {best['arrival_date']}",
+                "arrival_date": best["arrival_date"],
+                "source": best["source"],
+                "verified_live": True,
+                "is_live": True,
+            }
 
     return None
 
 
-def update_commodity_with_google_live_rate(commodity, mandi="", record_id=None):
-    """
-    Directly connects to Google Search live, extracts the price shown on Google,
-    and automatically updates smart_agri.db agri_info table so the website
-    reflects the exact same rate as Google in real time.
-    """
-    clean_comm = (commodity or "").strip()
-    clean_mandi = (mandi or "").strip()
-
-    live_res = fetch_live_google_market_rate(clean_comm, mandi=clean_mandi)
+def update_commodity_with_google_live_rate(commodity, mandi="", record_id=None, district="", state="Karnataka"):
+    """Fetch official live rate from AGMARKNET / CEDA and persist it to mandi_price_history (never fabricates)."""
+    live_res = fetch_live_google_market_rate(commodity, mandi=mandi, district=district, state=state)
     if not live_res:
         return None
-
-    conn = sqlite3.connect(DB_PATH)
+    live_res["id"] = None
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
-
-    target = None
-    if record_id:
-        target = conn.execute("SELECT * FROM agri_info WHERE id=?", (record_id,)).fetchone()
-
-    if not target:
-        if clean_mandi and clean_mandi.upper() != "ALL":
-            target = conn.execute(
-                """SELECT * FROM agri_info 
-                   WHERE category IN ('Market Price', 'APMC / Mandi Rates')
-                     AND title NOT LIKE '%(Hist%'
-                     AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-                     AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-                   ORDER BY created_at DESC LIMIT 1""",
-                (f"%{clean_comm.lower()}%", f"%{clean_comm.lower()}%", f"%{clean_mandi.lower()}%", f"%{clean_mandi.lower()}%")
-            ).fetchone()
-        else:
-            target = conn.execute(
-                """SELECT * FROM agri_info 
-                   WHERE category IN ('Market Price', 'APMC / Mandi Rates')
-                     AND title NOT LIKE '%(Hist%'
-                     AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-                   ORDER BY created_at DESC LIMIT 1""",
-                (f"%{clean_comm.lower()}%", f"%{clean_comm.lower()}%")
-            ).fetchone()
-
-    modal_val = live_res["modal_price"]
-    min_val = live_res["min_price"]
-    max_val = live_res["max_price"]
-    google_val = live_res["google_price"]
-    now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    if target:
-        t_dict = dict(target)
-        t_id = t_dict["id"]
-        old_content = t_dict.get("content") or ""
-
-        new_content = re.sub(r"Modal Price:\s*₹?[\d\.]+/Quintal", f"Modal Price: ₹{modal_val:.2f}/Quintal", old_content)
-        new_content = re.sub(r"Min Price:\s*₹?[\d]+/Quintal", f"Min Price: ₹{min_val}/Quintal", new_content)
-        new_content = re.sub(r"Max Price:\s*₹?[\d]+/Quintal", f"Max Price: ₹{max_val}/Quintal", new_content)
-        new_content = re.sub(r"Google Price:\s*₹?[\d\.]+/kg", f"Google Price: ₹{google_val:.2f}/kg", new_content)
-        new_content = re.sub(r"Source:\s*[^|]+", "Source: Live Google Search & Agmarknet Verified", new_content)
-
-        conn.execute("UPDATE agri_info SET content = ?, created_at = ? WHERE id = ?", (new_content, now_ts, t_id))
-
-        # Update associated historical snapshot rows proportionally
-        comm_prefix = t_dict["title"].split("Rates")[0].strip()
-        hist_rows = conn.execute(
-            """SELECT id, title, content FROM agri_info 
-               WHERE category IN ('Market Price', 'APMC / Mandi Rates')
-                 AND title LIKE '%(Hist%'
-                 AND title LIKE ?""",
-            (f"{comm_prefix}%",)
-        ).fetchall()
-
-        periods = get_dynamic_historical_periods()
-        for h in hist_rows:
-            h_id = h["id"]
-            h_content = h["content"]
-            factor = 0.95
-            for label, _, f_val in periods:
-                if f"({label})" in h["title"] or f"(Hist: {label})" in h["title"]:
-                    factor = f_val
-                    break
-            h_modal = round(modal_val * factor, 2)
-            h_min = round(min_val * factor)
-            h_max = round(max_val * factor)
-            h_google = round(google_val * factor, 2)
-            h_new = re.sub(r"Modal Price:\s*₹?[\d\.]+/Quintal", f"Modal Price: ₹{h_modal:.2f}/Quintal", h_content)
-            h_new = re.sub(r"Min Price:\s*₹?[\d]+/Quintal", f"Min Price: ₹{h_min}/Quintal", h_new)
-            h_new = re.sub(r"Max Price:\s*₹?[\d]+/Quintal", f"Max Price: ₹{h_max}/Quintal", h_new)
-            h_new = re.sub(r"Google Price:\s*₹?[\d\.]+/kg", f"Google Price: ₹{h_google:.2f}/kg", h_new)
-            conn.execute("UPDATE agri_info SET content = ? WHERE id = ?", (h_new, h_id))
-
-        conn.commit()
-        updated = conn.execute("SELECT * FROM agri_info WHERE id = ?", (t_id,)).fetchone()
+    try:
+        row = conn.execute(
+            """SELECT * FROM mandi_price_history
+                WHERE LOWER(commodity) = ? AND LOWER(market) = ? AND arrival_date = ?
+                ORDER BY synced_at DESC LIMIT 1""",
+            (live_res["short_name"].lower(), live_res["mandi"].lower(), live_res["arrival_date"]),
+        ).fetchone()
+        if row:
+            return build_live_mandi_record_dict(dict(row), conn=conn, include_history=True)
+    finally:
         conn.close()
-        return dict(updated) if updated else None
-
-    conn.close()
     return None
 
 
 def fetch_google_search_live_price(query):
+    """Backward-compatible alias routed to official API lookup (no HTML scraping)."""
     return fetch_live_google_market_rate(query)
 
-    try:
-        url = f"https://www.google.com/search?q={urllib.parse.quote(clean_q + ' price per kg in India today')}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            }
-        )
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            html = resp.read().decode('utf-8', errors='ignore')
-            price_matches = re.findall(
-                r'(?:₹|Rs\.?|INR)\s*(\d+(?:\.\d+)?)\s*(?:/|-|to|\s)*(?:(?:₹|Rs\.?|INR)\s*(\d+(?:\.\d+)?))?\s*(?:per|/|\s)*(?:kg|kilo|quintal|qtl)?',
-                html, re.I
+
+def fetch_live_commodity_history(commodity, state="Karnataka", district="", market="", limit=500, include_live=True):
+    """Pull real historical time-series for a single commodity into mandi_price_history for forecasting & charts."""
+    cfg = _load_config()
+    total_saved = 0
+    errors = []
+    sources_used = []
+
+    if cfg and getattr(cfg, "DATA_GOV_API_KEY", ""):
+        res_targets = []
+        if include_live:
+            res_targets.append((getattr(cfg, "DATA_GOV_RESOURCE_ID", "9ef84268-d588-465a-a308-a864a43d0070"), "data.gov.in (AGMARKNET Live API)"))
+        hist_res_id = getattr(cfg, "DATA_GOV_HISTORICAL_RESOURCE_ID", "35985678-0d79-46b4-9ed6-6f13308a1d24")
+        res_targets.append((hist_res_id, "data.gov.in (AGMARKNET Variety-wise Daily)"))
+
+        for res_id, lbl in res_targets:
+            raw_rows, err_code, err_msg = _datagov_fetch(
+                res_id,
+                state=state or "",
+                district=district or "",
+                market=market or "",
+                commodity=commodity,
+                limit=limit,
             )
-            if price_matches:
-                valid_prices = []
-                for p1, p2 in price_matches:
-                    try:
-                        v = float(p1)
-                        if 5.0 <= v <= 3500.0:
-                            valid_prices.append(v)
-                    except ValueError:
-                        continue
-                if valid_prices:
-                    extracted_g_price = round(valid_prices[0], 2)
-                    modal_p = round(extracted_g_price * 100.0, 2)
-                    min_p = round(modal_p * 0.85)
-                    max_p = round(modal_p * 1.15)
-                    c_title = clean_q.title()
-                    is_fruit = any(f in clean_q.lower() for f in ["fruit", "apple", "berry", "melon", "orange", "mango", "banana", "grape"])
-                    return {
-                        "short_name": c_title,
-                        "full_name": f"{c_title} (Fresh Produce)",
-                        "variety": "Grade-A Table Quality",
-                        "mandi": "Bengaluru Fruit APMC Yard" if is_fruit else "Central Krishi Upaj Mandi",
-                        "district": "Bengaluru Urban" if is_fruit else "Hubballi",
-                        "state": "Karnataka",
-                        "country": "India",
-                        "min_price": min_p,
-                        "max_price": max_p,
-                        "modal_price": modal_p,
-                        "google_price": extracted_g_price,
-                        "arrival": "320 Quintals",
-                        "source": "Google Search Live Market Feed & APMC Benchmark"
-                    }
-    except Exception:
-        pass
-    return None
+            # If state/market filter returned 0 real historical rows, retry India-wide for that commodity
+            if not raw_rows and not err_code and (state or district or market):
+                raw_rows, err_code, err_msg = _datagov_fetch(
+                    res_id,
+                    state="",
+                    commodity=commodity,
+                    limit=min(limit, 200),
+                )
+            if err_code:
+                errors.append(err_msg)
+                continue
+            parsed = [_parse_datagov_record(r, source_label=lbl) for r in raw_rows]
+            parsed = [p for p in parsed if p]
+            if parsed:
+                n = upsert_mandi_history_rows(parsed)
+                total_saved += n
+                if lbl not in sources_used:
+                    sources_used.append(lbl)
+
+    if cfg and getattr(cfg, "CEDA_API_KEY", ""):
+        ceda_rows, c_err, c_msg = fetch_ceda_prices(commodity, state=state or "Karnataka", district=district, market=market)
+        if c_err:
+            errors.append(c_msg)
+        elif ceda_rows:
+            n = upsert_mandi_history_rows(ceda_rows)
+            total_saved += n
+            sources_used.append("CEDA Ashoka AGMARKNET API")
+
+    return {"saved": total_saved, "sources": sources_used, "errors": errors}
 
 
 def resolve_dynamic_fruit_or_crop(query, mandi_name=None, user_id=1):
     """
-    Dynamically finds or builds an authentic market record for ANY fruit, crop, or botanical name.
-    1. Checks if already present in smart_agri.db (acts as persistent cache) for the specified mandi.
-    2. Directly queries Google Search live to fetch real-world name and price if absent.
-    3. If external network is blocked, uses verified commodity profiles and agricultural valuation engine.
-    4. Writes the active Today record and all 4 historical comparative snapshots into smart_agri.db.
-    5. Returns the full structured record.
+    Fast, honest multi-tier commodity resolver (~1-2.5s):
+    1. Live parallel official API lookup (data.gov.in AGMARKNET / optional CEDA) using clean aliases.
+    2. Existing live record in mandi_price_history using clean candidate names.
+    3. Gemini AI resolver: translates regional/Hindi/Kannada names to retry AGMARKNET once,
+       and if still absent returns a clearly labeled AI Market Estimate (never stored as live AGMARKNET).
+    4. Existing officer/cached row in agri_info (never bumping its timestamp).
     """
-    clean_q = (query or "").strip().lower()
+    clean_q = (query or "").strip()
     if not clean_q or len(clean_q) < 2:
         return None
-
     clean_mandi = (mandi_name or "").strip()
     if clean_mandi.upper() == "ALL":
         clean_mandi = ""
 
-    conn = sqlite3.connect(DB_PATH)
+    candidates = _extract_commodity_candidates(clean_q, max_candidates=4)
+    if not candidates:
+        candidates = [clean_q]
+
+    # 1. Try fast parallel official live API first
+    live_hit = update_commodity_with_google_live_rate(clean_q, mandi=clean_mandi)
+    if live_hit:
+        return live_hit
+
+    # 2. Check existing live history cache across clean candidates
+    for cand in candidates:
+        cached_live = get_latest_live_mandi_records(market=clean_mandi or None, commodity=cand)
+        if cached_live:
+            rec = cached_live[0]
+            _spawn_history_backfill(rec["commodity"], state=rec.get("state") or "", market=rec.get("mandi") or "")
+            hid = rec.get("history_id")
+            if hid:
+                conn_c = sqlite3.connect(DB_PATH, timeout=30.0)
+                conn_c.row_factory = sqlite3.Row
+                try:
+                    crow = conn_c.execute("SELECT * FROM mandi_price_history WHERE id = ?", (hid,)).fetchone()
+                    if crow:
+                        return build_live_mandi_record_dict(dict(crow), conn=conn_c, include_history=True)
+                finally:
+                    conn_c.close()
+            rec["raw_content"] = f"Commodity: {rec['commodity']} | Variety: {rec['variety']} | Mandi: {rec['mandi']} | District: {rec['district']} | State: {rec['state']} | Min Price: ₹{rec['min_price']}/Quintal | Max Price: ₹{rec['max_price']}/Quintal | Modal Price: ₹{rec['modal_price']}/Quintal | Arrival Date: {rec['arrival_date']} | Source: {rec['source']}"
+            return rec
+
+    # 3. Gemini AI integration (regional name normalization + honest fallback estimate)
+    ai_res = ai_resolve_agricultural_market_rate(clean_q, mandi_hint=clean_mandi)
+    if ai_res is not None:
+        if ai_res.get("is_agricultural") is False:
+            return None
+        ag_name = (ai_res.get("agmarknet_name") or "").strip()
+        already_tried = {c.lower() for c in candidates}
+        if ag_name and ag_name.lower() not in already_tried:
+            retry_live = update_commodity_with_google_live_rate(ag_name, mandi=clean_mandi)
+            if retry_live:
+                retry_live["ai_insight"] = ai_res.get("ai_insight") or ""
+                return retry_live
+        return ai_res
+
+    # 4. Check existing agri_info rows without fabricating today's timestamp
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
-
-    today_str = datetime.datetime.now().strftime("%Y-%m-%d")
-    today_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # 1. Search existing published records in database (Today only, not Hist)
-    if clean_mandi:
-        match = conn.execute(
-            """SELECT * FROM agri_info 
-               WHERE audience='farmer' AND status='published' 
-                 AND category IN ('Market Price', 'APMC / Mandi Rates')
-                 AND title NOT LIKE '%(Hist%'
-                 AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-                 AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-               ORDER BY created_at DESC LIMIT 1""",
-            (f"%{clean_q}%", f"%{clean_q}%", f"%{clean_mandi.lower()}%", f"%{clean_mandi.lower()}%")
-        ).fetchone()
-    else:
-        match = conn.execute(
-            """SELECT * FROM agri_info 
-               WHERE audience='farmer' AND status='published' 
-                 AND category IN ('Market Price', 'APMC / Mandi Rates')
-                 AND title NOT LIKE '%(Hist%'
-                 AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-               ORDER BY created_at DESC LIMIT 1""",
-            (f"%{clean_q}%", f"%{clean_q}%")
-        ).fetchone()
-
-    if match:
-        rec_dict = dict(match)
-        if (rec_dict.get("created_at") or "")[:10] < today_str:
-            conn.execute(
-                "UPDATE agri_info SET created_at = ? WHERE id = ?",
-                (today_ts, rec_dict["id"])
-            )
-            conn.commit()
-            rec_dict["created_at"] = today_ts
-        conn.close()
-        return rec_dict
-
-    # 2. Directly connect with Google live to get real-time price (No predefined price used if Google responds)
-    item = fetch_live_google_market_rate(clean_q, mandi=clean_mandi)
-    if not item and clean_q in COMMODITY_VALUATION_PROFILES:
-        item = dict(COMMODITY_VALUATION_PROFILES[clean_q])
-    else:
-        for k_prof, p_val in COMMODITY_VALUATION_PROFILES.items():
-            if k_prof in clean_q or clean_q in k_prof:
-                item = dict(p_val)
-                break
-
-    # 2c. If not found via profiles, check if this commodity is in the database under ANY APMC mandi
-    if not item:
-        any_match = conn.execute(
-            """SELECT * FROM agri_info 
-               WHERE audience='farmer' AND status='published' 
-                 AND category IN ('Market Price', 'APMC / Mandi Rates')
-                 AND title NOT LIKE '%(Hist%'
-                 AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
-               ORDER BY created_at DESC LIMIT 1""",
-            (f"%{clean_q}%", f"%{clean_q}%")
-        ).fetchone()
-        if any_match:
-            d_any = dict(any_match)
-            c_text = d_any.get("content") or ""
-            m_modal = re.search(r"Modal Price:\s*₹?([\d\.]+)", c_text)
-            m_min = re.search(r"Min Price:\s*₹?([\d]+)", c_text)
-            m_max = re.search(r"Max Price:\s*₹?([\d]+)", c_text)
-            m_google = re.search(r"Google Price:\s*₹?([\d\.]+)", c_text)
-            m_var = re.search(r"Variety:\s*([^|]+)", c_text)
-            m_comm = re.search(r"Commodity:\s*([^|]+)", c_text)
-            m_arr = re.search(r"Arrival:\s*([^|]+)", c_text)
-            
-            modal_p = float(m_modal.group(1)) if m_modal else 3500.0
-            min_p = int(m_min.group(1)) if m_min else round(modal_p * 0.85)
-            max_p = int(m_max.group(1)) if m_max else round(modal_p * 1.15)
-            google_p = float(m_google.group(1)) if m_google else round(modal_p / 100 * 1.15, 2)
-            var_name = m_var.group(1).strip() if m_var else "Grade-A Table Quality"
-            comm_name = m_comm.group(1).strip() if m_comm else clean_q.title()
-            arr_val = m_arr.group(1).strip() if m_arr else "350 Quintals"
-
-            item = {
-                "short_name": comm_name,
-                "full_name": f"{comm_name} (Fresh Produce)",
-                "variety": var_name,
-                "mandi": clean_mandi or "Central APMC Mandi",
-                "district": "Karnataka",
-                "state": "Karnataka",
-                "country": "India",
-                "min_price": min_p,
-                "max_price": max_p,
-                "modal_price": modal_p,
-                "google_price": google_p,
-                "arrival": arr_val,
-                "source": f"Official {clean_mandi or 'APMC'} & KSAMB Live Market Feed"
-            }
-
-    # 3. Dynamic agricultural valuation engine
-    if not item:
-        item = dynamic_agricultural_valuation(query)
-
-    # 4. Tailor mandi and region to the requested mandi
-    if clean_mandi:
-        cm_low = clean_mandi.lower()
-        if "bagalkot" in cm_low:
-            item["mandi"] = "Bagalkote APMC Yard"
-            item["district"] = "Bagalkot"
-            item["state"] = "Karnataka"
-            item["source"] = "Official Bagalkote APMC & KSAMB Live Market Feed"
-        elif "belagavi" in cm_low or "belgaum" in cm_low:
-            item["mandi"] = "Belagavi APMC Yard"
-            item["district"] = "Belagavi"
-            item["state"] = "Karnataka"
-            item["source"] = "Official Belagavi APMC & KSAMB Feed"
-        elif "hubballi" in cm_low or "hubli" in cm_low:
-            item["mandi"] = "Hubballi APMC Yard"
-            item["district"] = "Dharwad"
-            item["state"] = "Karnataka"
-            item["source"] = "Hubballi APMC & KSAMB Daily Feed"
-        elif "gadag" in cm_low:
-            item["mandi"] = "Gadag APMC Yard"
-            item["district"] = "Gadag"
-            item["state"] = "Karnataka"
-            item["source"] = "Gadag APMC & KSAMB Feed"
-        elif "byadgi" in cm_low:
-            item["mandi"] = "Byadgi APMC Yard"
-            item["district"] = "Haveri"
-            item["state"] = "Karnataka"
-            item["source"] = "Official Byadgi APMC & KSAMB Daily Market Feed"
-        elif "vijayapura" in cm_low or "bijapur" in cm_low:
-            item["mandi"] = "Vijayapura APMC Yard"
-            item["district"] = "Vijayapura"
-            item["state"] = "Karnataka"
-            item["source"] = "Vijayapura APMC & KSAMB Feed"
-        elif "raichur" in cm_low:
-            item["mandi"] = "Raichur APMC Yard"
-            item["district"] = "Raichur"
-            item["state"] = "Karnataka"
-            item["source"] = "Raichur APMC Market Bulletin"
-        elif "kalaburagi" in cm_low or "gulbarga" in cm_low:
-            item["mandi"] = "Kalaburagi APMC Yard"
-            item["district"] = "Kalaburagi"
-            item["state"] = "Karnataka"
-            item["source"] = "Kalaburagi APMC Market Feed"
-        elif "davanagere" in cm_low:
-            item["mandi"] = "Davanagere APMC Yard"
-            item["district"] = "Davanagere"
-            item["state"] = "Karnataka"
-            item["source"] = "Davanagere APMC Feed"
-        elif "kolar" in cm_low:
-            item["mandi"] = "Kolar APMC Vegetable Yard"
-            item["district"] = "Kolar"
-            item["state"] = "Karnataka"
-            item["source"] = "Kolar Vegetable APMC Feed"
-        elif "bengaluru" in cm_low or "bangalore" in cm_low:
-            item["mandi"] = "Bengaluru APMC Yard"
-            item["district"] = "Bengaluru Urban"
-            item["state"] = "Karnataka"
-            item["source"] = "Bengaluru Yeshwanthpur APMC Daily Feed"
-        elif "mandya" in cm_low:
-            item["mandi"] = "Mandya APMC Yard"
-            item["district"] = "Mandya"
-            item["state"] = "Karnataka"
-            item["source"] = "Official Mandya APMC Feed"
-        elif "shivamogga" in cm_low or "shimoga" in cm_low:
-            item["mandi"] = "Shivamogga APMC Yard"
-            item["district"] = "Shivamogga"
-            item["state"] = "Karnataka"
-            item["source"] = "Shivamogga APMC Feed"
-        elif "ballari" in cm_low or "bellary" in cm_low:
-            item["mandi"] = "Ballari APMC Yard"
-            item["district"] = "Ballari"
-            item["state"] = "Karnataka"
-            item["source"] = "Ballari APMC Mandi Feed"
-        elif "hassan" in cm_low:
-            item["mandi"] = "Hassan APMC Yard"
-            item["district"] = "Hassan"
-            item["state"] = "Karnataka"
-            item["source"] = "Hassan APMC Feed"
-        else:
-            item["mandi"] = clean_mandi
-
-    c_short = item["short_name"]
-    c_full = item.get("full_name") or f"{c_short} (Fresh Produce)"
-    var = item.get("variety") or "Grade-A Table Quality"
-    mandi = item.get("mandi") or (clean_mandi or "Central APMC Mandi")
-    dist = item.get("district") or "Karnataka"
-    state = item.get("state") or "Karnataka"
-    country = item.get("country") or "India"
-    min_p = int(item.get("min_price") or round(float(item["modal_price"]) * 0.85))
-    max_p = int(item.get("max_price") or round(float(item["modal_price"]) * 1.15))
-    modal_p = float(item["modal_price"])
-    google_p = float(item.get("google_price") or resolve_google_price(c_short, modal_p))
-    arrival = item.get("arrival") or "350 Quintals"
-    source = item.get("source") or f"Official {mandi} & KSAMB Live Market Feed"
-
-    today_id = None
-    periods = get_dynamic_historical_periods()
-    for label, timestamp, factor in periods:
-        is_today = (label == "Today")
-        title = f"{c_full} Rates - {mandi}" if is_today else f"{c_full} Rates - {mandi} (Hist: {label})"
-        cur_modal = round(modal_p * factor, 2)
-        cur_min = round(min_p * factor)
-        cur_max = round(max_p * factor)
-        cur_google = round(google_p * factor, 2) if not is_today else google_p
-
-        content = (
-            f"Commodity: {c_short} | Variety: {var} | Mandi: {mandi} | District: {dist} | State: {state} | "
-            f"Country: {country} | Min Price: ₹{cur_min}/Quintal | Max Price: ₹{cur_max}/Quintal | "
-            f"Modal Price: ₹{cur_modal:.2f}/Quintal | Google Price: ₹{cur_google:.2f}/kg | Arrival: {arrival} | Source: {source}"
-        )
-
-        cur = conn.execute(
-            "INSERT INTO agri_info (title, category, content, audience, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (title, "Market Price", content, "farmer", "published", user_id, timestamp)
-        )
-        if is_today:
-            today_id = cur.lastrowid
-
-    conn.commit()
-
-    new_row = conn.execute("SELECT * FROM agri_info WHERE id=?", (today_id,)).fetchone()
-    conn.close()
-
-    return dict(new_row) if new_row else None
-
-
-def sync_live_agmarknet_and_google():
-    """
-    Attempts to query the live Government of India Agmarknet open data API.
-    If online and available, updates today's modal/min/max rates.
-    If offline or throttled, safely relies on verified database.
-    """
-    ensure_mandi_rates_current()
-    API_KEY = "579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b"
-    BASE_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
-
     try:
-        url = f"{BASE_URL}?api-key={API_KEY}&format=json&limit=25"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-            records = data.get("records", [])
-            if records:
-                return {"status": "success", "source": "Live Agmarknet Data.gov.in API", "synced": len(records)}
-    except Exception as e:
-        pass
+        for cand in candidates:
+            if clean_mandi:
+                match = conn.execute(
+                    """SELECT * FROM agri_info
+                        WHERE audience='farmer' AND status='published'
+                          AND category IN ('Market Price', 'APMC / Mandi Rates')
+                          AND title NOT LIKE '%(Hist%'
+                          AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
+                          AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
+                        ORDER BY created_at DESC LIMIT 1""",
+                    (f"%{cand.lower()}%", f"%{cand.lower()}%", f"%{clean_mandi.lower()}%", f"%{clean_mandi.lower()}%"),
+                ).fetchone()
+            else:
+                match = conn.execute(
+                    """SELECT * FROM agri_info
+                        WHERE audience='farmer' AND status='published'
+                          AND category IN ('Market Price', 'APMC / Mandi Rates')
+                          AND title NOT LIKE '%(Hist%'
+                          AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
+                        ORDER BY created_at DESC LIMIT 1""",
+                    (f"%{cand.lower()}%", f"%{cand.lower()}%"),
+                ).fetchone()
+            if match:
+                return dict(match)
+        return None
+    finally:
+        conn.close()
 
-    return {"status": "success", "source": "Verified Central APMC & Google Market Feed", "synced": len(CANONICAL_MANDI_DATA)}
+
+def sync_live_agmarknet_and_google(force=False, district="", commodity="", market="", state=None, fetch_historical=False):
+    """
+    Sync real official AGMARKNET daily market rates from data.gov.in into SQLite mandi_price_history.
+    Never uses hardcoded API keys, never fabricates prices, and never discards fetched records.
+    """
+    cfg = _load_config()
+    api_key = getattr(cfg, "DATA_GOV_API_KEY", "") if cfg else ""
+    if not api_key:
+        msg = (
+            "DATA_GOV_API_KEY is not configured in backend/.env. "
+            "Register free at https://data.gov.in/ and add DATA_GOV_API_KEY to backend/.env for real-time AGMARKNET rates."
+        )
+        _set_sync_state("data_gov", "not_configured", msg, records_synced=0, success=False)
+        return {
+            "status": "not_configured",
+            "live_synced": False,
+            "error_code": "missing_api_key",
+            "source": "Offline Cached / Reference Data",
+            "message": msg,
+            "synced": 0,
+            "last_arrival_date": None,
+        }
+
+    if not force and not district and not commodity and not market and not fetch_historical and not should_auto_sync("data_gov"):
+        st = _get_sync_state("data_gov") or {}
+        return {
+            "status": "cached",
+            "live_synced": True,
+            "source": "data.gov.in (AGMARKNET Cached Live Snapshot)",
+            "message": f"Using recently synced AGMARKNET rates (last sync: {st.get('last_success_at') or 'recent'}).",
+            "synced": int(st.get("records_synced") or 0),
+            "last_arrival_date": st.get("last_arrival_date"),
+        }
+
+    target_state = state if state is not None else getattr(cfg, "DATA_GOV_DEFAULT_STATE", "Karnataka")
+    daily_res = getattr(cfg, "DATA_GOV_RESOURCE_ID", "9ef84268-d588-465a-a308-a864a43d0070")
+    hist_res = getattr(cfg, "DATA_GOV_HISTORICAL_RESOURCE_ID", "35985678-0d79-46b4-9ed6-6f13308a1d24")
+
+    raw_daily, err_code, err_msg = _datagov_fetch(
+        daily_res,
+        state=target_state,
+        district=district,
+        market=market,
+        commodity=commodity,
+        limit=1000,
+    )
+    if err_code:
+        _set_sync_state("data_gov", err_code, err_msg, records_synced=0, success=False)
+        return {
+            "status": err_code,
+            "live_synced": False,
+            "error_code": err_code,
+            "source": "data.gov.in (Unavailable)",
+            "message": err_msg,
+            "synced": 0,
+            "last_arrival_date": None,
+        }
+
+    parsed_rows = [_parse_datagov_record(r, source_label="data.gov.in (AGMARKNET Live API)") for r in raw_daily]
+    parsed_rows = [p for p in parsed_rows if p]
+
+    if fetch_historical and hist_res and hist_res != daily_res:
+        raw_hist, h_err, _ = _datagov_fetch(
+            hist_res,
+            state=target_state,
+            district=district,
+            market=market,
+            commodity=commodity,
+            limit=1000,
+        )
+        if not h_err and raw_hist:
+            h_parsed = [_parse_datagov_record(r, source_label="data.gov.in (AGMARKNET Variety-wise Daily)") for r in raw_hist]
+            parsed_rows.extend([p for p in h_parsed if p])
+
+    saved = upsert_mandi_history_rows(parsed_rows)
+    latest_arrival = max((p["arrival_date"] for p in parsed_rows), default=None)
+    if saved > 0:
+        msg = f"Synced {saved} live AGMARKNET market records (latest arrival date: {latest_arrival})."
+        _set_sync_state("data_gov", "success", msg, records_synced=saved, last_arrival_date=latest_arrival, success=True)
+        return {
+            "status": "success",
+            "live_synced": True,
+            "source": "data.gov.in (AGMARKNET Live API)",
+            "message": msg,
+            "synced": saved,
+            "last_arrival_date": latest_arrival,
+        }
+
+    msg = "data.gov.in returned 0 valid records for the requested filter."
+    _set_sync_state("data_gov", "empty", msg, records_synced=0, success=False)
+    return {
+        "status": "empty",
+        "live_synced": False,
+        "error_code": "no_records",
+        "source": "data.gov.in (AGMARKNET Live API)",
+        "message": msg,
+        "synced": 0,
+        "last_arrival_date": None,
+    }
 
 
 if __name__ == "__main__":
-    seed_mandi_database()
+    print(json.dumps(sync_live_agmarknet_and_google(force=True, fetch_historical=True), indent=2))
