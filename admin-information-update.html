@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Information Update | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/weather.css?v=3">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=3">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+  <style>
+    /* ======================================================================
+       SCOPED PREMIUM SAAS STYLES — Information Update Page ONLY
+       ====================================================================== */
+    body[data-admin-page="info"] {
+      --iu-purple: #54219A;
+      --iu-purple-dark: #35145F;
+      --iu-purple-light: #F1EAFE;
+      --iu-green-dark: #166534;
+      --iu-green: #15803D;
+      --iu-page-bg: #F7FAF8;
+      --iu-toolkit-bg: #F2F8F3;
+      --iu-support-bg: #F5F2FB;
+      --iu-card-bg: #FFFFFF;
+      --iu-text: #183B2C;
+      --iu-muted: #64736B;
+      --iu-border: #DFEAE2;
+      --iu-badge-bg: #DCFCE7;
+      --iu-badge-text: #166534;
+
+      background: var(--iu-page-bg) !important;
+      color: var(--iu-text);
+    }
+
+    /* Consistent purple & green header / nav polish on this page */
+    body[data-admin-page="info"] .adm-subpage-bar {
+      background: var(--iu-card-bg);
+      border: 1px solid var(--iu-border);
+      border-radius: 16px;
+      box-shadow: 0 4px 16px rgba(24, 59, 44, 0.04);
+    }
+    body[data-admin-page="info"] .adm-quick-pill.active {
+      background: linear-gradient(135deg, var(--iu-purple-dark), var(--iu-purple));
+      border-color: var(--iu-purple);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(84, 33, 154, 0.24);
+    }
+    body[data-admin-page="info"] .adm-quick-pill:not(.active):hover {
+      background: var(--iu-purple-light);
+      border-color: #d8c7fb;
+      color: var(--iu-purple);
+    }
+    body[data-admin-page="info"] .adm-page-banner.bg-purple {
+      background: linear-gradient(135deg, var(--iu-purple-dark) 0%, var(--iu-purple) 62%, #6d28d9 100%);
+      border-radius: 22px;
+      box-shadow: 0 14px 32px rgba(53, 20, 95, 0.22);
+    }
+    body[data-admin-page="info"] .adm-sync-badge {
+      background: var(--iu-badge-bg);
+      color: var(--iu-badge-text);
+      border: 1px solid #bbf7d0;
+    }
+
+    /* Two Distinct Section Containers */
+    body[data-admin-page="info"] #adminCategoryGrid.adm-farmer-mirror {
+      background: transparent;
+      border: none;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    body[data-admin-page="info"] .iu-section {
+      border-radius: 22px;
+      padding: 24px;
+      border: 1px solid var(--iu-border);
+      box-shadow: 0 6px 24px rgba(24, 59, 44, 0.045);
+    }
+    body[data-admin-page="info"] .iu-section.iu-toolkit {
+      background: var(--iu-toolkit-bg);
+    }
+    body[data-admin-page="info"] .iu-section.iu-support {
+      background: var(--iu-support-bg);
+      border-color: #e4dcf5;
+    }
+
+    body[data-admin-page="info"] .iu-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    body[data-admin-page="info"] .iu-sec-title {
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.18rem;
+      font-weight: 800;
+      color: var(--iu-text);
+      letter-spacing: -0.01em;
+    }
+    body[data-admin-page="info"] .iu-sec-title-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.98rem;
+    }
+    body[data-admin-page="info"] .iu-toolkit .iu-sec-title-ic {
+      background: #E5F5E9;
+      color: var(--iu-green);
+    }
+    body[data-admin-page="info"] .iu-support .iu-sec-title-ic {
+      background: var(--iu-purple-light);
+      color: var(--iu-purple);
+    }
+    body[data-admin-page="info"] .iu-sec-count {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--iu-muted);
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid var(--iu-border);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    /* Responsive 3 / 2 / 1 CSS Grid with consistent 20px / 18px / 16px gaps */
+    body[data-admin-page="info"] .iu-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    /* Unified Premium Category Card */
+    body[data-admin-page="info"] .iu-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      height: 100%;
+      min-height: 126px;
+      padding: 18px;
+      background: var(--iu-card-bg);
+      border: 1.5px solid var(--iu-border);
+      border-radius: 20px;
+      text-decoration: none;
+      color: var(--iu-text);
+      box-shadow: 0 4px 16px rgba(24, 59, 44, 0.05);
+      transition:
+        transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 250ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 250ms ease;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    body[data-admin-page="info"] .iu-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      background: linear-gradient(135deg, var(--cat-bg, #E5F5E9) 0%, transparent 45%);
+      opacity: 0;
+      transition: opacity 250ms ease;
+      pointer-events: none;
+    }
+    body[data-admin-page="info"] .iu-card > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 80px Pastel Media Frame + Photo Zoom */
+    body[data-admin-page="info"] .iu-media {
+      position: relative;
+      width: 80px;
+      height: 80px;
+      border-radius: 18px;
+      background: var(--cat-bg, #E5F5E9);
+      border: 1px solid rgba(24, 59, 44, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      transition: transform 250ms ease, box-shadow 250ms ease;
+    }
+    body[data-admin-page="info"] .iu-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body[data-admin-page="info"] .iu-media-ic-main {
+      font-size: 2rem;
+      color: var(--cat-accent, #15803D);
+      transition: transform 250ms ease;
+    }
+
+    /* Text Stack (Equal Alignment) */
+    body[data-admin-page="info"] .iu-body.ag-tk-body,
+    body[data-admin-page="info"] .iu-body.ag-sup-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 4px;
+      padding: 0;
+    }
+    body[data-admin-page="info"] .iu-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1.28;
+      color: var(--iu-text);
+      letter-spacing: -0.01em;
+    }
+    body[data-admin-page="info"] .iu-desc {
+      margin: 0;
+      font-size: 0.83rem;
+      line-height: 1.4;
+      color: var(--iu-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Update Count Badge (Real backend value populated by dashboard-admin.js) */
+    body[data-admin-page="info"] .iu-card .adm-mirror-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--iu-badge-bg);
+      color: var(--iu-badge-text);
+      border: 1px solid #bbf7d0;
+      line-height: 1.3;
+    }
+
+    /* Circular Pale-Green Arrow Button */
+    body[data-admin-page="info"] .iu-arrow {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #E5F5E9;
+      color: var(--iu-green);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.84rem;
+      flex-shrink: 0;
+      transition:
+        transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 250ms ease,
+        color 250ms ease,
+        box-shadow 250ms ease;
+    }
+
+    /* Hover & Active Interactions (smooth 250ms) */
+    body[data-admin-page="info"] .iu-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--cat-accent, #15803D);
+      box-shadow: 0 14px 30px rgba(24, 59, 44, 0.11);
+    }
+    body[data-admin-page="info"] .iu-card:hover::before {
+      opacity: 0.42;
+    }
+    body[data-admin-page="info"] .iu-card:hover .iu-media img {
+      transform: scale(1.04);
+    }
+    body[data-admin-page="info"] .iu-card:hover .iu-media-ic-main {
+      transform: scale(1.06);
+    }
+    body[data-admin-page="info"] .iu-card:hover .iu-arrow {
+      transform: translateX(4px);
+      background: var(--cat-accent, #15803D);
+      color: #ffffff;
+      box-shadow: 0 6px 14px rgba(24, 59, 44, 0.18);
+    }
+    body[data-admin-page="info"] .iu-card.adm-cat-card-active {
+      outline: none !important;
+      border: 2px solid var(--iu-purple) !important;
+      box-shadow: 0 14px 30px rgba(84, 33, 154, 0.18) !important;
+      transform: translateY(-2px);
+    }
+    body[data-admin-page="info"] .iu-card.adm-cat-card-active .iu-arrow {
+      background: var(--iu-purple);
+      color: #ffffff;
+    }
+
+    /* Category-Specific Pastel Accent Combinations */
+    body[data-admin-page="info"] .cat-disease     { --cat-bg: #E5F5E9; --cat-accent: #15803D; }
+    body[data-admin-page="info"] .cat-cropmatch   { --cat-bg: #EDF6DF; --cat-accent: #548B24; }
+    body[data-admin-page="info"] .cat-fertilizer  { --cat-bg: #E7F1E8; --cat-accent: #34734A; }
+    body[data-admin-page="info"] .cat-advisory    { --cat-bg: #F1EAFE; --cat-accent: #7542BD; }
+    body[data-admin-page="info"] .cat-weather     { --cat-bg: #E5F3FC; --cat-accent: #2583C7; }
+    body[data-admin-page="info"] .cat-marketplace { --cat-bg: #E0F5EC; --cat-accent: #07845B; }
+    body[data-admin-page="info"] .cat-mandi       { --cat-bg: #FFF1DD; --cat-accent: #D97706; }
+
+    body[data-admin-page="info"] .cat-schemes     { --cat-bg: #EDEAFE; --cat-accent: #6651B8; }
+    body[data-admin-page="info"] .cat-community   { --cat-bg: #E0F4EC; --cat-accent: #15805B; }
+    body[data-admin-page="info"] .cat-news        { --cat-bg: #E5F0FA; --cat-accent: #2874B8; }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1080px) {
+      body[data-admin-page="info"] .iu-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+      }
+      body[data-admin-page="info"] .iu-section { padding: 20px; }
+    }
+    @media (max-width: 640px) {
+      body[data-admin-page="info"] .iu-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      body[data-admin-page="info"] .iu-section { padding: 16px; border-radius: 18px; }
+      body[data-admin-page="info"] .iu-card { padding: 15px; gap: 13px; min-height: 112px; }
+      body[data-admin-page="info"] .iu-media { width: 72px; height: 72px; border-radius: 16px; }
+    }
+  </style>
+</head>
+<body class="dash-body" data-admin-page="info">
+  <div class="dash-wrap">
+    <!-- Top Header (Preserved) -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; Information Update</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Sub-Page Bar: Info Update | All Information Updates ... Back to Dashboard -->
+    <div class="adm-subpage-bar">
+      <div class="adm-quick-pills">
+        <a href="admin-information-update.html" class="adm-quick-pill active"><i class="fa-solid fa-layer-group"></i> Info Update</a>
+        <a href="admin-all-information.html" class="adm-quick-pill" id="btnAllInfoUpdates"><i class="fa-solid fa-database"></i> All Information Updates <span class="adm-nav-count" id="navCountInfo" style="margin-left:2px">0</span></a>
+      </div>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Purple Gradient Hero Banner (Preserved) -->
+    <div class="adm-page-banner bg-purple">
+      <div class="adm-page-banner-left">
+        <div class="adm-page-banner-ic"><i class="fa-solid fa-layer-group"></i></div>
+        <div>
+          <h1>Information Update</h1>
+          <p>Select any category card below to publish or edit information synced live to both Farmer and Officer dashboards.</p>
+        </div>
+      </div>
+      <div class="adm-page-banner-stat">
+        <b id="infoStatTotal">0</b>
+        <span>Total Records</span>
+      </div>
+    </div>
+
+    <!-- All 10 Categories in 2 Distinct SaaS Sections -->
+    <div class="adm-farmer-mirror" id="adminCategoryGrid">
+      <!-- SECTION 1: YOUR FARMING TOOLKIT (7 Categories) -->
+      <section class="iu-section iu-toolkit" aria-labelledby="admToolkitHeading">
+        <div class="iu-sec-head">
+          <h2 class="iu-sec-title" id="admToolkitHeading">
+            <span class="iu-sec-title-ic"><i class="fa-solid fa-seedling" aria-hidden="true"></i></span>
+            <span>Your farming toolkit</span>
+          </h2>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="iu-sec-count">7 Categories</span>
+            <span class="adm-sync-badge"><i class="fa-solid fa-arrows-rotate"></i> Auto-syncs to Farmer &amp; Officer Pages</span>
+          </div>
+        </div>
+
+        <div class="iu-grid">
+          <!-- 1. Plant Disease Detection -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-disease" data-cat-id="disease" onclick="selectInfoCategory('disease')">
+            <span class="iu-media">
+              <img src="/images/feature-disease-detect.jpg" alt="Plant Disease Detection" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Plant Disease Detection</h3>
+              <p class="iu-desc">Scan leaves and get verified treatment guidance</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 2. Crop Recommendation -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-cropmatch" data-cat-id="cropmatch" onclick="selectInfoCategory('cropmatch')">
+            <span class="iu-media">
+              <img src="/images/agrismart-crop.jpg" alt="Crop Recommendation" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Crop Recommendation</h3>
+              <p class="iu-desc">Find crops suited to your soil, location and water</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 3. Fertilizer & Treatment Guide -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-fertilizer" data-cat-id="fertilizer" onclick="selectInfoCategory('fertilizer')">
+            <span class="iu-media">
+              <img src="/images/agrismart-fertilizer.jpg" alt="Fertilizer &amp; Treatment Guide" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Fertilizer &amp; Treatment Guide</h3>
+              <p class="iu-desc">ICAR biological and CIBRC dosage references</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 4. My Advisory Plans -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-advisory" data-cat-id="advisory" onclick="selectInfoCategory('advisory')">
+            <span class="iu-media">
+              <img src="/images/agrismart-advisory.jpg" alt="My Advisory Plans" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">My Advisory Plans</h3>
+              <p class="iu-desc">View your saved plans and task progress</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 5. Weather -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-weather" data-cat-id="weather" onclick="selectInfoCategory('weather')">
+            <span class="iu-media">
+              <img src="/images/agrismart-weather.jpg" alt="Weather" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Weather</h3>
+              <p class="iu-desc">Connect location to view local forecast</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 6. Farmer Marketplace -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-marketplace" data-cat-id="marketplace" onclick="selectInfoCategory('marketplace')">
+            <span class="iu-media">
+              <img src="/images/feature-direct-marketplace.jpg" alt="Farmer Marketplace" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Farmer Marketplace</h3>
+              <p class="iu-desc">Sell directly with farmer-to-consumer listings</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 7. Mandi Price Intelligence -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-mandi" data-cat-id="mandi" onclick="selectInfoCategory('mandi')">
+            <span class="iu-media">
+              <img src="/images/agrismart-mandi.jpg" alt="Mandi Price Intelligence" loading="lazy">
+            </span>
+            <div class="iu-body ag-tk-body">
+              <h3 class="iu-title">Mandi Price Intelligence</h3>
+              <p class="iu-desc">Compare APMC prices and market trends</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+        </div>
+      </section>
+
+      <!-- SECTION 2: FARM UPDATES & SUPPORT (3 Categories) -->
+      <section class="iu-section iu-support" aria-labelledby="admSupportHeading">
+        <div class="iu-sec-head">
+          <h2 class="iu-sec-title" id="admSupportHeading">
+            <span class="iu-sec-title-ic"><i class="fa-solid fa-border-all" aria-hidden="true"></i></span>
+            <span>Farm updates &amp; support</span>
+          </h2>
+          <span class="iu-sec-count">3 Categories</span>
+        </div>
+
+        <div class="iu-grid">
+          <!-- 8. Government Schemes -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-schemes" data-cat-id="schemes" onclick="selectInfoCategory('schemes')">
+            <span class="iu-media">
+              <img src="/images/agrismart-schemes.jpg" alt="Government Schemes" loading="lazy">
+            </span>
+            <div class="iu-body ag-sup-text">
+              <h3 class="iu-title">Government Schemes</h3>
+              <p class="iu-desc">Explore latest govt schemes and benefits</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 9. Community Forum -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-community" data-cat-id="community_forum" onclick="selectInfoCategory('community_forum')">
+            <span class="iu-media">
+              <img src="/images/agrismart-community.jpg" alt="Community Forum" loading="lazy">
+            </span>
+            <div class="iu-body ag-sup-text">
+              <h3 class="iu-title">Community Forum</h3>
+              <p class="iu-desc">Ask questions and learn from other farmers</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+
+          <!-- 10. Agriculture News -->
+          <a href="javascript:void(0)" class="iu-card adm-mirror-card cat-news" data-cat-id="news" onclick="selectInfoCategory('news')">
+            <span class="iu-media">
+              <i class="fa-solid fa-newspaper iu-media-ic-main" aria-hidden="true"></i>
+            </span>
+            <div class="iu-body ag-sup-text">
+              <h3 class="iu-title">Agriculture News</h3>
+              <p class="iu-desc">Latest farming news, updates and announcements</p>
+            </div>
+            <span class="iu-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <!-- Selected Category Add / Update Form (opens when a card is clicked) -->
+    <div id="categoryEditorContainer" style="display:none;margin-top:22px"></div>
+
+    <!-- Live Module Management View Container (opens via "Manage Live Records") -->
+    <div id="moduleView" style="display:none;margin-bottom:22px"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/places-search.js?v=5"></script>
+  <script src="js/weather.js?v=10"></script>
+  <script src="js/disease.js?v=4"></script>
+  <script src="js/mandi.js?v=27"></script>
+  <script src="js/schemes.js?v=21"></script>
+  <script src="js/officer-mandi.js?v=1"></script>
+  <script src="js/officer-disease.js?v=1"></script>
+  <script src="js/officer-schemes.js?v=2"></script>
+  <script src="js/advisory-admin.js?v=1"></script>
+  <script src="js/community-farmer.js?v=9"></script>
+  <script src="js/features-farmer.js?v=15"></script>
+  <script src="js/features-staff.js?v=2"></script>
+  <script src="js/management-staff.js?v=6"></script>
+  <script src="js/officer-agri-store.js?v=3"></script>
+  <script src="js/dashboard-admin.js?v=14"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>

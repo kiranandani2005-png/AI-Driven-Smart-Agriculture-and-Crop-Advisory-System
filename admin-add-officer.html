@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Officer | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=2">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+</head>
+<body class="dash-body" data-admin-page="add-officer">
+  <div class="dash-wrap">
+    <!-- Top Header -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; Add Officer</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Sub-Page Bar -->
+    <div class="adm-subpage-bar">
+      <div class="adm-quick-pills">
+        <a href="admin-information-update.html" class="adm-quick-pill"><i class="fa-solid fa-layer-group"></i> Info Update</a>
+        <a href="admin-farmer-details.html" class="adm-quick-pill"><i class="fa-solid fa-tractor"></i> Farmers</a>
+        <a href="admin-officer-details.html" class="adm-quick-pill"><i class="fa-solid fa-user-tie"></i> Officers</a>
+        <a href="admin-add-officer.html" class="adm-quick-pill active"><i class="fa-solid fa-user-plus"></i> Add Officer</a>
+      </div>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Page Header Banner -->
+    <div class="adm-page-banner bg-teal">
+      <div class="adm-page-banner-left">
+        <div class="adm-page-banner-ic"><i class="fa-solid fa-user-plus"></i></div>
+        <div>
+          <h1>Add New Officer</h1>
+          <p>Onboard agricultural officers with a username &amp; password for immediate access to the Officer Portal.</p>
+        </div>
+      </div>
+      <div class="adm-page-banner-stat">
+        <b id="navCountOfficers">0</b>
+        <span>Total Officers</span>
+      </div>
+    </div>
+
+    <!-- Creative 2-Column Onboarding Layout -->
+    <div class="adm-onboard-grid">
+      <!-- Left: Add Officer Form Card -->
+      <div class="panel" style="margin:0">
+        <div class="adm-editor-head">
+          <div class="adm-editor-head-left">
+            <div class="adm-editor-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)"><i class="fa-solid fa-user-shield"></i></div>
+            <div>
+              <h3 style="margin:0;font-size:1.12rem">Officer Account Credentials</h3>
+              <p style="margin:3px 0 0 0;font-size:0.84rem;color:var(--muted)">Accounts activate immediately and increment Officers &amp; Total Users live.</p>
+            </div>
+          </div>
+          <a href="admin-officer-details.html" class="adm-btn ghost sm"><i class="fa-solid fa-users"></i> View Officer List</a>
+        </div>
+
+        <form id="createAccountForm" novalidate>
+          <div class="adm-field-grid">
+            <div class="adm-field">
+              <label for="accName">Officer Full Name <span style="color:#dc2626">*</span></label>
+              <div class="adm-input-ic">
+                <i class="fa-solid fa-user"></i>
+                <input type="text" id="accName" placeholder="e.g., Ravi Sharma" required minlength="3">
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="accRole">Assign Role</label>
+              <div class="adm-input-ic">
+                <i class="fa-solid fa-id-badge"></i>
+                <select id="accRole">
+                  <option value="officer" selected>Officer (Officer Portal Access)</option>
+                  <option value="admin">Admin (Full System Access)</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="accUsername">Officer Username (or Email) <span style="color:#dc2626">*</span></label>
+              <div class="adm-input-ic">
+                <i class="fa-solid fa-at"></i>
+                <input type="text" id="accUsername" placeholder="e.g., ravi_officer or ravi@gmail.com" required>
+              </div>
+              <small>Letters, numbers, <code>.</code>, <code>_</code>, <code>-</code> (no spaces) or full email. Auto-emails <code>@gmail.com</code>.</small>
+            </div>
+            <div class="adm-field">
+              <label for="accPassword">Officer Password <small style="font-weight:400;color:var(--muted)">(min 6 chars, or blank = auto)</small></label>
+              <div class="adm-pass-wrap adm-input-ic">
+                <i class="fa-solid fa-lock"></i>
+                <input type="password" id="accPassword" placeholder="Min. 6 characters (optional)" minlength="6">
+                <button type="button" class="adm-pass-toggle" id="accPassToggle" title="Show/hide password" aria-label="Show or hide password">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+              </div>
+              <div class="adm-pw-meter"><span id="accPwBar"></span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <small id="accPwLabel">Leave blank to auto-generate a secure password.</small>
+                <button type="button" class="adm-btn soft sm" onclick="generateOfficerPassword()" style="padding:3px 9px;font-size:0.72rem"><i class="fa-solid fa-key"></i> Generate</button>
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="accPhone">Phone Number <small style="font-weight:400;color:var(--muted)">(optional)</small></label>
+              <div class="adm-input-ic">
+                <i class="fa-solid fa-phone"></i>
+                <input type="tel" id="accPhone" placeholder="10-digit mobile number" maxlength="14">
+              </div>
+            </div>
+            <div class="adm-field">
+              <label for="accLocation">Posting / Location <small style="font-weight:400;color:var(--muted)">(optional)</small></label>
+              <div class="adm-input-ic">
+                <i class="fa-solid fa-location-dot"></i>
+                <input type="text" id="accLocation" placeholder="e.g., Belagavi District / Raichur">
+              </div>
+            </div>
+          </div>
+
+          <div id="addOfficerAlert" class="adm-inline-alert" role="alert" aria-live="polite"></div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <button type="submit" class="adm-btn primary" id="btnCreateOfficer">
+              <i class="fa-solid fa-user-check"></i> Create Officer Account
+            </button>
+            <button type="reset" class="adm-btn ghost" onclick="hideCreatedCredCard()">
+              <i class="fa-solid fa-eraser"></i> Clear Form
+            </button>
+          </div>
+        </form>
+
+        <div id="createdCredBox" style="display:none"></div>
+      </div>
+
+      <!-- Right: Live ID Preview Card & Security Checklist -->
+      <aside>
+        <div class="adm-preview-card">
+          <div class="adm-preview-top">
+            <div class="adm-avatar lg" id="prevAvatar">OF</div>
+            <h4 id="prevName">New Officer Name</h4>
+            <p id="prevRoleLabel">Agricultural Officer Portal</p>
+          </div>
+          <div class="adm-preview-body">
+            <div class="adm-preview-row"><span>Username</span><strong id="prevUsername">username</strong></div>
+            <div class="adm-preview-row"><span>Role</span><strong id="prevRole">Officer</strong></div>
+            <div class="adm-preview-row"><span>Posting</span><strong id="prevLocation">All Districts</strong></div>
+            <div class="adm-preview-row"><span>Phone</span><strong id="prevPhone">&mdash;</strong></div>
+            <div class="adm-preview-row"><span>Status</span><span class="adm-status-dot ok">Active on Create</span></div>
+          </div>
+        </div>
+
+        <div class="adm-tips-card">
+          <h5><i class="fa-solid fa-shield-halved"></i> Security &amp; Access Notes</h5>
+          <ul>
+            <li><i class="fa-solid fa-circle-check"></i> Instant login enabled on <code>/officer-login</code></li>
+            <li><i class="fa-solid fa-circle-check"></i> Passwords are stored securely hashed (never plaintext)</li>
+            <li><i class="fa-solid fa-circle-check"></i> Every login &amp; farmer reply is tracked in Audit Log</li>
+            <li><i class="fa-solid fa-circle-check"></i> Welcome email sent automatically for <code>@gmail.com</code></li>
+            <li><i class="fa-solid fa-circle-check"></i> Strict RBAC blocks officer access to Admin APIs</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+
+    <footer style="margin-top:28px;padding:18px 16px;border-top:1px solid #d8e5d8;text-align:center;font-size:0.82rem;color:var(--muted);background:#fff;border-radius:12px;">
+      <b>Smart Agriculture Admin</b> &bull; Officer Onboarding
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/dashboard-admin.js?v=13"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>

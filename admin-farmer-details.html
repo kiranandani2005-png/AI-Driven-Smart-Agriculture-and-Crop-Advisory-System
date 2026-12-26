@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Farmer Details | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=3">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+</head>
+<body class="dash-body" data-admin-page="farmers">
+  <div class="dash-wrap">
+    <!-- Top Header -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; Farmer Details</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Sub-Page Bar (Navigation pills removed; Back to Dashboard preserved) -->
+    <div class="adm-subpage-bar" style="justify-content:space-between">
+      <span style="font-size:0.86rem;font-weight:700;color:#166534;display:inline-flex;align-items:center;gap:8px">
+        <i class="fa-solid fa-tractor"></i> Registered Farmers Directory
+      </span>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Page Header Banner -->
+    <div class="adm-page-banner bg-green">
+      <div class="adm-page-banner-left">
+        <div class="adm-page-banner-ic"><i class="fa-solid fa-tractor"></i></div>
+        <div>
+          <h1>Farmer Details</h1>
+          <p>View registered farmers with their place/location. Click any farmer's name to open their complete activity history page.</p>
+        </div>
+      </div>
+      <div class="adm-page-banner-stat">
+        <b id="navCountFarmers">0</b>
+        <span>Registered Farmers</span>
+      </div>
+    </div>
+
+    <!-- Creative Mini Stats Strip -->
+    <div class="adm-mini-stats">
+      <div class="adm-mini-card sc-green">
+        <div class="adm-mini-ic"><i class="fa-solid fa-tractor"></i></div>
+        <div><div class="adm-mini-val" id="farmerStatTotal">0</div><div class="adm-mini-lbl">Registered Farmers</div></div>
+      </div>
+      <div class="adm-mini-card sc-emerald">
+        <div class="adm-mini-ic"><i class="fa-solid fa-circle-check"></i></div>
+        <div><div class="adm-mini-val" id="farmerStatActive">0</div><div class="adm-mini-lbl">Active Accounts</div></div>
+      </div>
+      <div class="adm-mini-card sc-teal">
+        <div class="adm-mini-ic"><i class="fa-solid fa-location-dot"></i></div>
+        <div><div class="adm-mini-val" id="farmerStatLocations">0</div><div class="adm-mini-lbl">Locations Covered</div></div>
+      </div>
+    </div>
+
+    <!-- Registered Farmers Table -->
+    <div class="panel">
+      <div class="adm-toolbar">
+        <div class="adm-toolbar-left">
+          <h3 style="margin:0"><i class="fa-solid fa-tractor" style="color:var(--farmer)"></i> Registered Farmers</h3>
+          <span class="adm-sync-badge" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">
+            <i class="fa-solid fa-clock-rotate-left"></i> Click any farmer name to open complete activity history
+          </span>
+        </div>
+        <div class="adm-toolbar-right">
+          <div class="adm-search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="farmerSearchInput" placeholder="Search name, place, phone, email..." oninput="renderFarmersTable()">
+          </div>
+          <button type="button" class="adm-btn ghost sm" onclick="loadUsers()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Farmer Name</th>
+              <th>Place / Location</th>
+              <th>Phone</th>
+              <th>Email</th>
+              <th>Status</th>
+              <th>Registered</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="farmerRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer style="margin-top:28px;padding:18px 16px;border-top:1px solid #d8e5d8;text-align:center;font-size:0.82rem;color:var(--muted);background:#fff;border-radius:12px;">
+      <b>Smart Agriculture Admin</b> &bull; Farmer Directory &amp; Complete Activity History
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/dashboard-admin.js?v=16"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>

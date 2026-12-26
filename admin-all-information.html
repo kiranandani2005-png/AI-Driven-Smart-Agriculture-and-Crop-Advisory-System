@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Information Updates | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=3">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+  <style>
+    /* Scoped Table Alignment & Spacing — All Information Updates Page ONLY */
+    body[data-admin-page="all-info"] .all-info-panel {
+      padding: 20px 22px;
+      border-radius: 18px;
+      border: 1px solid #d8e6dc;
+      box-shadow: 0 8px 24px rgba(24, 59, 44, 0.05);
+      background: #ffffff;
+    }
+    body[data-admin-page="all-info"] .all-info-scroll {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid #dce8df;
+      border-radius: 12px;
+    }
+    body[data-admin-page="all-info"] .all-info-table {
+      width: 100%;
+      min-width: 1180px;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    body[data-admin-page="all-info"] .all-info-table thead th {
+      background: #e6f2e8;
+      color: #166534;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 13px 12px;
+      border-bottom: 1.5px solid #cfe3d3;
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    body[data-admin-page="all-info"] .all-info-table thead th.col-center,
+    body[data-admin-page="all-info"] .all-info-table tbody td.col-center {
+      text-align: center;
+    }
+    body[data-admin-page="all-info"] .all-info-table tbody td {
+      padding: 13px 12px;
+      border-bottom: 1px solid #edf2ee;
+      vertical-align: middle;
+      color: #1e293b;
+      text-align: left;
+      word-break: break-word;
+    }
+    body[data-admin-page="all-info"] .all-info-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    body[data-admin-page="all-info"] .all-info-table tbody tr:hover td {
+      background: #f6fbf7;
+    }
+    body[data-admin-page="all-info"] .ai-title {
+      display: block;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.35;
+      margin-bottom: 2px;
+    }
+    body[data-admin-page="all-info"] .ai-snippet {
+      display: block;
+      font-size: 0.75rem;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    body[data-admin-page="all-info"] .ai-author {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      line-height: 1.25;
+    }
+    body[data-admin-page="all-info"] .ai-author strong {
+      font-size: 0.82rem;
+      color: #1e293b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    body[data-admin-page="all-info"] .all-info-table .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      padding: 3px 9px;
+      font-size: 0.69rem;
+      line-height: 1.25;
+      border-radius: 999px;
+    }
+    body[data-admin-page="all-info"] .all-info-table .action-btns {
+      display: inline-flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    body[data-admin-page="all-info"] .all-info-table .mini-btn {
+      white-space: nowrap;
+      padding: 5px 8px;
+      font-size: 0.74rem;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    body[data-admin-page="all-info"] .all-info-table .mini-btn.view {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+      cursor: pointer;
+    }
+    body[data-admin-page="all-info"] .all-info-table .mini-btn.view:hover {
+      background: #dbeafe;
+    }
+    body[data-admin-page="all-info"] .ai-ts {
+      font-size: 0.79rem;
+      color: #334155;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="dash-body" data-admin-page="all-info">
+  <div class="dash-wrap">
+    <!-- Top Header -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; All Information Updates</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Sub-Page Bar: Info Update | All Information Updates ... Back to Dashboard -->
+    <div class="adm-subpage-bar">
+      <div class="adm-quick-pills">
+        <a href="admin-information-update.html" class="adm-quick-pill"><i class="fa-solid fa-layer-group"></i> Info Update</a>
+        <a href="admin-all-information.html" class="adm-quick-pill active"><i class="fa-solid fa-database"></i> All Information Updates</a>
+      </div>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Page Header Banner -->
+    <div class="adm-page-banner bg-purple">
+      <div class="adm-page-banner-left">
+        <div class="adm-page-banner-ic"><i class="fa-solid fa-database"></i></div>
+        <div>
+          <h1>All Information Updates</h1>
+          <p>Browse, search, filter, view, edit, or delete every record published across Farmer and Officer portals.</p>
+        </div>
+      </div>
+      <div class="adm-page-banner-stat">
+        <b id="infoStatTotal">0</b>
+        <span>Total Records</span>
+      </div>
+    </div>
+
+    <!-- Single Clean Aligned All Information Updates Table -->
+    <div class="panel all-info-panel">
+      <div class="adm-toolbar">
+        <div class="adm-toolbar-left">
+          <h3 style="margin:0"><i class="fa-solid fa-database"></i> All Information Updates</h3>
+        </div>
+        <div class="adm-toolbar-right">
+          <div class="adm-search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="infoSearchInput" placeholder="Search title, category, author..." oninput="renderInfoTable()">
+          </div>
+          <select id="infoCatFilter" class="adm-select" onchange="renderInfoTable()">
+            <option value="all">All Categories</option>
+          </select>
+          <button type="button" class="adm-btn ghost sm" onclick="loadInfo()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+          <a href="admin-information-update.html" class="adm-btn primary sm"><i class="fa-solid fa-plus"></i> Add Update</a>
+        </div>
+      </div>
+      <div class="all-info-scroll">
+        <table class="data-table all-info-table">
+          <colgroup>
+            <col style="width:22%">
+            <col style="width:10%">
+            <col style="width:11%">
+            <col style="width:8%">
+            <col style="width:10%">
+            <col style="width:11%">
+            <col style="width:8%">
+            <col style="width:9%">
+            <col style="width:11%">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Category</th>
+              <th class="col-center">Audience</th>
+              <th class="col-center">Status</th>
+              <th>Created By</th>
+              <th>Created</th>
+              <th class="col-center">Updated By</th>
+              <th class="col-center">Updated</th>
+              <th class="col-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="infoRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: View Full Information Update Details -->
+  <div class="adm-modal-backdrop" id="admModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="admModalTitle">
+    <div class="adm-modal" style="max-width:680px">
+      <div class="adm-modal-head">
+        <div>
+          <h3 id="admModalTitle"><i class="fa-solid fa-circle-info"></i> Update Details</h3>
+          <p id="admModalSubtitle"></p>
+        </div>
+        <button type="button" class="adm-modal-close" onclick="closeAdminModal()" aria-label="Close modal">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="adm-modal-body" id="admModalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/dashboard-admin.js?v=15"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>
