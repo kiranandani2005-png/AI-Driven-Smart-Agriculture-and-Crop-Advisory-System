@@ -15,7 +15,92 @@ from `fertilizer_kn.py`. Original English API responses stay 100%
 unchanged whenever `lang != "kn"`.
 """
 import copy
+import json
+import os
 import re
+import threading
+import urllib.request
+
+# Thread-safe in-memory cache for auto-translated Officer/Admin English -> Kannada text.
+# ONLY invoked inside localize_*_kn() functions (never called when lang == "en").
+_AUTO_KN_CACHE = {}
+_AUTO_KN_LOCK = threading.Lock()
+_KN_CHAR_RE = re.compile(r"[\u0C80-\u0CFF]")
+
+
+def _auto_tr_en_to_kn(text, fallback=""):
+    """Translate free-form English text (e.g. Officer updates/replies) to Kannada
+    via Gemini ONLY when Kannada/Both mode is requested. Cached in memory."""
+    if not isinstance(text, str):
+        return text
+    s = text.strip()
+    if len(s) < 3 or _KN_CHAR_RE.search(s):
+        return text
+    if s.startswith("http://") or s.startswith("https://"):
+        return text
+    # Skip strings with no letters (numbers, dates, punctuation)
+    if not re.search(r"[A-Za-z]{2,}", s):
+        return text
+    # Cap length for fast response
+    if len(s) > 1200:
+        return fallback or text
+    with _AUTO_KN_LOCK:
+        cached = _AUTO_KN_CACHE.get(s)
+    if cached is not None:
+        return cached
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_MODEL", "").strip()
+    if not api_key or not model:
+        try:
+            env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+            if os.path.exists(env_path):
+                with open(env_path, "r", encoding="utf-8") as ef:
+                    for line in ef:
+                        ls = line.strip()
+                        if not api_key and ls.startswith("GEMINI_API_KEY="):
+                            api_key = ls.split("=", 1)[1].strip().strip('"').strip("'")
+                        elif not model and ls.startswith("GEMINI_MODEL="):
+                            model = ls.split("=", 1)[1].strip().strip('"').strip("'")
+        except Exception:
+            pass
+    if not api_key:
+        return fallback or text
+    model = model or "gemini-flash-lite-latest"
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{
+                "parts": [{
+                    "text": (
+                        "Translate the following agriculture text into clear, simple, farmer-friendly Kannada. "
+                        "Keep numbers, units, chemical names, acronyms (PM-KISAN, APMC, MSP, NPK), and URLs intact. "
+                        "Return ONLY the Kannada translation with no extra commentary:\n\n" + s
+                    )
+                }]
+            }],
+            "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1024},
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        out = (
+            (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        if out and _KN_CHAR_RE.search(out):
+            with _AUTO_KN_LOCK:
+                if len(_AUTO_KN_CACHE) < 2000:
+                    _AUTO_KN_CACHE[s] = out
+            return out
+    except Exception:
+        pass
+    return fallback or text
 
 try:
     from fertilizer_kn import (
@@ -280,6 +365,24 @@ WEATHER_CONDITIONS_KN = {
     "Sunny": "ಬಿಸಿಲು",
     "Cloudy": "ಮೋಡ ಕವಿದ ವಾತಾವರಣ",
     "Rain": "ಮಳೆ",
+    "Few clouds": "ಕೆಲವು ಮೋಡಗಳು",
+    "Scattered clouds": "ಚದುರಿದ ಮೋಡಗಳು",
+    "Broken clouds": "ಭಾಗಶಃ ಮೋಡ ಕವಿದ ವಾತಾವರಣ",
+    "Overcast clouds": "ದಟ್ಟ ಮೋಡ ಕವಿದ ವಾತಾವರಣ",
+    "Mist": "ಮಂಜು",
+    "Haze": "ಮಸುಕಾದ ವಾತಾವರಣ",
+    "Smoke": "ಹೊಗೆ ಮಂಜು",
+    "Dust": "ಧೂಳು",
+    "Light intensity drizzle": "ಲಘು ತುಂತುರು ಮಳೆ",
+    "Heavy intensity drizzle": "ಭಾರೀ ತುಂತುರು ಮಳೆ",
+    "Heavy intensity rain": "ಭಾರೀ ಮಳೆ",
+    "Very heavy rain": "ಅತಿ ಭಾರೀ ಮಳೆ",
+    "Light intensity shower rain": "ಲಘು ಮಳೆ ಸಿಂಚನ",
+    "Shower rain": "ಮಳೆ ಸಿಂಚನ",
+    "Heavy intensity shower rain": "ಭಾರೀ ಮಳೆ ಸಿಂಚನ",
+    "Thunderstorm with light rain": "ಲಘು ಮಳೆ ಸಹಿತ ಗುಡುಗು",
+    "Thunderstorm with rain": "ಮಳೆ ಸಹಿತ ಗುಡುಗು",
+    "Thunderstorm with heavy rain": "ಭಾರೀ ಮಳೆ ಸಹಿತ ಗುಡುಗು",
 }
 
 
@@ -447,6 +550,30 @@ def localize_disease_result_kn(verdict):
     return d
 
 
+def localize_disease_advisories_kn(payload):
+    """Translate Officer Disease Alerts & Plant Advisories into Kannada ONLY when Kannada/Both mode is requested."""
+    d = copy.deepcopy(payload)
+    for a in (d.get("scan_alerts") or []):
+        if not isinstance(a, dict):
+            continue
+        if a.get("crop"):
+            a["crop_en"] = a["crop"]
+            a["crop"] = translate_crop_name_kn(str(a["crop"]).lower().split()[0], a["crop"])
+        for fld in ("verified_disease", "severity", "officer_note", "chemical_treatment", "organic_remedy", "cultural_practice"):
+            if a.get(fld):
+                a[fld] = _auto_tr_en_to_kn(str(a[fld]), _tr_disease_text_kn(str(a[fld])))
+    for p in (d.get("plant_advisories") or []):
+        if not isinstance(p, dict):
+            continue
+        if p.get("crop"):
+            p["crop_en"] = p["crop"]
+            p["crop"] = translate_crop_name_kn(str(p["crop"]).lower().split()[0], p["crop"])
+        for fld in ("disease", "severity", "symptoms", "chemical_treatment", "organic_remedy", "cultural_practice"):
+            if p.get(fld):
+                p[fld] = _auto_tr_en_to_kn(str(p[fld]), _tr_disease_text_kn(str(p[fld])))
+    return d
+
+
 # ============================================================
 # 2. GOVERNMENT SCHEMES / ANNOUNCEMENTS LOCALIZER
 # ============================================================
@@ -460,11 +587,11 @@ def localize_announcements_kn(payload):
         a["category_en"] = cat
         a["category"] = NEWS_CATEGORIES_KN.get(cat, _tr_news_text_kn(cat))
         if a.get("title"):
-            a["title"] = _tr_news_text_kn(a["title"])
+            a["title"] = _auto_tr_en_to_kn(a["title"], _tr_news_text_kn(a["title"]))
         if a.get("content"):
-            a["content"] = _tr_news_text_kn(a["content"])
+            a["content"] = _auto_tr_en_to_kn(a["content"], _tr_news_text_kn(a["content"]))
         if a.get("summary"):
-            a["summary"] = _tr_news_text_kn(a["summary"])
+            a["summary"] = _auto_tr_en_to_kn(a["summary"], _tr_news_text_kn(a["summary"]))
         if a.get("badge"):
             a["badge"] = NEWS_BADGES_KN.get(a["badge"], _tr_news_text_kn(a["badge"]))
     return d
@@ -483,11 +610,11 @@ def localize_news_kn(payload):
             item["category_en"] = cat
             item["category"] = NEWS_CATEGORIES_KN.get(cat, _tr_news_text_kn(cat))
             if item.get("title"):
-                item["title"] = _tr_news_text_kn(item["title"])
+                item["title"] = _auto_tr_en_to_kn(item["title"], _tr_news_text_kn(item["title"]))
             if item.get("summary"):
-                item["summary"] = _tr_news_text_kn(item["summary"])
+                item["summary"] = _auto_tr_en_to_kn(item["summary"], _tr_news_text_kn(item["summary"]))
             if item.get("content"):
-                item["content"] = _tr_news_text_kn(item["content"])
+                item["content"] = _auto_tr_en_to_kn(item["content"], _tr_news_text_kn(item["content"]))
             if item.get("badge"):
                 item["badge"] = NEWS_BADGES_KN.get(item["badge"], _tr_news_text_kn(item["badge"]))
             if item.get("highlight"):
@@ -571,11 +698,11 @@ def localize_market_prices_kn(payload):
     if d.get("warning"):
         if "DATA_GOV_API_KEY" in d["warning"]:
             d["warning"] = (
-                "ಡೇಟಾಬೇಸ್‌ನಿಂದ ಕೊನೆಯ ದೃಢೀಕೃತ APMC ಮಾರುಕಟ್ಟೆ ದರಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ. "
-                "ನೇರ data.gov.in AGMARKNET ಸಿಂಕ್ ಸಕ್ರಿಯಗೊಳಿಸಲು backend/.env ನಲ್ಲಿ DATA_GOV_API_KEY ಸೇರಿಸಿ."
+                "ಆಫ್‌ಲೈನ್ ಉಲ್ಲೇಖ ದರಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ — ನೈಜ-ಸಮಯದ ದರಗಳಿಗೆ "
+                "backend/.env ನಲ್ಲಿ DATA_GOV_API_KEY ಸೇರಿಸಿ (ಉಚಿತ ಕೀ: https://data.gov.in/)."
             )
         else:
-            d["warning"] = "ನೇರ AGMARKNET API ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ. ಕೊನೆಯ ದೃಢೀಕೃತ APMC ದಾಖಲೆಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ."
+            d["warning"] = "ನೇರ AGMARKNET API ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ. ಸಂಗ್ರಹಿಸಿದ ದಾಖಲೆಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ."
 
     for item in d.get("featured") or []:
         if not isinstance(item, dict):
@@ -613,7 +740,13 @@ def localize_weather_kn(payload):
     def _loc_cond(val):
         if not isinstance(val, str):
             return val
-        return WEATHER_CONDITIONS_KN.get(val, translate_agronomic_kn(val))
+        if val in WEATHER_CONDITIONS_KN:
+            return WEATHER_CONDITIONS_KN[val]
+        low = val.strip().lower()
+        for k, v in WEATHER_CONDITIONS_KN.items():
+            if k.lower() == low:
+                return v
+        return translate_agronomic_kn(val)
 
     def _loc_weather_obj(obj):
         if not isinstance(obj, dict):
@@ -629,6 +762,18 @@ def localize_weather_kn(payload):
             for k in ("condition", "weather_desc", "label", "summary"):
                 if isinstance(obj["current"].get(k), str):
                     obj["current"][k] = _loc_cond(obj["current"][k])
+        if isinstance(obj.get("days"), list):
+            for day in obj["days"]:
+                if isinstance(day, dict):
+                    if isinstance(day.get("condition"), str):
+                        day["condition"] = _loc_cond(day["condition"])
+                    for slot in (day.get("intervals") or []):
+                        if isinstance(slot, dict) and isinstance(slot.get("condition"), str):
+                            slot["condition"] = _loc_cond(slot["condition"])
+        if isinstance(obj.get("daily"), dict) and isinstance(obj["daily"].get("condition"), list):
+            obj["daily"]["condition"] = [_loc_cond(c) for c in obj["daily"]["condition"]]
+        if isinstance(obj.get("hourly"), dict) and isinstance(obj["hourly"].get("condition"), list):
+            obj["hourly"]["condition"] = [_loc_cond(c) for c in obj["hourly"]["condition"]]
         if isinstance(obj.get("advisories"), list):
             for adv in obj["advisories"]:
                 if isinstance(adv, dict):
@@ -683,12 +828,20 @@ def localize_community_kn(payload):
             c["status_label"] = COMMUNITY_STATUS_KN.get(str(c["status"]).lower(), c["status"])
         if c.get("priority"):
             c["priority_label"] = COMMUNITY_PRIORITY_KN.get(str(c["priority"]).lower(), c["priority"])
+        for fld in ("subject", "title", "message", "message_text", "body", "content", "last_message", "last_message_preview"):
+            if isinstance(c.get(fld), str) and c[fld].strip():
+                c[fld] = _auto_tr_en_to_kn(c[fld], translate_agronomic_kn(c[fld]))
         return c
 
     if isinstance(d.get("conversation"), dict):
         _loc_conv(d["conversation"])
     for c in d.get("conversations") or []:
         _loc_conv(c)
+    for m in d.get("messages") or []:
+        if isinstance(m, dict):
+            for fld in ("message_text", "body", "message", "content", "text"):
+                if isinstance(m.get(fld), str) and m[fld].strip():
+                    m[fld] = _auto_tr_en_to_kn(m[fld], translate_agronomic_kn(m[fld]))
     return d
 
 
@@ -718,8 +871,8 @@ def localize_advisory_kn(payload):
         if a.get("status"):
             a["status_label"] = STATUS_KN.get(str(a["status"]).lower(), a["status"])
         for fld in ("summary", "recommendation", "current_stage_name", "officer_note"):
-            if isinstance(a.get(fld), str):
-                a[fld] = translate_agronomic_kn(a[fld])
+            if isinstance(a.get(fld), str) and a[fld].strip():
+                a[fld] = _auto_tr_en_to_kn(a[fld], translate_agronomic_kn(a[fld]))
         return a
 
     if isinstance(d.get("advisory"), dict):

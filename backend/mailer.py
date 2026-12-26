@@ -29,8 +29,10 @@ def _get_smtp_settings():
     }
 
 
-def build_account_email(to_email, name, role, login_email, initial_password):
+def build_account_email(to_email, name, role, login_email, initial_password, sender_email=None):
     """Professional formal welcome email for a newly created Admin/Officer."""
+    if not sender_email:
+        sender_email = _get_smtp_settings()["sender_email"]
     subject = f"Smart Agriculture - Your New {role.capitalize()} Account Has Been Created"
     role_line = f"Your Role: {role.capitalize()}"
     accent_bg = "#ede7f6" if role == "admin" else "#e3f2fd"
@@ -77,7 +79,7 @@ def build_account_email(to_email, name, role, login_email, initial_password):
             <strong>System Administrator</strong><br>Smart Agriculture Team</p>
         </div>
         <div style="background:#263238;border-radius:0 0 16px 16px;padding:16px;text-align:center;">
-          <p style="color:#90a4ae;font-size:11.5px;margin:0;">&copy; Smart Agriculture &middot; Sent officially from {SENDER_EMAIL}</p>
+          <p style="color:#90a4ae;font-size:11.5px;margin:0;">&copy; Smart Agriculture &middot; Sent officially from {sender_email}</p>
         </div>
       </div>
     </body></html>"""
@@ -86,14 +88,16 @@ def build_account_email(to_email, name, role, login_email, initial_password):
             f"Platform: Smart Agriculture\nRole: {role.capitalize()}\n"
             f"Login Email: {login_email}\nInitial Password: {initial_password}\n\n"
             f"Please login via the {role.capitalize()} portal and change your password after first login.\n\n"
-            f"- System Administrator, Smart Agriculture\nSent officially from {SENDER_EMAIL}")
+            f"- System Administrator, Smart Agriculture\nSent officially from {sender_email}")
     return subject, text, html
 
 
 def send_account_email(to_email, name, role, login_email, initial_password):
     """Send formal account welcome email using configured SMTP settings. Returns (sent: bool, detail: str)."""
     cfg = _get_smtp_settings()
-    subject, text, html = build_account_email(to_email, name, role, login_email, initial_password)
+    subject, text, html = build_account_email(
+        to_email, name, role, login_email, initial_password, sender_email=cfg["sender_email"]
+    )
     return send_transactional_email(to_email, subject, text, html)
 
 

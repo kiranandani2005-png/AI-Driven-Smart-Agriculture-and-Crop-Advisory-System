@@ -242,7 +242,7 @@ def list_records(user, module):
         elif module == "disease":
             query = """
                 SELECT d.id, d.user_id, d.crop, d.condition, d.confidence, d.symptoms,
-                       d.status, d.created_at, d.filename, d.reason,
+                       d.status, d.created_at, d.filename, d.reason, d.reference,
                        d.deleted_by, d.deleted_by_name, d.deleted_by_role, d.deleted_at, d.deletion_reason,
                        u.name as farmer_name, u.phone as farmer_phone, u.location as farmer_location
                 FROM disease_scans d
@@ -258,17 +258,43 @@ def list_records(user, module):
 
             for r in rows:
                 d = _row_to_dict(r)
-                conf_pct = round(float(d.get("confidence") or 0.85) * 100, 1) if float(d.get("confidence") or 0) <= 1 else round(float(d.get("confidence")), 1)
+                ref_obj = {}
+                try:
+                    raw_ref = d.get("reference")
+                    if raw_ref:
+                        parsed_ref = json.loads(raw_ref) if isinstance(raw_ref, str) else raw_ref
+                        if isinstance(parsed_ref, dict):
+                            ref_obj = parsed_ref
+                except Exception:
+                    ref_obj = {}
+                officer_review = ref_obj.get("officer_review") if isinstance(ref_obj.get("officer_review"), dict) else None
+                symp_raw = d.get("symptoms")
+                if isinstance(symp_raw, str) and symp_raw.strip().startswith("["):
+                    try:
+                        symp_list = json.loads(symp_raw)
+                        if isinstance(symp_list, list):
+                            symp_raw = "; ".join(str(x) for x in symp_list if x)
+                    except Exception:
+                        pass
+                conf_val = float(d.get("confidence") or 0)
+                conf_pct = round(conf_val * 100, 1) if 0 < conf_val <= 1 else round(conf_val, 1)
+                scan_img_url = ref_obj.get("image_url") or ""
+                scan_imgs = ref_obj.get("scan_images") if isinstance(ref_obj.get("scan_images"), list) else ([scan_img_url] if scan_img_url else [])
                 item = {
                     "id": d["id"],
+                    "user_id": d.get("user_id"),
                     "farmer_name": d.get("farmer_name") or "Farmer User",
                     "farmer_phone": d.get("farmer_phone") or "—",
                     "farmer_location": d.get("farmer_location") or "Karnataka",
                     "crop": d.get("crop") or "Crop Sample",
                     "condition": d.get("condition") or "Healthy / Detected Condition",
                     "confidence": f"{conf_pct}%",
-                    "symptoms": d.get("symptoms") or d.get("reason") or "Verified diagnostic leaf analysis.",
+                    "symptoms": symp_raw or d.get("reason") or "Verified diagnostic leaf analysis.",
                     "status": "deleted" if d.get("status") == "deleted" else "active",
+                    "scan_status": d.get("status") or "identified",
+                    "officer_review": officer_review,
+                    "image_url": scan_img_url,
+                    "scan_images": scan_imgs,
                     "created_at": d.get("created_at"),
                     "deleted_at": d.get("deleted_at"),
                     "deleted_by_name": d.get("deleted_by_name"),

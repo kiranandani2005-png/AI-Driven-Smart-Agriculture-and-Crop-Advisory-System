@@ -19,9 +19,21 @@ function markInvalid(groupId, invalid, customMsg) {
   const g = document.getElementById(groupId);
   if (!g) return;
   g.classList.toggle("invalid", !!invalid);
+  if (invalid) g.classList.remove("valid");
   if (customMsg) {
     const err = g.querySelector(".error-msg");
     if (err) err.textContent = customMsg;
+  }
+}
+
+function markFieldState(groupId, ok, msg, showValid) {
+  const g = document.getElementById(groupId);
+  if (!g) return;
+  g.classList.toggle("invalid", !ok);
+  g.classList.toggle("valid", !!(ok && showValid));
+  if (!ok && msg) {
+    const err = g.querySelector(".error-msg");
+    if (err) err.textContent = msg;
   }
 }
 
@@ -42,50 +54,107 @@ function togglePassword() {
 }
 
 /* ---------- Validation (client-side; backend re-validates) ---------- */
-const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-const isPhone = v => /^[6-9]\d{9}$/.test(v);
-
-// Farmer strict validation helpers
+const FARMER_EMAIL_RE = /^[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
+const FARMER_NAME_RE = /^[A-Za-z\u0C80-\u0CFF]+(?:[ .'-][A-Za-z\u0C80-\u0CFF]+)*\.?$/;
+const FARMER_DUMMY_NAMES = new Set(["asdf", "asdfg", "asdfgh", "qwerty", "qwert", "test", "testing", "user", "admin", "farmer", "name", "abc", "abcd", "xyz", "demo", "null", "none", "fake", "sample"]);
+const FARMER_COMMON_PASSWORDS = new Set([
+  "password", "password1", "password@1", "password@123", "pass@123",
+  "admin@123", "farmer@123", "welcome@123", "qwerty@123", "abc@1234",
+  "abcd@1234", "12345678", "india@123", "smartagri@1", "smart@123",
+  "test@1234", "user@1234", "login@123"
+]);
+const FARMER_WEAK_SEQS = ["12345", "23456", "34567", "45678", "56789", "qwerty", "asdfg", "abcde"];
 const FARMER_SPECIAL_CHARS = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/;
 
+const isEmail = v => {
+  const s = String(v || "").trim();
+  return !!s && !s.includes("..") && s.length <= 120 && FARMER_EMAIL_RE.test(s);
+};
+const isPhone = v => {
+  const s = String(v || "").trim();
+  return /^[6-9]\d{9}$/.test(s) && !/^(\d)\1{9}$/.test(s);
+};
+
+function validateFarmerName(rawName) {
+  const cleaned = String(rawName || "").trim().replace(/\s+/g, " ");
+  if (!cleaned) return { ok: false, msg: "Full name is required" };
+  if (cleaned.length < 3 || cleaned.length > 50) return { ok: false, msg: "Full name must be 3–50 characters" };
+  if (/\d/.test(cleaned)) return { ok: false, msg: "Full name must contain letters only (no numbers)" };
+  if (!FARMER_NAME_RE.test(cleaned)) return { ok: false, msg: "Use letters, spaces, dots, hyphens, or apostrophes only" };
+  const lettersOnly = cleaned.replace(/[^A-Za-z\u0C80-\u0CFF]/g, "");
+  if (lettersOnly.length < 3) return { ok: false, msg: "Full name must contain at least 3 letters" };
+  if (/(.)\1{3,}/i.test(lettersOnly)) return { ok: false, msg: "Enter a proper full name (no repeated dummy letters)" };
+  if (FARMER_DUMMY_NAMES.has(lettersOnly.toLowerCase())) return { ok: false, msg: "Please enter your real full name, not a placeholder" };
+  return { ok: true, msg: "", cleaned };
+}
+
+function validateFarmerLocation(rawLoc) {
+  const cleaned = String(rawLoc || "").trim().replace(/\s+/g, " ");
+  if (cleaned.length < 3 || cleaned.length > 120) return { ok: false, msg: "Village / Taluk / District is required (3–120 characters)" };
+  if (!/[A-Za-z\u0C80-\u0CFF]{2,}/.test(cleaned)) return { ok: false, msg: "Enter a valid place name (letters required)" };
+  return { ok: true, msg: "", cleaned };
+}
+
 function validateFarmerPhone(phone) {
-  if (!phone || phone.trim() === "") {
-    return { ok: false, msg: "Mobile number is required" };
-  }
-  if (/[^\d]/.test(phone)) {
-    return { ok: false, msg: "Phone number must contain digits only (0–9), no letters or symbols" };
-  }
-  if (phone.length < 10) {
-    return { ok: false, msg: `Mobile number must be exactly 10 digits (${phone.length}/10 entered)` };
-  }
-  if (phone.length > 10) {
-    return { ok: false, msg: "Mobile number must be exactly 10 digits" };
-  }
+  const s = String(phone || "").trim();
+  if (!s) return { ok: false, msg: "Mobile number is required" };
+  if (/[^\d]/.test(s)) return { ok: false, msg: "Phone number must contain digits only (0–9)" };
+  if (s.length !== 10) return { ok: false, msg: `Mobile number must be exactly 10 digits (${s.length}/10 entered)` };
+  if (!/^[6-9]/.test(s)) return { ok: false, msg: "Indian mobile number must start with 6, 7, 8, or 9" };
+  if (/^(\d)\1{9}$/.test(s)) return { ok: false, msg: "Enter a real mobile number (digits cannot all be identical)" };
   return { ok: true, msg: "" };
 }
 
-function validateFarmerPassword(pass) {
-  if (!pass || pass.length === 0) {
-    return { ok: false, msg: "Password is required" };
-  }
-  if (pass.length < 6) {
-    return { ok: false, msg: `Password must be at least 6 characters (${pass.length}/6)` };
-  }
-  if (pass.length > 20) {
-    return { ok: false, msg: `Password cannot exceed 20 characters (${pass.length}/20)` };
-  }
-  if (!/[A-Z]/.test(pass)) {
-    return { ok: false, msg: "Password must include at least one uppercase letter (A–Z)" };
-  }
-  if (!/[a-z]/.test(pass)) {
-    return { ok: false, msg: "Password must include at least one lowercase letter (a–z)" };
-  }
-  if (!/\d/.test(pass)) {
-    return { ok: false, msg: "Password must include at least one number (0–9)" };
-  }
-  if (!FARMER_SPECIAL_CHARS.test(pass)) {
-    return { ok: false, msg: "Password must include at least one special character (!@#$%^&*...)" };
-  }
+function evaluateFarmerPassword(pass, ctx) {
+  const p = String(pass || "");
+  const pLow = p.toLowerCase();
+  const c = ctx || {};
+  const nameTokens = String(c.name || "").toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+  const emailLocal = String(c.email || "").split("@")[0].toLowerCase();
+  const phoneDigits = String(c.phone || "").replace(/\D/g, "");
+  const containsPersonal =
+    nameTokens.some(t => pLow.includes(t)) ||
+    (emailLocal.length >= 3 && pLow.includes(emailLocal)) ||
+    (phoneDigits.length >= 6 && pLow.includes(phoneDigits.slice(-6)));
+  const isCommonOrSeq =
+    FARMER_COMMON_PASSWORDS.has(pLow) ||
+    /(.)\1{3,}/.test(pLow) ||
+    FARMER_WEAK_SEQS.some(seq => pLow.includes(seq));
+
+  const rules = {
+    len: p.length >= 8 && p.length <= 20,
+    upper: /[A-Z]/.test(p),
+    lower: /[a-z]/.test(p),
+    num: /\d/.test(p),
+    spec: FARMER_SPECIAL_CHARS.test(p),
+    space: p.length > 0 && !/\s/.test(p),
+    personal: p.length > 0 && !containsPersonal,
+    common: p.length > 0 && !isCommonOrSeq
+  };
+  const passed = Object.values(rules).filter(Boolean).length;
+  return { rules, passed, total: 8, containsPersonal, isCommonOrSeq };
+}
+
+function validateFarmerPassword(pass, ctx) {
+  if (!pass || pass.length === 0) return { ok: false, msg: "Password is required" };
+  if (/\s/.test(pass)) return { ok: false, msg: "Password must not contain spaces" };
+  if (pass.length < 8) return { ok: false, msg: `Password must be at least 8 characters (${pass.length}/8)` };
+  if (pass.length > 20) return { ok: false, msg: `Password cannot exceed 20 characters (${pass.length}/20)` };
+  if (!/[A-Z]/.test(pass)) return { ok: false, msg: "Include at least one uppercase letter (A–Z)" };
+  if (!/[a-z]/.test(pass)) return { ok: false, msg: "Include at least one lowercase letter (a–z)" };
+  if (!/\d/.test(pass)) return { ok: false, msg: "Include at least one number (0–9)" };
+  if (!FARMER_SPECIAL_CHARS.test(pass)) return { ok: false, msg: "Include at least one special character (@#$%!*...)" };
+  const ev = evaluateFarmerPassword(pass, ctx);
+  if (ev.isCommonOrSeq) return { ok: false, msg: "Password is too weak or common (avoid sequences like 12345 or Password@123)" };
+  if (ev.containsPersonal) return { ok: false, msg: "Password must not contain your name, email username, or mobile number" };
+  return { ok: true, msg: "" };
+}
+
+// Keep login password check compatible with older 6-20 char farmer accounts
+function validateFarmerLoginPassword(pass) {
+  if (!pass || pass.length === 0) return { ok: false, msg: "Password is required" };
+  if (/\s/.test(pass)) return { ok: false, msg: "Password must not contain spaces" };
+  if (pass.length < 6 || pass.length > 20) return { ok: false, msg: "Password must be 6–20 characters long" };
   return { ok: true, msg: "" };
 }
 
@@ -114,9 +183,9 @@ function initLogin(role) {
           return { ok: false, msg: "Please enter your 10-digit mobile number or registered email" };
         }
         if (/^\d+$/.test(val)) {
-          if (val.length !== 10) {
-            markInvalid("group-email", true, `Phone number must be exactly 10 digits (${val.length}/10 entered)`);
-            return { ok: false, msg: `Phone number must be exactly 10 digits (${val.length}/10 entered)` };
+          if (!isPhone(val)) {
+            markInvalid("group-email", true, "Enter a valid 10-digit Indian mobile number starting with 6–9");
+            return { ok: false, msg: "Enter a valid 10-digit Indian mobile number" };
           }
           markInvalid("group-email", false);
           return { ok: true, msg: "" };
@@ -147,7 +216,7 @@ function initLogin(role) {
           markInvalid("group-password", false);
           return { ok: false, msg: "Password is required" };
         }
-        const res = validateFarmerPassword(val);
+        const res = validateFarmerLoginPassword(val);
         markInvalid("group-password", !res.ok, res.msg);
         return res;
       };
@@ -172,8 +241,8 @@ function initLogin(role) {
         markInvalid("group-email", true, "Please enter your 10-digit mobile number or registered email");
         ok = false;
       } else if (/^\d+$/.test(rawIdentifier)) {
-        if (rawIdentifier.length !== 10) {
-          markInvalid("group-email", true, `Phone number must be exactly 10 digits (${rawIdentifier.length}/10 entered)`);
+        if (!isPhone(rawIdentifier)) {
+          markInvalid("group-email", true, "Enter a valid 10-digit Indian mobile number starting with 6–9");
           ok = false;
         } else {
           markInvalid("group-email", false);
@@ -190,8 +259,8 @@ function initLogin(role) {
         ok = false;
       }
 
-      // Validate Password
-      const passRes = validateFarmerPassword(pass);
+      // Validate Password (keeps 6-20 compatibility for existing accounts)
+      const passRes = validateFarmerLoginPassword(pass);
       markInvalid("group-password", !passRes.ok, passRes.msg);
       if (!passRes.ok) ok = false;
 
@@ -250,9 +319,50 @@ function initRegister() {
   togglePassword();
   let selectedRole = "farmer";
   const locationGroup = document.getElementById("group-location");
+  const nameInput = document.getElementById("fullname");
+  const emailInput = document.getElementById("email");
   const phoneInput = document.getElementById("phone");
   const passInput = document.getElementById("password");
   const confirmInput = document.getElementById("confirmPassword");
+  const locationInput = document.getElementById("location");
+
+  function getPwCtx() {
+    return {
+      name: nameInput ? nameInput.value : "",
+      email: emailInput ? emailInput.value : "",
+      phone: phoneInput ? phoneInput.value : ""
+    };
+  }
+
+  function updatePwChecklistUI() {
+    const fill = document.getElementById("pwBarFill");
+    const lbl = document.getElementById("pwStrengthLabel");
+    const list = document.getElementById("pwChecklist");
+    const val = passInput ? passInput.value : "";
+    if (!fill || !lbl || !list) return;
+    const { rules, passed, total } = evaluateFarmerPassword(val, getPwCtx());
+    list.querySelectorAll("li[data-rule]").forEach(li => {
+      const k = li.getAttribute("data-rule");
+      const ok = !!rules[k];
+      li.classList.toggle("ok", !!val && ok);
+      li.classList.toggle("bad", !!val && !ok);
+      const ic = li.querySelector("i");
+      if (ic) ic.className = !val ? "fa-regular fa-circle" : (ok ? "fa-solid fa-circle-check" : "fa-solid fa-circle-xmark");
+    });
+    if (!val) {
+      fill.style.width = "0%";
+      fill.style.background = "#e2e8f0";
+      lbl.textContent = "Password Strength";
+      lbl.style.color = "#64748b";
+      return;
+    }
+    const pct = Math.round((passed / total) * 100);
+    fill.style.width = pct + "%";
+    if (passed <= 3) { fill.style.background = "#dc2626"; lbl.textContent = "Weak"; lbl.style.color = "#dc2626"; }
+    else if (passed <= 5) { fill.style.background = "#d97706"; lbl.textContent = "Fair"; lbl.style.color = "#d97706"; }
+    else if (passed <= 7) { fill.style.background = "#0284c7"; lbl.textContent = "Good"; lbl.style.color = "#0284c7"; }
+    else { fill.style.background = "#16a34a"; lbl.textContent = "Strong ✓"; lbl.style.color = "#15803d"; }
+  }
 
   document.querySelectorAll(".role-option").forEach(opt => {
     opt.addEventListener("click", () => {
@@ -270,7 +380,38 @@ function initRegister() {
     });
   });
 
-  // Real-time Phone Validation: strictly 10 digits (0-9), reject non-digits, live error feedback
+  // Real-time Full Name validation (letters only, proper length, no digits/symbols/junk)
+  if (nameInput) {
+    nameInput.addEventListener("input", () => {
+      const val = nameInput.value;
+      if (!val.trim()) markFieldState("group-fullname", true, "", false);
+      else {
+        const res = validateFarmerName(val);
+        markFieldState("group-fullname", res.ok, res.msg, res.ok);
+      }
+      if (passInput && passInput.value) updatePwChecklistUI();
+    });
+    nameInput.addEventListener("blur", () => {
+      const res = validateFarmerName(nameInput.value);
+      markFieldState("group-fullname", res.ok, res.msg, res.ok);
+    });
+  }
+
+  // Real-time Email validation
+  if (emailInput) {
+    emailInput.addEventListener("input", () => {
+      const val = emailInput.value.trim();
+      if (!val) markFieldState("group-email", true, "", false);
+      else markFieldState("group-email", isEmail(val), "Enter a valid email address (e.g. ramesh@gmail.com)", true);
+      if (passInput && passInput.value) updatePwChecklistUI();
+    });
+    emailInput.addEventListener("blur", () => {
+      const val = emailInput.value.trim();
+      markFieldState("group-email", isEmail(val), val ? "Enter a valid email address (e.g. ramesh@gmail.com)" : "Email address is required", true);
+    });
+  }
+
+  // Real-time Phone Validation: strictly 10-digit Indian mobile starting with 6-9
   if (phoneInput) {
     phoneInput.addEventListener("input", e => {
       const raw = e.target.value;
@@ -279,43 +420,46 @@ function initRegister() {
         e.target.value = cleaned;
       }
       if (!cleaned) {
-        markInvalid("group-phone", false);
-      } else if (cleaned.length < 10) {
-        markInvalid("group-phone", true, `Phone number must be exactly 10 digits (${cleaned.length}/10 entered)`);
+        markFieldState("group-phone", true, "", false);
       } else {
-        markInvalid("group-phone", false);
+        const res = validateFarmerPhone(cleaned);
+        markFieldState("group-phone", res.ok, res.msg, res.ok);
       }
+      if (passInput && passInput.value) updatePwChecklistUI();
     });
 
     phoneInput.addEventListener("blur", () => {
       const val = phoneInput.value.trim();
       const res = validateFarmerPhone(val);
-      markInvalid("group-phone", !res.ok, res.msg);
+      markFieldState("group-phone", res.ok, res.msg, res.ok);
     });
   }
 
-  // Real-time Password Validation: 6-20 chars, uppercase, lowercase, number, special char
+  // Real-time Password Validation + Live Strength Meter & Checklist
   if (passInput) {
     passInput.addEventListener("input", () => {
       const val = passInput.value;
+      updatePwChecklistUI();
       if (!val) {
-        markInvalid("group-password", false);
+        markFieldState("group-password", true, "", false);
       } else if (selectedRole === "farmer") {
-        const res = validateFarmerPassword(val);
-        markInvalid("group-password", !res.ok, res.msg);
+        const res = validateFarmerPassword(val, getPwCtx());
+        markFieldState("group-password", res.ok, res.msg, res.ok);
       } else {
         markInvalid("group-password", val.length < 6, "Password must be at least 6 characters");
       }
       if (confirmInput && confirmInput.value) {
-        markInvalid("group-confirm", confirmInput.value !== val, "Passwords do not match");
+        const match = confirmInput.value === val;
+        markFieldState("group-confirm", match, "Passwords do not match", match);
       }
     });
 
     passInput.addEventListener("blur", () => {
       const val = passInput.value;
+      updatePwChecklistUI();
       if (selectedRole === "farmer") {
-        const res = validateFarmerPassword(val);
-        markInvalid("group-password", !res.ok, res.msg);
+        const res = validateFarmerPassword(val, getPwCtx());
+        markFieldState("group-password", res.ok, res.msg, res.ok);
       } else {
         markInvalid("group-password", val.length < 6, "Password must be at least 6 characters");
       }
@@ -327,23 +471,30 @@ function initRegister() {
     confirmInput.addEventListener("input", () => {
       const val = confirmInput.value;
       if (!val) {
-        markInvalid("group-confirm", false);
-      } else if (val !== passInput.value) {
-        markInvalid("group-confirm", true, "Passwords do not match");
+        markFieldState("group-confirm", true, "", false);
       } else {
-        markInvalid("group-confirm", false);
+        const match = val === passInput.value;
+        markFieldState("group-confirm", match, "Passwords do not match", match);
       }
     });
 
     confirmInput.addEventListener("blur", () => {
       const val = confirmInput.value;
       if (!val) {
-        markInvalid("group-confirm", true, "Please confirm your password");
-      } else if (val !== passInput.value) {
-        markInvalid("group-confirm", true, "Passwords do not match");
+        markFieldState("group-confirm", false, "Please confirm your password", false);
       } else {
-        markInvalid("group-confirm", false);
+        const match = val === passInput.value;
+        markFieldState("group-confirm", match, "Passwords do not match", match);
       }
+    });
+  }
+
+  // Real-time Location Validation
+  if (locationInput) {
+    locationInput.addEventListener("blur", () => {
+      if (selectedRole !== "farmer") return;
+      const res = validateFarmerLocation(locationInput.value);
+      markFieldState("group-location", res.ok, res.msg, res.ok);
     });
   }
 
@@ -361,13 +512,13 @@ function initRegister() {
     const terms = document.getElementById("terms").checked;
 
     let ok = true;
-    const nameOk = name.length >= 3;
-    markInvalid("group-fullname", !nameOk, "Please enter your full name (at least 3 characters)");
-    if (!nameOk) ok = false;
+    const nameRes = selectedRole === "farmer" ? validateFarmerName(name) : { ok: name.length >= 3, msg: "Please enter your full name (at least 3 characters)" };
+    markFieldState("group-fullname", nameRes.ok, nameRes.msg, nameRes.ok);
+    if (!nameRes.ok) ok = false;
 
     if (selectedRole === "farmer") {
       const phoneRes = validateFarmerPhone(phone);
-      markInvalid("group-phone", !phoneRes.ok, phoneRes.msg);
+      markFieldState("group-phone", phoneRes.ok, phoneRes.msg, phoneRes.ok);
       if (!phoneRes.ok) ok = false;
     } else {
       const phoneOk = isPhone(phone);
@@ -376,12 +527,13 @@ function initRegister() {
     }
 
     const emailOk = isEmail(email);
-    markInvalid("group-email", !emailOk, "Please enter a valid email address");
+    markFieldState("group-email", emailOk, "Enter a valid email address (e.g. ramesh@gmail.com)", emailOk);
     if (!emailOk) ok = false;
 
     if (selectedRole === "farmer") {
-      const passRes = validateFarmerPassword(pass);
-      markInvalid("group-password", !passRes.ok, passRes.msg);
+      updatePwChecklistUI();
+      const passRes = validateFarmerPassword(pass, { name, email, phone });
+      markFieldState("group-password", passRes.ok, passRes.msg, passRes.ok);
       if (!passRes.ok) ok = false;
     } else {
       const passOk = pass.length >= 6;
@@ -390,12 +542,12 @@ function initRegister() {
     }
 
     const matchOk = confirm === pass && confirm.length > 0;
-    markInvalid("group-confirm", !matchOk, !confirm ? "Please confirm your password" : "Passwords do not match");
+    markFieldState("group-confirm", matchOk, !confirm ? "Please confirm your password" : "Passwords do not match", matchOk);
     if (!matchOk) ok = false;
 
-    const locOk = selectedRole !== "farmer" || location.length >= 2;
-    markInvalid("group-location", !locOk, "Village / District is required for farmers");
-    if (!locOk) ok = false;
+    const locRes = selectedRole === "farmer" ? validateFarmerLocation(location) : { ok: true, msg: "" };
+    markFieldState("group-location", locRes.ok, locRes.msg, locRes.ok);
+    if (!locRes.ok) ok = false;
 
     document.getElementById("group-terms").style.color = terms ? "" : "var(--error)";
     if (!terms) ok = false;

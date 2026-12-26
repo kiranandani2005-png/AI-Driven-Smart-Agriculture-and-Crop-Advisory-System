@@ -21,7 +21,7 @@ SCHEMES_SEED = [
             "Benefits: Instant 24/7 access to digital Pahani RTC, online land mutation tracking, direct integration with FRUITS & PM-KISAN database, downloadable official revenue survey maps.\n"
             "Documents: Aadhaar Card, Land Survey / Hissa Number, Khata / Village Name.\n"
             "Process: Visit official Bhoomi portal, select District, Taluk, Hobli, Village and Survey Number to view and download digitally signed Pahani RTC.\n"
-            "Portal: https://bhoomionline.karnataka.gov.in\n"
+            "Portal: https://landrecords.karnataka.gov.in\n"
             "Deadline: Open 24/7 Year-Round\n"
             "State: Karnataka (India)"
         )
@@ -36,7 +36,7 @@ SCHEMES_SEED = [
             "Benefits: Direct financial incentive of ₹10,000 per hectare transferred directly into farmer bank accounts via Direct Benefit Transfer (DBT).\n"
             "Documents: Bank Passbook, Aadhaar Card, Land Pahani RTC, FRUITS Registration ID.\n"
             "Process: Register land & crop details on Karnataka FRUITS portal; physical crop inspection & verification by local Raitha Samparka Kendra (RSK) Agriculture Extension Officer.\n"
-            "Portal: https://fruits.karnataka.gov.in\n"
+            "Portal: https://raitamitra.karnataka.gov.in/info-2/Raitha+Siri/en\n"
             "Deadline: Seasonal Kharif / Rabi Crop Window\n"
             "State: Karnataka (India)"
         )
@@ -81,7 +81,7 @@ SCHEMES_SEED = [
             "Benefits: Up to 80% to 90% financial subsidy for SC/ST farmers and 50% to 80% subsidy for general category farmers for constructing farm ponds, diesel/electric pump sets, and protective polythene lining.\n"
             "Documents: Aadhaar Card, Land Ownership RTC, Caste Certificate (if applicable), Bank Passbook.\n"
             "Process: Submit application at local Raitha Samparka Kendra (RSK) or apply online via Karnataka Agriculture Department portal.\n"
-            "Portal: https://raitamitra.karnataka.gov.in\n"
+            "Portal: https://raitamitra.karnataka.gov.in/info-2/Krishi+Bhagya/en\n"
             "Deadline: Annual Departmental Budget Allocation Window\n"
             "State: Karnataka (India)"
         )
@@ -111,7 +111,7 @@ SCHEMES_SEED = [
             "Benefits: 40% to 50% direct capital subsidy on agricultural machinery including tractors, rotavators, power tillers, reapers, combine harvesters, and seed drills.\n"
             "Documents: Aadhaar Card, Land Record Pahani RTC, Dealer Quotation, Bank Details.\n"
             "Process: Online registration on SMAM portal, select desired farm equipment, upload dealer quotation, and receive direct subsidy approval.\n"
-            "Portal: https://agrimachinery.nic.in\n"
+            "Portal: https://agrimachinery.nic.in/Index/Index\n"
             "Deadline: Portal Window Registration\n"
             "State: All India & Karnataka"
         )
@@ -216,7 +216,7 @@ SCHEMES_SEED = [
             "Benefits: 50% to 75% financial capital subsidy on construction cost of naturally ventilated polyhouses, shade net houses, and high-tech greenhouses.\n"
             "Documents: Aadhaar Card, Pahani RTC, Land Survey Sketch, Bank Passbook.\n"
             "Process: Submit application at office of Senior Assistant Director of Horticulture (SADH) or via Karnataka Horticulture Portal.\n"
-            "Portal: https://horticulture.karnataka.gov.in\n"
+            "Portal: https://horticulturedir.karnataka.gov.in\n"
             "Deadline: Annual Departmental Target Allocation\n"
             "State: Karnataka (India)"
         )
@@ -276,7 +276,7 @@ SCHEMES_SEED = [
             "Benefits: Assured monthly pension of ₹3,000 upon attaining the age of 60 years. 100% matching monthly contribution paid by Central Government.\n"
             "Documents: Aadhaar Card, Savings Bank Account Passbook / IFSC Code, Land Pahani RTC.\n"
             "Process: Enroll online via PM-KMY portal or visit nearest Common Service Centre (CSC).\n"
-            "Portal: https://pmkmy.gov.in\n"
+            "Portal: https://maandhan.in\n"
             "Deadline: Open Age-Based Enrolment\n"
             "State: All India & Karnataka"
         )
@@ -291,7 +291,7 @@ SCHEMES_SEED = [
             "Benefits: Subsidized high-quality certified seeds, micro-nutrients, bio-pesticides at Raitha Samparka Kendras (RSK) with priority support.\n"
             "Documents: Aadhaar Card, Land Record Pahani, FRUITS ID.\n"
             "Process: Visit local Raitha Samparka Kendra (RSK) with FRUITS ID for instant seed & input subsidy issuance.\n"
-            "Portal: https://raitamitra.karnataka.gov.in\n"
+            "Portal: https://ssp.postmatric.karnataka.gov.in/\n"
             "Deadline: Ongoing Seasonal Operations\n"
             "State: Karnataka (India)"
         )
