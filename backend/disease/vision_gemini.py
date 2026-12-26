@@ -28,11 +28,10 @@ _circuit_broken_until = 0.0
 _circuit_broken_reason = ""
 
 _CANDIDATE_MODELS = [
-    getattr(config, "GEMINI_MODEL", "") or "gemini-3-flash-preview",
+    getattr(config, "GEMINI_MODEL", "") or "gemini-flash-lite-latest",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
-    "gemini-flash-latest",
-    "gemini-3.8-flash",
-    "gemini-2.5-flash",
 ]
 
 _PROMPT_SYSTEM = (

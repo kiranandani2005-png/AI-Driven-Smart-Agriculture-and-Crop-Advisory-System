@@ -107,6 +107,7 @@ function dzSelectPlant(plantName) {
   if (sug) sug.style.display = "none";
   DZ.cropStr = plantName;
   dzCheckReady();
+  if (typeof dzLoadOfficerAlerts === "function") dzLoadOfficerAlerts(plantName);
   dzToast("success", `Selected Plant: ${plantName}`);
 }
 
@@ -928,6 +929,12 @@ function dzDone(verdict, error) {
   if (el.status) el.status.textContent = "Analysis complete — Pathology Report generated.";
   dzRenderVerdict(verdict);
   dzHistory();
+  // Instantly notify any open Officer/Admin Disease Detector tab of the new scan
+  try {
+    const stamp = Date.now().toString();
+    localStorage.setItem("sa_disease_updated", stamp);
+    localStorage.setItem("agri_data_updated", stamp);
+  } catch (syncErr) {}
 }
 
 /* ---------- Render Pathology Report & Remedies ---------- */
@@ -1409,6 +1416,12 @@ async function dzHistory() {
         <div style="margin-top:6px;font-size:0.85rem;color:#1e293b">
           <b>${esc(r.crop || 'Plant Specimen')}</b> ${r.condition ? '— <span style="color:#475569">' + esc(r.condition) + '</span>' : ''}
         </div>
+        ${(r.reference && r.reference.officer_review && r.reference.officer_review.reviewed) ? (
+          `<div class="dza-hist-note ${r.reference.officer_review.is_urgent ? '' : 'safe'}">
+            <b><i class="fa-solid fa-user-doctor"></i> Officer Update (${esc(r.reference.officer_review.severity || 'Verified')}):</b>
+            ${esc(r.reference.officer_review.officer_note || r.reference.officer_review.chemical_treatment || r.reference.officer_review.organic_remedy || '')}
+          </div>`
+        ) : ''}
       </td>
       <td style="font-weight:700;color:#1e293b;font-size:0.9rem">${confPct}</td>
       <td style="font-size:0.85rem;line-height:1.55;color:#334155">${dzFormatRemarks(r)}</td>
@@ -1448,6 +1461,158 @@ async function dzHistory() {
     </div>`;
 }
 
+/* ---------- Officer Priority Disease Alerts (Top of Farmer Disease Page) ---------- */
+let _dzAlertsTimer = null;
+
+function dzSeverityCls(sev) {
+  const s = String(sev || "").toLowerCase();
+  if (s.includes("high") || s.includes("critical") || s.includes("urgent") || s.includes("severe")) return "high";
+  if (s.includes("low") || s.includes("watch")) return "low";
+  if (s.includes("prevent") || s.includes("healthy")) return "safe";
+  return "mid";
+}
+
+function dzPickAlertCrop(cropName) {
+  const el = dzEls();
+  if (el.cropInput && cropName) {
+    el.cropInput.value = cropName;
+    DZ.cropStr = cropName;
+    dzCheckReady();
+    el.cropInput.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.cropInput.focus();
+  }
+}
+
+async function dzLoadOfficerAlerts(cropFilter = "") {
+  const slot = document.getElementById("dzOfficerAlertsSlot");
+  if (!slot) return;
+  try {
+    const lang = (typeof window.saLang === "function") ? window.saLang() : (localStorage.getItem("sa_lang") || "en");
+    const params = [`_t=${Date.now()}`];
+    if (cropFilter && String(cropFilter).trim()) {
+      params.push(`crop=${encodeURIComponent(String(cropFilter).split("/")[0].split("(")[0].trim())}`);
+    }
+    if (lang) params.push(`lang=${encodeURIComponent(lang)}`);
+    const { ok, status, data } = await api(`/api/farmer/disease/advisories?${params.join("&")}`);
+    if (status === 401 || !ok || !data) {
+      slot.innerHTML = "";
+      return;
+    }
+
+    const scanAlerts = Array.isArray(data.scan_alerts) ? data.scan_alerts : [];
+    const plantAdvs = Array.isArray(data.plant_advisories) ? data.plant_advisories : [];
+    if (!scanAlerts.length && !plantAdvs.length) {
+      // If a crop filter hid everything, offer a one-click reset button instead of hiding completely
+      if (cropFilter) {
+        slot.innerHTML = `<div class="dza-panel is-normal"><div class="dza-head"><div class="dza-head-left"><div class="dza-head-ico"><i class="fa-solid fa-shield-heart"></i></div><div><h3>No Active Officer Alerts for ${esc(cropFilter)}</h3><small>Your crop currently has no high-risk outbreak warning from the Agriculture Officer.</small></div></div><button type="button" class="dza-check-btn" style="background:rgba(255,255,255,0.22)" onclick="dzLoadOfficerAlerts('')">Show All Alerts</button></div></div>`;
+      } else {
+        slot.innerHTML = "";
+      }
+      return;
+    }
+
+    const isUrgentAny = (data.high_risk_count || 0) > 0;
+    const isKn = lang === "kn";
+    const headTitle = isUrgentAny
+      ? (isKn ? "ಕೃಷಿ ಅಧಿಕಾರಿಯ ತುರ್ತು ಬೆಳೆ ರೋಗ ಎಚ್ಚರಿಕೆಗಳು" : "Urgent Crop Disease Alerts from Agriculture Officer")
+      : (isKn ? "ಕೃಷಿ ಅಧಿಕಾರಿಯ ಬೆಳೆ ರೋಗ ಸಲಹೆಗಳು" : "Verified Disease Updates from Agriculture Officer");
+    const headSub = isUrgentAny
+      ? (isKn ? "ನಿಮ್ಮ ಬೆಳೆ ಅಥವಾ ಸ್ಕ್ಯಾನ್‌ಗಳಿಗೆ ಅಧಿಕಾರಿ ನವೀಕರಿಸಿದ ಹೆಚ್ಚಿನ ಅಪಾಯದ ಮಾಹಿತಿ ಇಲ್ಲಿ ತೋರಿಸಲಾಗಿದೆ." : "High-severity outbreaks & officer updates for your plants are pinned right here.")
+      : (isKn ? "ನಿಮ್ಮ ಬೆಳೆ ಆರೋಗ್ಯ ರಕ್ಷಣೆಗೆ ಇತ್ತೀಚಿನ ಅಧಿಕೃತ ಸಲಹೆಗಳು." : "Latest officer-verified plant health guidance synced in real time.");
+
+    const scanHtml = scanAlerts.length ? `
+      <div class="dza-subhead"><i class="fa-solid fa-user-doctor" style="color:#7c3aed"></i> ${isKn ? "ನಿಮ್ಮ ಸ್ಕ್ಯಾನ್ ವರದಿಗಳ ಮೇಲೆ ಅಧಿಕಾರಿಯ ನೇರ ನವೀಕರಣ" : "Direct Officer Updates on Your Leaf Scans"}</div>
+      <div class="dza-grid">
+        ${scanAlerts.map(a => {
+          const cls = dzSeverityCls(a.severity);
+          const cropSafe = esc(a.crop || "Crop");
+          return `
+            <article class="dza-card sev-${cls} is-personal">
+              <div class="dza-badges">
+                <span class="dza-badge direct"><i class="fa-solid fa-user-check"></i> ${isKn ? "ನಿಮ್ಮ ಸ್ಕ್ಯಾನ್‌ಗೆ ನೇರವಾಗಿ" : "Direct to You"}</span>
+                <span class="dza-badge ${cls}"><i class="fa-solid ${cls === 'high' ? 'fa-triangle-exclamation' : 'fa-shield-halved'}"></i> ${esc(a.severity)}</span>
+                <span class="dza-badge crop">${cropSafe}</span>
+              </div>
+              <h4>${esc(a.verified_disease)}</h4>
+              ${a.officer_note ? `<p class="dza-note">${esc(a.officer_note)}</p>` : ""}
+              <div class="dza-rx-row">
+                ${a.chemical_treatment ? `<div class="dza-rx chem"><b><i class="fa-solid fa-flask"></i> ${isKn ? "ಸಿಂಪಡಣೆ:" : "Spray:"}</b> ${esc(a.chemical_treatment)}</div>` : ""}
+                ${a.organic_remedy ? `<div class="dza-rx org"><b><i class="fa-solid fa-leaf"></i> ${isKn ? "ಸಾವಯವ:" : "Organic:"}</b> ${esc(a.organic_remedy)}</div>` : ""}
+                ${a.cultural_practice ? `<div class="dza-rx prev"><b><i class="fa-solid fa-shield"></i> ${isKn ? "ತಡೆ:" : "Action:"}</b> ${esc(a.cultural_practice)}</div>` : ""}
+              </div>
+              <div class="dza-foot">
+                <span><i class="fa-solid fa-user-tie"></i> ${esc(a.officer_name)} • ${esc(String(a.reviewed_at || "").slice(0, 16).replace("T", " "))}</span>
+                <span>Scan #${esc(a.scan_id)}</span>
+              </div>
+            </article>`;
+        }).join("")}
+      </div>` : "";
+
+    const advHtml = plantAdvs.length ? `
+      <div class="dza-subhead"><i class="fa-solid fa-bullhorn" style="color:#dc2626"></i> ${isKn ? "ಬೆಳೆ ಮಟ್ಟದ ರೋಗ ಎಚ್ಚರಿಕೆಗಳು" : "Plant-Level Outbreak Advisories"} ${cropFilter ? `<button type="button" class="dza-check-btn" style="margin-left:auto;background:#475569" onclick="dzLoadOfficerAlerts('')">Show All</button>` : ""}</div>
+      <div class="dza-grid">
+        ${plantAdvs.map(p => {
+          const cls = dzSeverityCls(p.severity);
+          const cropRaw = p.crop_en || p.crop || "Crop";
+          const cropJs = String(cropRaw).replace(/'/g, "\\'");
+          const rawImg = p.image_url || "";
+          const tok = (typeof getToken === "function") ? getToken() : "";
+          const finalImg = (rawImg.startsWith("/api/disease/scan-image/") && tok && !rawImg.includes("token="))
+            ? `${rawImg}?token=${encodeURIComponent(tok)}`
+            : rawImg;
+          const thumb = finalImg ? `<img src="${esc(finalImg)}" alt="${esc(p.crop)}" class="dza-thumb" onerror="this.style.display='none'">` : "";
+          return `
+            <article class="dza-card sev-${cls} ${p.is_targeted_to_me ? 'is-personal' : ''}">
+              <div class="dza-card-top">
+                ${thumb}
+                <div style="flex:1;min-width:0;">
+                  <div class="dza-badges">
+                    ${p.is_targeted_to_me ? `<span class="dza-badge direct"><i class="fa-solid fa-user-check"></i> ${isKn ? "ನಿಮಗಾಗಿ" : "For You"}</span>` : ""}
+                    <span class="dza-badge ${cls}"><i class="fa-solid ${cls === 'high' ? 'fa-triangle-exclamation' : 'fa-circle-info'}"></i> ${esc(p.severity)}</span>
+                    <span class="dza-badge crop">${esc(p.crop)}</span>
+                    ${p.matches_my_crop ? `<span class="dza-badge match"><i class="fa-solid fa-star"></i> ${isKn ? "ನಿಮ್ಮ ಬೆಳೆ" : "Matches Your Crop"}</span>` : ""}
+                  </div>
+                  <h4>${esc(p.disease)}</h4>
+                </div>
+              </div>
+              <p class="dza-note">${esc(p.symptoms || "")}</p>
+              <div class="dza-rx-row">
+                ${p.chemical_treatment ? `<div class="dza-rx chem"><b><i class="fa-solid fa-flask"></i> ${isKn ? "ಸಿಂಪಡಣೆ:" : "Spray:"}</b> ${esc(p.chemical_treatment)}</div>` : ""}
+                ${p.organic_remedy ? `<div class="dza-rx org"><b><i class="fa-solid fa-leaf"></i> ${isKn ? "ಸಾವಯವ:" : "Organic:"}</b> ${esc(p.organic_remedy)}</div>` : ""}
+                ${p.cultural_practice ? `<div class="dza-rx prev"><b><i class="fa-solid fa-shield"></i> ${isKn ? "ತಡೆ:" : "Prevent:"}</b> ${esc(p.cultural_practice)}</div>` : ""}
+              </div>
+              <div class="dza-foot">
+                <span><i class="fa-solid fa-location-dot"></i> ${esc(p.region || "Karnataka")} • ${esc(String(p.updated_at || p.created_at || "").slice(0, 16).replace("T", " "))}</span>
+                <button type="button" class="dza-check-btn" onclick="dzPickAlertCrop('${cropJs}')">
+                  <i class="fa-solid fa-camera"></i> ${isKn ? "ನನ್ನ ಬೆಳೆ ಪರೀಕ್ಷಿಸಿ" : "Check My Plant"}
+                </button>
+              </div>
+            </article>`;
+        }).join("")}
+      </div>` : "";
+
+    slot.innerHTML = `
+      <section class="dza-panel ${isUrgentAny ? '' : 'is-normal'}">
+        <div class="dza-head">
+          <div class="dza-head-left">
+            <div class="dza-head-ico"><i class="fa-solid ${isUrgentAny ? 'fa-triangle-exclamation' : 'fa-shield-virus'}"></i></div>
+            <div>
+              <h3>${headTitle}</h3>
+              <small>${headSub}</small>
+            </div>
+          </div>
+          <span class="dza-count-pill">${scanAlerts.length + plantAdvs.length} ${isKn ? "ಅಪ್‌ಡೇಟ್" : "Active Update(s)"}</span>
+        </div>
+        <div class="dza-body">
+          ${scanHtml}
+          ${advHtml}
+        </div>
+      </section>`;
+  } catch (err) {
+    slot.innerHTML = "";
+  }
+}
+
 /* ---------- Page Entrypoint ---------- */
 async function dzInitPage() {
   const el = dzEls();
@@ -1464,11 +1629,29 @@ async function dzInitPage() {
   if (el.drop2) {
     el.drop2.addEventListener("click", e => { if (!e.target.closest("button")) el.input2.click(); });
   }
-  await dzStatus();
-  await dzHistory();
+  await Promise.all([dzLoadOfficerAlerts(), dzStatus(), dzHistory()]);
+
+  if (!window._dzSyncBound) {
+    window._dzSyncBound = true;
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === "sa_disease_updated" || ev.key === "agri_data_updated") {
+        dzLoadOfficerAlerts();
+        dzHistory();
+      }
+    });
+  }
+  if (_dzAlertsTimer) clearInterval(_dzAlertsTimer);
+  _dzAlertsTimer = setInterval(() => {
+    const slot = document.getElementById("dzOfficerAlertsSlot");
+    if (!slot || slot.offsetParent === null) return;
+    dzLoadOfficerAlerts();
+  }, 10000);
 }
 
 window.dzInitPage = dzInitPage;
+window.dzLoadOfficerAlerts = dzLoadOfficerAlerts;
+window.dzPickAlertCrop = dzPickAlertCrop;
+window.dzHistory = dzHistory;
 window.dzStartCamera = dzStartCamera;
 window.dzCapture = dzCapture;
 window.dzStopCamera = dzStopCamera;
