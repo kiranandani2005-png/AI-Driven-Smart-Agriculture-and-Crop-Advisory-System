@@ -13,31 +13,31 @@
 const FEATURES = [
   { id: "home", group: "overview", name: "Home", icon: "fa-house", color: "#16a34a",
     desc: "Your farm overview, updates and quick access", type: "home" },
-  { id: "disease", group: "services", name: "Disease Detector", icon: "fa-camera", color: "#dc2626",
+  { id: "disease", group: "services", name: "Plant Disease Detection", icon: "fa-camera", color: "#dc2626",
     desc: "Identify crop diseases from photos", type: "disease",
     blurb: "Upload or capture a photo of an affected leaf. MobileNetV2, Gemini and OpenAI analyze it together." },
-  { id: "cropmatch", group: "services", name: "Crop Advisor", icon: "fa-wand-magic-sparkles", color: "#7c3aed",
+  { id: "cropmatch", group: "services", name: "Crop Recommendation", icon: "fa-wand-magic-sparkles", color: "#7c3aed",
     desc: "Location-aware crop suitability analysis and agro-climatic decision support", type: "cropmatch", cat: "Crop Advisory", chip: "purple",
     blurb: "Evidence-based crop recommendation engine matching your soil type, water source, and cultivation season to verified agronomic references." },
-  { id: "fertilizer", group: "services", name: "Fertilizer Guide", icon: "fa-flask-vial", color: "#0284c7",
+  { id: "fertilizer", group: "services", name: "Fertilizer & Treatment Guide", icon: "fa-flask-vial", color: "#0284c7",
     desc: "Verified crop nutrient reference and soil-test calculator", type: "fertilizer", cat: "Crop Advisory", chip: "teal",
     blurb: "Reference guidance plus transparent calculations only when laboratory values are supplied." },
-  { id: "advisory", group: "services", name: "Personal Advisory", icon: "fa-clipboard-check", color: "#0d9488",
+  { id: "advisory", group: "services", name: "My Advisory Plans", icon: "fa-clipboard-check", color: "#0d9488",
     desc: "Your crop, location and officer guidance history", type: "advisory",
     blurb: "Request a persistent, farmer-specific advisory using your saved crop and location details." },
   { id: "weather", group: "services", name: "Weather", icon: "fa-cloud-sun-rain", color: "#0284c7",
     desc: "Forecasts & farming weather alerts", type: "weather", cat: "Weather Advisory", chip: "blue",
     blurb: "Weather forecasts and alerts important for sowing, irrigation and harvesting." },
-  { id: "marketplace", group: "services", name: "Agri Store", icon: "fa-store", color: "#16a34a",
+  { id: "marketplace", group: "services", name: "Farmer Marketplace", icon: "fa-store", color: "#16a34a",
     desc: "Browse verified agricultural inputs, compare authorized prices, and direct farmgate orders", type: "marketplace",
     blurb: "Verified fertilizers, certified seeds, organic nutrients, and equipment with live statutory pricing and direct ordering." },
-  { id: "mandi", group: "services", name: "APMC / Mandi Rates", icon: "fa-chart-line", color: "#ea580c",
+  { id: "mandi", group: "services", name: "Mandi Price Intelligence", icon: "fa-chart-line", color: "#ea580c",
     desc: "Live market prices for your produce", type: "mandi", cat: "Market Price", chip: "orange",
     blurb: "Daily APMC / Mandi price lists published by the agriculture department." },
   { id: "schemes", group: "services", name: "Government Schemes", icon: "fa-building-columns", color: "#2563eb",
     desc: "Subsidies & schemes for farmers", type: "schemes", cat: "Subsidy / Scheme", chip: "blue",
     blurb: "Latest government schemes, subsidies and eligibility details." },
-  { id: "community_forum", group: "services", name: "Community & Advisory Forum", icon: "fa-users-line", color: "#15803d",
+  { id: "community_forum", group: "services", name: "Community Forum", icon: "fa-users-line", color: "#15803d",
     desc: "Unified officer advisory desk & interactive agricultural community discussions", type: "community_forum",
     blurb: "Connect directly with government Agriculture Officers for verified crop guidance, and discuss field experiences with fellow farmers." },
   { id: "news", group: "services", name: "Agriculture News", icon: "fa-newspaper", color: "#334155",
@@ -156,7 +156,7 @@ function diseasePage(f) {
   return '<div class="dz-hero-card">' +
       '<div class="dz-hero-content">' +
         '<span class="dz-hero-badge"><i class="fa-solid fa-leaf"></i> Agronomic Advisory &amp; Decision Support</span>' +
-        '<h1 class="dz-hero-title">Plant &amp; Crop <span class="dz-accent">Disease Detection Platform</span></h1>' +
+        '<h1 class="dz-hero-title">Plant <span class="dz-accent">Disease Detection</span></h1>' +
         '<p class="dz-hero-desc">AI-assisted decision-support platform to diagnose crop leaf pathology and receive ICAR recommended management practices across all Indian states and crops.</p>' +
       '</div>' +
       '<div class="dz-hero-right">' +
@@ -167,6 +167,9 @@ function diseasePage(f) {
         '</div>' +
       '</div>' +
     '</div>' +
+
+    '<!-- Priority Officer Disease Alerts & Scan Updates (ALWAYS shown at top!) -->' +
+    '<div id="dzOfficerAlertsSlot" class="dza-slot"></div>' +
 
     '<!-- Hidden microclimate context fields: active in backend -->' +
     '<input type="hidden" id="dzStateSelect" value="Karnataka">' +
@@ -633,7 +636,7 @@ function mandiPage(f) {
     '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:18px">' +
       '<div>' +
         '<h1 style="font-size:1.85rem;font-weight:900;color:#0f172a;margin:0;display:flex;align-items:center;gap:10px">' +
-          '<i class="fa-solid fa-leaf" style="color:var(--green)"></i> Live Global APMC Market Rates & Intelligence' +
+          '<i class="fa-solid fa-leaf" style="color:var(--green)"></i> Mandi Price Intelligence' +
         '</h1>' +
         '<p style="font-size:0.88rem;color:#64748b;margin:4px 0 0 0;max-width:850px;line-height:1.4">' +
           'Verified auction rates for fruits, vegetables, grains, pulses &amp; spices cross-checked in real-time with Agmarknet, MSAMB &amp; global agricultural market exchanges.' +
@@ -641,10 +644,10 @@ function mandiPage(f) {
       '</div>' +
       '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
         '<div class="mandi-live-badge" id="mandiStatLastSync">' +
-          '<span class="pulse-green"></span> LIVE APMC TICKER • Next Sync: <span id="mandiCDSec" class="mandi-cd-sec">60s</span>' +
+          '<span class="pulse-green"></span> Checking API status • Next Refresh: <span id="mandiCDSec" class="mandi-cd-sec">60s</span>' +
         '</div>' +
-        '<button type="button" id="btnMandiGoogleHeaderSync" class="fd-btn primary sm" onclick="mandiSyncWithGoogleLive()" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;background:#0284c7;border-color:#0284c7" title="Directly connect with Google to fetch real-time market rates and automatically update all prices">' +
-          '<i class="fa-brands fa-google"></i> Connect Live with Google' +
+        '<button type="button" id="btnMandiGoogleHeaderSync" class="fd-btn primary sm" onclick="mandiSyncWithGoogleLive()" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;background:#0284c7;border-color:#0284c7" title="Sync real-time daily and historical APMC rates from official Government of India data.gov.in AGMARKNET API">' +
+          '<i class="fa-solid fa-arrows-rotate"></i> Sync Live AGMARKNET' +
         '</button>' +
       '</div>' +
     '</div>' +
@@ -675,8 +678,8 @@ function mandiPage(f) {
       '<div class="mandi-stat-card">' +
         '<div class="ms-icon purple"><i class="fa-solid fa-bolt"></i></div>' +
         '<div>' +
-          '<div class="ms-val" style="font-size:1rem;color:#059669"><i class="fa-solid fa-circle-check"></i> Auto-Syncing</div>' +
-          '<div class="ms-lbl">Every 60 Seconds</div>' +
+          '<div class="ms-val" style="font-size:1rem;color:#475569" id="mandiStatSyncMode"><i class="fa-solid fa-circle-info"></i> Checking…</div>' +
+          '<div class="ms-lbl" id="mandiStatSyncSub">API Status</div>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -691,32 +694,13 @@ function mandiPage(f) {
         '<span id="mandiActiveMarketBadge" class="fd-chip grey sm"><i class="fa-solid fa-building-columns"></i> Active APMC Market: All APMC Mandi Yards</span>' +
       '</div>' +
       
-      '<div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap">' +
+      '<div style="display:flex;gap:12px;margin-bottom:0;flex-wrap:wrap">' +
         '<select id="mandiMarketSelect" class="mandi-select" style="flex:1;min-width:280px">' +
           '<option value="ALL">🏛 All Official APMC Mandi Yards</option>' +
         '</select>' +
         '<button type="button" class="fd-btn ghost sm" onclick="mandiResetMarketFilter()">' +
           '<i class="fa-solid fa-rotate-left"></i> View All Mandis' +
         '</button>' +
-      '</div>' +
-
-      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.82rem;color:#475569">' +
-        '<span style="font-weight:700;color:#1e293b"><i class="fa-solid fa-location-dot" style="color:var(--green)"></i> Select Mandi Yard:</span>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Bagalkot\')"><i class="fa-solid fa-building-columns"></i> Bagalkote APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Belagavi\')"><i class="fa-solid fa-building-columns"></i> Belagavi APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Hubballi\')"><i class="fa-solid fa-building-columns"></i> Hubballi APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Gadag\')"><i class="fa-solid fa-building-columns"></i> Gadag APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Vijayapura\')"><i class="fa-solid fa-building-columns"></i> Vijayapura APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Byadgi\')"><i class="fa-solid fa-building-columns"></i> Byadgi APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Raichur\')"><i class="fa-solid fa-building-columns"></i> Raichur APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Kalaburagi\')"><i class="fa-solid fa-building-columns"></i> Kalaburagi APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Davanagere\')"><i class="fa-solid fa-building-columns"></i> Davanagere APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Kolar\')"><i class="fa-solid fa-building-columns"></i> Kolar APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Bengaluru\')"><i class="fa-solid fa-building-columns"></i> Bengaluru APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Mandya\')"><i class="fa-solid fa-building-columns"></i> Mandya APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Shivamogga\')"><i class="fa-solid fa-building-columns"></i> Shivamogga APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Ballari\')"><i class="fa-solid fa-building-columns"></i> Ballari APMC</button>' +
-        '<button type="button" class="fd-chip grey sm" onclick="mandiSelectYard(\'Hassan\')"><i class="fa-solid fa-building-columns"></i> Hassan APMC</button>' +
       '</div>' +
     '</div>' +
 
@@ -820,70 +804,13 @@ function mandiPage(f) {
 
 
 
-    '<!-- Integrated Live Crop Market Prices (Moved from AgriStore) -->' +
-    '<section class="mp-live-section" id="apmcLiveSection" aria-labelledby="apmcLiveHeading" style="margin-bottom:18px">' +
-      '<div class="mp-live-head">' +
-        '<div>' +
-          '<h2 id="apmcLiveHeading"><i class="fa-solid fa-chart-line"></i> <span data-apmc-en="Live Crop Market Prices (Daily Mandi Rates)" data-apmc-kn="ಲೈವ್ ಬೆಳೆ ಮಾರುಕಟ್ಟೆ ದರಗಳು (ದೈನಂದಿನ ಮಂಡಿ ದರ)">Live Crop Market Prices (Daily Mandi Rates)</span></h2>' +
-          '<p data-apmc-en="Crop-wise, market-wise and daily Min, Max &amp; Modal rates in ₹/Quintal from APMC / AGMARKNET. Click any card for multi-period trends &amp; charts." data-apmc-kn="ಬೆಳೆವಾರು, ಮಾರುಕಟ್ಟೆವಾರು ಮತ್ತು ದೈನಂದಿನ ಕನಿಷ್ಠ, ಗರಿಷ್ಠ ಮತ್ತು ಮಾದರಿ ದರಗಳು (₹/ಕ್ವಿಂಟಲ್). ವಿವರವಾದ ಪ್ರವೃತ್ತಿ ಮತ್ತು ಚಾರ್ಟ್‌ಗಳಿಗಾಗಿ ಯಾವುದೇ ಕಾರ್ಡ್ ಕ್ಲಿಕ್ ಮಾಡಿ.">Crop-wise, market-wise and daily Min, Max &amp; Modal rates in ₹/Quintal from APMC / AGMARKNET. Click any card for multi-period trends &amp; charts.</p>' +
-        '</div>' +
-        '<div class="mp-live-controls-top">' +
-          '<span id="apmcMktStatusBadge" class="mp-live-pill verified"><i class="fa-solid fa-shield-halved"></i> Verified APMC</span>' +
-          '<span id="apmcMktLastUpdated" class="mp-live-ts"><i class="fa-regular fa-clock"></i> —</span>' +
-          '<button type="button" id="apmcMktRefreshBtn" class="mp-mkt-refresh-btn" onclick="window.apmcRefreshLivePrices()"><i class="fa-solid fa-rotate"></i> Refresh Prices</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="mp-mkt-filterbar">' +
-        '<label><i class="fa-solid fa-location-dot"></i> <span data-apmc-en="District" data-apmc-kn="ಜಿಲ್ಲೆ">District</span>' +
-          '<select id="apmcMktDistrict" class="ag-input" onchange="window.apmcMarketFilterChanged()"><option value="ALL">All Districts</option></select>' +
-        '</label>' +
-        '<label><i class="fa-solid fa-building-columns"></i> <span data-apmc-en="APMC Market" data-apmc-kn="APMC ಮಾರುಕಟ್ಟೆ">APMC Market</span>' +
-          '<select id="apmcMktYard" class="ag-input" onchange="window.apmcMarketFilterChanged()"><option value="ALL">All APMC Markets</option></select>' +
-        '</label>' +
-        '<label><i class="fa-solid fa-wheat-awn"></i> <span data-apmc-en="Crop" data-apmc-kn="ಬೆಳೆ">Crop</span>' +
-          '<select id="apmcMktCrop" class="ag-input" onchange="window.apmcMarketFilterChanged()"><option value="ALL">All 16 Crops</option></select>' +
-        '</label>' +
-      '</div>' +
-      '<div id="apmcMktNotice"></div>' +
-      '<div id="apmcMktCards" class="mp-mkt-grid">' +
-        '<div class="mp-empty-box"><i class="fa-solid fa-spinner fa-spin"></i> Loading live crop market prices…</div>' +
-      '</div>' +
-    '</section>' +
-
-    '<!-- Integrated Crop Price Comparison & Daily Trend Table -->' +
-    '<section class="mp-cmp-section" id="apmcCmpSection" aria-labelledby="apmcCmpHeading" style="margin-bottom:18px">' +
-      '<div class="mp-cmp-head">' +
-        '<div>' +
-          '<h2 id="apmcCmpHeading"><i class="fa-solid fa-scale-balanced"></i> <span data-apmc-en="Today\'s Crop Price Comparison &amp; Trends" data-apmc-kn="ಇಂದಿನ ಬೆಳೆ ದರ ಹೋಲಿಕೆ ಮತ್ತು ಪ್ರವೃತ್ತಿ">Today\'s Crop Price Comparison &amp; Trends</span></h2>' +
-          '<p data-apmc-en="Compare APMC selling rates across nearby markets to find the highest paying yard before selling your produce." data-apmc-kn="ನಿಮ್ಮ ಬೆಳೆ ಮಾರುವ ಮೊದಲು ಹತ್ತಿರದ APMC ಮಾರುಕಟ್ಟೆಗಳಲ್ಲಿ ಅತ್ಯುತ್ತಮ ದರ ಹೋಲಿಕೆ ಮಾಡಿ.">Compare APMC selling rates across nearby markets to find the highest paying yard before selling your produce.</p>' +
-        '</div>' +
-        '<div class="mp-cmp-tools">' +
-          '<select id="apmcCmpCropSelect" class="ag-input" onchange="window.apmcCompareCropChanged()"></select>' +
-          '<span id="apmcCmpBestBadge" class="mp-best-banner"></span>' +
-        '</div>' +
-      '</div>' +
-      '<div class="mp-cmp-wrap">' +
-        '<table class="mp-cmp-table">' +
-          '<thead><tr>' +
-            '<th data-apmc-en="APMC Market" data-apmc-kn="APMC ಮಾರುಕಟ್ಟೆ">APMC Market</th>' +
-            '<th data-apmc-en="District, State" data-apmc-kn="ಜಿಲ್ಲೆ, ರಾಜ್ಯ">District, State</th>' +
-            '<th data-apmc-en="Min (₹/q)" data-apmc-kn="ಕನಿಷ್ಠ (₹/q)">Min (₹/q)</th>' +
-            '<th data-apmc-en="Max (₹/q)" data-apmc-kn="ಗರಿಷ್ಠ (₹/q)">Max (₹/q)</th>' +
-            '<th data-apmc-en="Modal (₹/q)" data-apmc-kn="ಮಾದರಿ (₹/q)">Modal (₹/q)</th>' +
-            '<th data-apmc-en="Daily Trend" data-apmc-kn="ದೈನಂದಿನ ಬದಲಾವಣೆ">Daily Trend</th>' +
-          '</tr></thead>' +
-          '<tbody id="apmcCmpTableBody"><tr><td colspan="6" style="text-align:center;color:#556c5c;padding:18px;">Loading comparison…</td></tr></tbody>' +
-        '</table>' +
-      '</div>' +
-    '</section>' +
-
     '<!-- Main APMC Mandi Rates Table Panel -->' +
     '<div class="fd-panel">' +
       '<div class="fd-panel-h">' +
         '<div class="ic" style="background:#fff3e0;color:#e65100"><i class="fa-solid fa-chart-line"></i></div>' +
         '<div>' +
-          '<h3>Live APMC Mandi Rate Directory</h3>' +
-          '<small style="color:var(--t2)">Verified real market prices published by Agriculture Officers &amp; APMC Yards.</small>' +
+          '<h3>APMC Mandi Rate Directory (₹/Quintal &amp; ₹/kg)</h3>' +
+          '<small style="color:var(--t2)">1 Quintal = 100 kg. Live rates come directly from data.gov.in AGMARKNET API when DATA_GOV_API_KEY is configured.</small>' +
         '</div>' +
       '</div>' +
       '<div class="fd-tablewrap" id="mandiTableWrap">' +
@@ -906,8 +833,8 @@ function buildPages() {
       : f.type === "schemes" ? (typeof schemesPage === "function" ? schemesPage(f) : infoPage(f))
       : f.type === "weather" ? (typeof weatherPage === "function" ? weatherPage(f) : infoPage(f))
       : f.type === "advisory" ? (typeof personalAdvisoryPage === "function" ? personalAdvisoryPage(f) : infoPage(f))
-      : f.type === "marketplace" ? (typeof window.marketplacePage === "function" ? window.marketplacePage(f) : '<div id="page-marketplace-host" style="text-align:center;padding:48px;"><i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#2e7d32;"></i><p style="margin-top:12px;color:#556c5c;">Loading Agri Store…</p></div>')
-      : f.type === "cropmatch" ? (typeof window.cropMatchPage === "function" ? window.cropMatchPage(f) : '<div id="page-cropmatch-host" style="text-align:center;padding:48px;"><i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#6a1b9a;"></i><p style="margin-top:12px;color:#556c5c;">Loading Crop Advisor Engine…</p></div>')
+      : f.type === "marketplace" ? (typeof window.marketplacePage === "function" ? window.marketplacePage(f) : '<div id="page-marketplace-host" style="text-align:center;padding:48px;"><i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#2e7d32;"></i><p style="margin-top:12px;color:#556c5c;">Loading Farmer Marketplace…</p></div>')
+      : f.type === "cropmatch" ? (typeof window.cropMatchPage === "function" ? window.cropMatchPage(f) : '<div id="page-cropmatch-host" style="text-align:center;padding:48px;"><i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#6a1b9a;"></i><p style="margin-top:12px;color:#556c5c;">Loading Crop Recommendation Engine…</p></div>')
       : f.type === "fertilizer" ? (typeof window.fertilizerGuidePage === "function" ? window.fertilizerGuidePage(f) : modulePage(f))
       : f.type === "news" ? (typeof window.agricultureNewsPage === "function" ? window.agricultureNewsPage(f) : infoPage(f))
       : f.type === "community_forum" ? (typeof window.unifiedCommunityForumPage === "function" ? window.unifiedCommunityForumPage(f) : (typeof window.communityFarmerPage === "function" ? window.communityFarmerPage(f) : modulePage(f)))
@@ -971,22 +898,31 @@ window.toggleFarmerAccountMenu = function(e) {
 
 /* ---------- data loading (real API data only) ---------- */
 function showError(msg) {
-  document.getElementById("fdError").innerHTML =
-    '<div class="fd-error"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(msg) +
-    '</div><button class="retry" onclick="refreshAll()">Retry</button></div>';
+  // Suppressed from farmer UI so transient polls never disrupt the screen
+  if (typeof console !== "undefined" && console.warn) {
+    console.warn("[SmartAgri]", msg);
+  }
+  const el = document.getElementById("fdError");
+  if (el) el.innerHTML = "";
 }
-function clearError() { document.getElementById("fdError").innerHTML = ""; }
+function clearError() {
+  const el = document.getElementById("fdError");
+  if (el) el.innerHTML = "";
+}
 
 async function loadData() {
   const sum = await api("/api/farmer/summary");
   const ann = await api("/api/farmer/announcements");
 
   if (ann.status === 401) { window.location.replace("farmer-login"); return; }
-  if (!ann.ok) { showError("Could not load the latest information. Please check your connection and retry."); }
-  else clearError();
+  if (!ann.ok) {
+    showError("Could not load the latest information. Please check your connection and retry.");
+  } else {
+    clearError();
+  }
 
-  CATS = (sum.ok && sum.data.categories) ? sum.data.categories : [];
-  ALL = (ann.ok && ann.data.announcements) ? ann.data.announcements : [];
+  if (sum.ok && sum.data.categories) CATS = sum.data.categories;
+  if (ann.ok && ann.data.announcements) ALL = ann.data.announcements;
 
   renderStats(sum.ok ? sum.data.total : ALL.length);
   renderQuickInfoCounts(sum.ok ? sum.data.total : ALL.length);
@@ -1149,16 +1085,20 @@ async function loadHomeOverview() {
     if (!res.ok || !res.data) return;
     const d = res.data;
 
-    // Show live weather on the Weather card if returned by backend
+    // Show live Open-Meteo reading on the Weather card, or honest unavailable state
     const w = d.today_overview && d.today_overview.weather;
-    if (weatherDescEl && w && w.temperature !== undefined && w.temperature !== null && String(w.temperature).trim() !== "") {
-      const tempStr = typeof w.temperature === "number"
-        ? `${Math.round(w.temperature)}°C`
-        : (String(w.temperature).includes("°") ? String(w.temperature).trim() : `${Math.round(parseFloat(w.temperature))}°C`);
-      const cond = (w.condition || "").trim();
-      const loc = w.location ? cleanLocationText(w.location) : "";
-      if (!tempStr.includes("NaN")) {
-        weatherDescEl.textContent = cond ? `${tempStr} · ${cond}${loc ? " (" + loc.split(",")[0] + ")" : ""}` : tempStr;
+    if (weatherDescEl && w) {
+      if (w.available && w.temperature !== undefined && w.temperature !== null && String(w.temperature).trim() !== "") {
+        const tempStr = typeof w.temperature === "number"
+          ? `${Math.round(w.temperature)}°C`
+          : (String(w.temperature).includes("°") ? String(w.temperature).trim() : `${Math.round(parseFloat(w.temperature))}°C`);
+        const cond = (w.condition || "").trim();
+        const loc = w.location ? cleanLocationText(w.location) : "";
+        if (!tempStr.includes("NaN")) {
+          weatherDescEl.textContent = cond ? `${tempStr} · ${cond}${loc ? " (" + loc.split(",")[0] + ")" : ""}` : tempStr;
+        }
+      } else {
+        weatherDescEl.textContent = "Live weather unavailable — open Weather to retry";
       }
     }
   } catch (err) {
@@ -1324,8 +1264,10 @@ window.refreshActiveFarmerPage = async function(silent = false) {
         window.schemesFetchData("", cat);
       }
     } else if (page === "mandi") {
-      if (typeof window.mandiFetchRates === "function") {
-        window.mandiFetchRates(true);
+      // Keep displayed mandi rates persistent without background flickering.
+      // Only perform a silent refresh on explicit cross-role officer updates (silent === false).
+      if (!silent && typeof window.mandiFetchRates === "function") {
+        window.mandiFetchRates(false, true);
       }
     } else if (page === "news") {
       if (typeof window.loadNews === "function") {
@@ -1439,9 +1381,14 @@ window.logout = logout;
 /* ---------- Disease Detector deep-link: lazily init when opened ---------- */
 let _dzWired = false;
 function maybeInitDisease(page) {
-  if (page !== "disease" || _dzWired) return;
-  _dzWired = true;
-  if (typeof window.dzInitPage === "function") window.dzInitPage();
+  if (page !== "disease") return;
+  if (!_dzWired) {
+    _dzWired = true;
+    if (typeof window.dzInitPage === "function") window.dzInitPage();
+  } else {
+    if (typeof window.dzLoadOfficerAlerts === "function") window.dzLoadOfficerAlerts();
+    if (typeof window.dzHistory === "function") window.dzHistory();
+  }
 }
 
 /* ---------- Mandi Rates deep-link: lazily init when opened ---------- */
@@ -1485,13 +1432,13 @@ const SA_DICT = {
     spWeather: "Weather", spWeatherD: "Connect location to view local forecast",
     spPlans: "My Advisory Plans", spPlansD: "View your saved plans and task progress",
     spForum: "Community Forum", spForumD: "Ask questions and learn from other farmers",
-    tStore: "Agri Store",
-    tCrop: "Crop Advisor",
-    tFert: "Fertilizer Guide",
-    tDisease: "Disease Detector",
-    tPersonal: "Personal Advisory",
-    tForum: "Community & Advisory Forum",
-    tMandi: "APMC / Mandi Rates",
+    tStore: "Farmer Marketplace",
+    tCrop: "Crop Recommendation",
+    tFert: "Fertilizer & Treatment Guide",
+    tDisease: "Plant Disease Detection",
+    tPersonal: "My Advisory Plans",
+    tForum: "Community Forum",
+    tMandi: "Mandi Price Intelligence",
     tSchemes: "Government Schemes",
     tWeather: "Weather",
     tNews: "Agriculture News",
@@ -1519,13 +1466,13 @@ const SA_DICT = {
     spWeather: "ಹವಾಮಾನ", spWeatherD: "ಸ್ಥಳೀಯ ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ ವೀಕ್ಷಿಸಿ",
     spPlans: "ನನ್ನ ಸಲಹಾ ಯೋಜನೆಗಳು", spPlansD: "ಉಳಿಸಿದ ಯೋಜನೆಗಳು ಮತ್ತು ಕೆಲಸಗಳ ಪ್ರಗತಿ ನೋಡಿ",
     spForum: "ರೈತರ ವೇದಿಕೆ", spForumD: "ಪ್ರಶ್ನೆ ಕೇಳಿ ಮತ್ತು ಇತರ ರೈತರಿಂದ ಕಲಿಯಿರಿ",
-    tStore: "ಕೃಷಿ ಮಳಿಗೆ",
-    tCrop: "ಬೆಳೆ ಸಲಹೆಗಾರ",
-    tFert: "ರಸಗೊಬ್ಬರ ಮಾರ್ಗದರ್ಶಿ",
-    tDisease: "ರೋಗ ಪತ್ತೆ",
-    tPersonal: "ವೈಯಕ್ತಿಕ ಸಲಹೆ",
-    tForum: "ರೈತರ ವೇದಿಕೆ ಮತ್ತು ಸಲಹೆ",
-    tMandi: "ಎಪಿಎಂಸಿ / ಮಂಡಿ ದರಗಳು",
+    tStore: "ರೈತರ ಮಾರುಕಟ್ಟೆ",
+    tCrop: "ಬೆಳೆ ಶಿಫಾರಸು",
+    tFert: "ರಸಗೊಬ್ಬರ ಮತ್ತು ಚಿಕಿತ್ಸಾ ಮಾರ್ಗದರ್ಶಿ",
+    tDisease: "ಸಸ್ಯ ರೋಗ ಪತ್ತೆ",
+    tPersonal: "ನನ್ನ ಸಲಹಾ ಯೋಜನೆಗಳು",
+    tForum: "ರೈತರ ವೇದಿಕೆ",
+    tMandi: "ಮಂಡಿ ದರ ಮಾಹಿತಿ",
     tSchemes: "ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು",
     tWeather: "ಹವಾಮಾನ",
     tNews: "ಕೃಷಿ ಸುದ್ದಿಗಳು",

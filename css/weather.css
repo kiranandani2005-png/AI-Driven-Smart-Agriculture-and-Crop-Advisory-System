@@ -1220,3 +1220,100 @@
   align-items: center;
   gap: 4px;
 }
+
+/* ============================================================
+   WEATHER v2 — Simple, Attractive, Section Color-Coded UI
+   ============================================================ */
+.wx-v2-hero {
+  background: linear-gradient(135deg, #0c4a6e 0%, #0d9488 100%) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 12px 30px rgba(12, 74, 110, 0.22) !important;
+}
+.wx-v2-badge {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  color: #ffffff !important;
+}
+.wx-v2-loc-box {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+.wx-v2-status {
+  margin-top: 12px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+}
+.wx-v2-loading {
+  text-align: center; padding: 36px; background: #f0f9ff;
+  border-radius: 18px; border: 1.5px solid #bae6fd; color: #0369a1;
+}
+.wx-v2-loading i { font-size: 2rem; margin-bottom: 10px; }
+.wx-v2-loading p { margin: 0; font-weight: 700; }
+
+.wx-v2-main-card {
+  border-top: 4px solid #0284c7 !important;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 42%) !important;
+}
+.wx-v2-now-pill {
+  background: #dcfce7; color: #166534; border: 1px solid #86efac;
+  font-weight: 800; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem;
+}
+.wx-v2-main-foot {
+  padding-top: 12px; border-top: 1px solid #e0f2fe;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.84rem; color: #334155; flex-wrap: wrap; gap: 8px;
+}
+
+.wx-v2-tile.blue   { background: #f0f9ff !important; border: 1.5px solid #bae6fd !important; }
+.wx-v2-tile.purple { background: #f5f3ff !important; border: 1.5px solid #ddd6fe !important; }
+.wx-v2-tile.amber  { background: #fffbeb !important; border: 1.5px solid #fde68a !important; }
+.wx-v2-tile.orange { background: #fff7ed !important; border: 1.5px solid #fed7aa !important; }
+
+.wx-v2-sec-green  { border-top: 4px solid #16a34a !important; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 28%) !important; }
+.wx-v2-sec-amber  { border-top: 4px solid #d97706 !important; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 28%) !important; }
+.wx-v2-sec-teal   { border-top: 4px solid #0d9488 !important; background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 24%) !important; }
+.wx-v2-sec-indigo { border-top: 4px solid #4338ca !important; background: linear-gradient(180deg, #eef2ff 0%, #ffffff 24%) !important; }
+
+.wx-v2-pill-green  { background: #dcfce7 !important; color: #15803d !important; border: 1px solid #86efac !important; }
+.wx-v2-pill-indigo { background: #e0e7ff !important; color: #4338ca !important; border: 1px solid #c7d2fe !important; }
+
+.wx-v2-active-banner {
+  background: linear-gradient(135deg, #0f766e 0%, #4338ca 100%) !important;
+  border-radius: 18px !important;
+}
+
+.wx-v2-tip {
+  border-radius: 14px !important;
+  padding: 14px 16px !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+}
+.wx-v2-tip-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+}
+.wx-v2-tip-h h4 { margin: 0 !important; font-size: 0.96rem !important; font-weight: 900 !important; }
+.wx-v2-tip p { margin: 0 !important; font-size: 0.86rem !important; line-height: 1.45 !important; }
+.wx-v2-tag {
+  padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; white-space: nowrap;
+}
+.wx-v2-tag.ok   { background: #dcfce7; color: #15803d; }
+.wx-v2-tag.warn { background: #fef3c7; color: #b45309; }
+.wx-v2-tag.bad  { background: #fee2e2; color: #b91c1c; }
+
+.wx-v2-table-toggle {
+  margin-top: 12px;
+  background: #f8fafc;
+  border: 1.5px dashed #c7d2fe;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.wx-v2-table-toggle summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: #4338ca;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.wx-v2-table-toggle summary::-webkit-details-marker { display: none; }

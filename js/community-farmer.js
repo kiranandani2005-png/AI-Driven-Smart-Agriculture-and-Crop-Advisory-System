@@ -17,6 +17,85 @@
   let _cfConversations = [];
   let _cfActiveConvId = null;
   let _cfPollTimer = null;
+  let _cfLastFarmerSig = '';
+  let _cfLastStaffSig = '';
+
+  function cleanCommName(name) {
+    const s = String(name || '').replace(/^demo\s+/i, '').trim();
+    return s || 'Officer';
+  }
+
+  function emitCommSync(convId) {
+    try {
+      localStorage.setItem('sa_comm_updated', JSON.stringify({ convId: convId || null, ts: Date.now() }));
+    } catch (e) {}
+  }
+
+  function commGetLang() {
+    try { return (window.__saLang || localStorage.getItem('sa_lang') || 'en').toLowerCase(); } catch (e) { return 'en'; }
+  }
+
+  function commBustUrl(url) {
+    const sep = url.indexOf('?') === -1 ? '?' : '&';
+    return url + sep + '_t=' + Date.now();
+  }
+
+  function commBuildThreadSig(conv, messages, feedback) {
+    const last = (messages && messages.length) ? messages[messages.length - 1] : null;
+    return [
+      conv ? conv.id : '',
+      conv ? conv.status : '',
+      conv ? (conv.assigned_officer_name || '') : '',
+      messages ? messages.length : 0,
+      last ? (last.id + ':' + (last.message_text || '').length) : '0',
+      feedback ? feedback.rating : '0',
+      commGetLang()
+    ].join('|');
+  }
+
+  function commSaveDraft(textareaId) {
+    const el = document.getElementById(textareaId);
+    if (!el) return null;
+    return {
+      value: el.value,
+      focused: (document.activeElement === el),
+      start: el.selectionStart,
+      end: el.selectionEnd
+    };
+  }
+
+  function commRestoreDraft(textareaId, draft) {
+    if (!draft) return;
+    const el = document.getElementById(textareaId);
+    if (!el) return;
+    if (draft.value) el.value = draft.value;
+    if (draft.focused) {
+      el.focus();
+      try { el.setSelectionRange(draft.start, draft.end); } catch (e) {}
+    }
+  }
+
+  if (!window.__saCommStorageBound) {
+    window.__saCommStorageBound = true;
+    window.addEventListener('storage', (ev) => {
+      if (ev.key !== 'sa_comm_updated' || !ev.newValue) return;
+      try {
+        const info = JSON.parse(ev.newValue || '{}');
+        if (_cfIsStaff) {
+          commStaffLoadConversations(true);
+          commStaffLoadStats();
+          if (_cfActiveConvId && (!info.convId || Number(info.convId) === Number(_cfActiveConvId))) {
+            commStaffLoadThread(_cfActiveConvId, true);
+          }
+        } else {
+          commLoadConversations(true);
+          if (_cfActiveConvId && (!info.convId || Number(info.convId) === Number(_cfActiveConvId))) {
+            commLoadThread(_cfActiveConvId, true);
+          }
+        }
+      } catch (e) {}
+    });
+  }
   let _cfIsStaff = false;
 
   const CATEGORIES = [
@@ -707,6 +786,343 @@
       .comm-form-input:focus, .comm-form-select:focus, .comm-form-textarea:focus {
         border-color: #1b5e20;
       }
+
+      /* =====================================================
+         FARMER COMMUNITY FORUM v2 — Simple, Clear, Color-Coded
+         Scoped strictly to #commUnifiedWrap (staff unchanged)
+         ===================================================== */
+      #commUnifiedWrap.comm-wrap {
+        display: block;
+      }
+      #commUnifiedWrap .comm-v2-hero {
+        background:
+          linear-gradient(108deg, rgba(6, 78, 59, 0.96) 0%, rgba(15, 118, 110, 0.88) 58%, rgba(17, 94, 89, 0.68) 100%),
+          url('/images/agrismart-community.jpg') right center / cover no-repeat;
+        color: #ffffff;
+        padding: 24px 28px;
+        border-radius: 20px;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        box-shadow: 0 12px 28px rgba(6, 78, 59, 0.22);
+      }
+      #commUnifiedWrap .comm-v2-hero-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        background: rgba(255, 255, 255, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        padding: 4px 11px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+      }
+      #commUnifiedWrap .comm-v2-hero h2 {
+        margin: 0 0 5px 0;
+        font-size: 1.55rem;
+        font-weight: 900;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        line-height: 1.2;
+      }
+      #commUnifiedWrap .comm-v2-hero p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: rgba(255, 255, 255, 0.94);
+        max-width: 560px;
+        line-height: 1.4;
+      }
+      #commUnifiedWrap .comm-v2-hero-btns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      #commUnifiedWrap .comm-v2-cta-ask {
+        background: #ffffff;
+        color: #065f46;
+        border: none;
+        padding: 11px 18px;
+        border-radius: 12px;
+        font-size: 0.9rem;
+        font-weight: 900;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+      }
+      #commUnifiedWrap .comm-v2-cta-post {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #ffffff;
+        border: none;
+        padding: 11px 18px;
+        border-radius: 12px;
+        font-size: 0.9rem;
+        font-weight: 900;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: 0 6px 16px rgba(217, 119, 6, 0.28);
+      }
+      #commUnifiedWrap .comm-v2-cta-ask:hover,
+      #commUnifiedWrap .comm-v2-cta-post:hover {
+        transform: translateY(-1px);
+        filter: brightness(0.98);
+      }
+
+      /* 2 Big Simple Tabs */
+      #commUnifiedWrap .comm-v2-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      #commUnifiedWrap .comm-v2-tab {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        border-radius: 15px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        cursor: pointer;
+        text-align: left;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        transition: all 0.16s ease;
+      }
+      #commUnifiedWrap .comm-v2-tab:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+      }
+      #commUnifiedWrap .comm-v2-tab-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      #commUnifiedWrap .comm-v2-tab-ico {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        font-size: 1.15rem;
+        flex-shrink: 0;
+      }
+      #commUnifiedWrap .comm-v2-tab.adv .comm-v2-tab-ico { background: #ccfbf1; color: #0f766e; }
+      #commUnifiedWrap .comm-v2-tab.frm .comm-v2-tab-ico { background: #ede9fe; color: #6d28d9; }
+      #commUnifiedWrap .comm-v2-tab b {
+        display: block;
+        font-size: 0.96rem;
+        font-weight: 900;
+        line-height: 1.2;
+      }
+      #commUnifiedWrap .comm-v2-tab small {
+        display: block;
+        font-size: 0.77rem;
+        font-weight: 600;
+        opacity: 0.85;
+        margin-top: 2px;
+      }
+      #commUnifiedWrap .comm-v2-tab .comm-tab-badge {
+        background: #f1f5f9;
+        color: #334155;
+        font-size: 0.74rem;
+        font-weight: 800;
+        padding: 4px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      #commUnifiedWrap .comm-v2-tab.adv.active {
+        background: linear-gradient(135deg, #065f46 0%, #0f766e 100%);
+        border-color: #065f46;
+        color: #ffffff;
+        box-shadow: 0 10px 20px rgba(6, 95, 70, 0.24);
+      }
+      #commUnifiedWrap .comm-v2-tab.frm.active {
+        background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 100%);
+        border-color: #6d28d9;
+        color: #ffffff;
+        box-shadow: 0 10px 20px rgba(109, 40, 217, 0.24);
+      }
+      #commUnifiedWrap .comm-v2-tab.active .comm-v2-tab-ico {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+      }
+      #commUnifiedWrap .comm-v2-tab.active .comm-tab-badge {
+        background: #ffffff;
+        color: #0f172a;
+      }
+
+      /* 4 Color-Tinted Summary Cards */
+      #commUnifiedWrap .comm-v2-stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      #commUnifiedWrap .comm-v2-stat {
+        border-radius: 15px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        border: 1px solid transparent;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      }
+      #commUnifiedWrap .comm-v2-stat.teal   { background: #f0fdfa; border-color: #99f6e4; }
+      #commUnifiedWrap .comm-v2-stat.rose   { background: #fff1f2; border-color: #fecdd3; }
+      #commUnifiedWrap .comm-v2-stat.sky    { background: #f0f9ff; border-color: #bae6fd; }
+      #commUnifiedWrap .comm-v2-stat.green  { background: #f0fdf4; border-color: #bbf7d0; }
+      #commUnifiedWrap .comm-v2-stat-ico {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        font-size: 1.15rem;
+        color: #ffffff;
+        flex-shrink: 0;
+      }
+      #commUnifiedWrap .comm-v2-stat.teal  .comm-v2-stat-ico { background: #0d9488; }
+      #commUnifiedWrap .comm-v2-stat.rose  .comm-v2-stat-ico { background: #e11d48; }
+      #commUnifiedWrap .comm-v2-stat.sky   .comm-v2-stat-ico { background: #0284c7; }
+      #commUnifiedWrap .comm-v2-stat.green .comm-v2-stat-ico { background: #16a34a; }
+      #commUnifiedWrap .comm-v2-stat .val { font-size: 1.4rem; font-weight: 900; color: #0f172a; line-height: 1.1; }
+      #commUnifiedWrap .comm-v2-stat .lbl { font-size: 0.78rem; font-weight: 800; color: #475569; margin-top: 2px; }
+
+      /* Search & Filter Bar (Sky Blue accent) */
+      #commUnifiedWrap .comm-v2-toolbar {
+        background: #ffffff;
+        border: 1px solid #bae6fd;
+        border-top: 4px solid #0284c7;
+        border-radius: 16px;
+        padding: 13px 16px;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        box-shadow: 0 5px 16px rgba(2, 132, 199, 0.06);
+      }
+      #commUnifiedWrap .comm-tab-btn {
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+      }
+      #commUnifiedWrap .comm-tab-btn.active {
+        background: #0284c7;
+        border-color: #0284c7;
+        color: #ffffff;
+      }
+      #commUnifiedWrap .comm-search-wrap input {
+        height: 40px;
+        border-radius: 11px;
+        border: 1.5px solid #bae6fd;
+        font-weight: 600;
+      }
+      #commUnifiedWrap .comm-search-wrap input:focus {
+        border-color: #0284c7;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+      }
+
+      /* Split Workspace (Amber list + Emerald chat) */
+      #commUnifiedWrap .comm-list-col {
+        border: 1px solid #fde68a;
+        border-top: 4px solid #d97706;
+        border-radius: 16px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+      }
+      #commUnifiedWrap .comm-list-header {
+        background: #fffbeb;
+        border-bottom: 1px solid #fde68a;
+        color: #78350f;
+        font-weight: 900;
+      }
+      #commUnifiedWrap .comm-detail-col {
+        border: 1px solid #bbf7d0;
+        border-top: 4px solid #16a34a;
+        border-radius: 16px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+      }
+      #commUnifiedWrap .comm-card.active {
+        border-color: #d97706;
+        background: #fffbeb;
+        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.1);
+      }
+      #commUnifiedWrap .comm-empty-cta {
+        margin-top: 14px;
+        background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+        color: #ffffff;
+        border: none;
+        padding: 10px 18px;
+        border-radius: 11px;
+        font-size: 0.86rem;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      /* Pane 2: Embedded Farmer Posts (Purple / Indigo theme) */
+      #commUnifiedWrap #commPane_forum .ag-notice.ag-amber {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-left: 4px solid #d97706;
+        color: #78350f;
+        border-radius: 13px;
+        padding: 11px 15px;
+        margin-bottom: 16px;
+        font-size: 0.86rem;
+        font-weight: 700;
+      }
+      #commUnifiedWrap #commPane_forum .ag-filter-panel {
+        background: #faf9ff;
+        border: 1px solid #ddd6fe;
+        border-top: 4px solid #6d28d9;
+        border-radius: 16px;
+        margin-bottom: 18px;
+        box-shadow: 0 5px 16px rgba(109, 40, 217, 0.06);
+      }
+      #commUnifiedWrap #commPane_forum #forumCreateEmbedded {
+        background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 100%);
+        border: none;
+        border-radius: 11px;
+        font-weight: 800;
+      }
+      #commUnifiedWrap #commPane_forum .ag-forum-card {
+        border-radius: 15px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      }
+      #commUnifiedWrap #commPane_forum .ag-forum-card:hover {
+        border-color: #8b5cf6;
+      }
+
+      @media (max-width: 900px) {
+        #commUnifiedWrap .comm-v2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 640px) {
+        #commUnifiedWrap .comm-v2-hero { padding: 18px; }
+        #commUnifiedWrap .comm-v2-hero h2 { font-size: 1.28rem; }
+        #commUnifiedWrap .comm-v2-tabs { grid-template-columns: 1fr; }
+      }
     `;
     document.head.appendChild(style);
   }
@@ -734,6 +1150,72 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  function getCommAuthToken() {
+    const role = (_cfRole || 'farmer').toLowerCase();
+    try {
+      const ss = sessionStorage.getItem('sa_token');
+      const su = JSON.parse(sessionStorage.getItem('sa_user') || 'null');
+      if (ss && (!su || !su.role || su.role.toLowerCase() === role)) return ss;
+      const roleTok = localStorage.getItem('sa_token_' + role);
+      if (roleTok) return roleTok;
+    } catch (e) {}
+    if (typeof window.getToken === 'function') {
+      const t = window.getToken();
+      if (t) return t;
+    }
+    return localStorage.getItem('token') || '';
+  }
+
+  function buildCommAttachmentUrl(imagePath) {
+    if (!imagePath) return '';
+    const tok = getCommAuthToken();
+    const base = '/api/community/attachments/' + encodeURIComponent(imagePath);
+    return tok ? (base + '?token=' + encodeURIComponent(tok)) : base;
+  }
+
+  function isCommPdf(name) {
+    return /\.pdf$/i.test(String(name || ''));
+  }
+
+  function renderCommAttachmentHtml(m, labelPrefix) {
+    if (!m || !m.image_path) return '';
+    const url = buildCommAttachmentUrl(m.image_path);
+    const displayName = m.document_name || m.image_path || 'Attached File';
+    const isPdf = isCommPdf(m.document_name || m.image_path);
+    if (isPdf) {
+      return `
+        <div class="comm-attachment-box">
+          <a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:700;color:#0369a1;text-decoration:none;">
+            <i class="fa-solid fa-file-pdf" style="color:#dc2626;font-size:1.1rem;"></i>
+            <span>${esc(labelPrefix)} (${esc(displayName)}) — Open PDF</span>
+            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;"></i>
+          </a>
+        </div>
+      `;
+    }
+    return `
+      <div class="comm-attachment-box">
+        <a href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+           onclick="event.preventDefault(); commOpenLightbox(this.href);"
+           style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:700;color:#0f766e;margin-bottom:8px;text-decoration:none;cursor:pointer;">
+          <i class="fa-solid fa-paperclip"></i>
+          <span>${esc(labelPrefix)} (${esc(displayName)})</span>
+          <i class="fa-solid fa-magnifying-glass-plus" style="font-size:0.72rem;opacity:0.8;"></i>
+        </a>
+        <img src="${esc(url)}"
+             class="comm-attachment-img"
+             alt="${esc(displayName)}"
+             loading="lazy"
+             onclick="commOpenLightbox(this.src)"
+             onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';">
+        <div style="display:none;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.8rem;font-weight:600;">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span>Could not preview image. <a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:#b91c1c;text-decoration:underline;">Open file</a></span>
+        </div>
+      </div>
+    `;
+  }
+
   function showToast(type, msg) {
     if (typeof window.toast === 'function') {
       window.toast(type, msg);
@@ -749,117 +1231,98 @@
     injectStyles();
     return `
       <div class="comm-wrap" id="commUnifiedWrap">
-        <!-- Unified Hero Banner -->
-        <div class="comm-hero">
+        <!-- 1. Hero Banner (Emerald -> Teal + Real Community Photo) -->
+        <div class="comm-v2-hero">
           <div>
-            <div style="display:inline-flex;align-items:center;gap:6px;font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background:rgba(255,255,255,0.18);padding:4px 10px;border-radius:20px;margin-bottom:8px;">
-              <i class="fa-solid fa-users-line"></i> Authenticated Government &amp; Community Network
+            <div class="comm-v2-hero-eyebrow">
+              <i class="fa-solid fa-user-tie"></i> Direct Officer Help
             </div>
-            <h2><i class="fa-solid fa-users-line"></i> Farmer Community &amp; Advisory Forum</h2>
-            <p>Direct communication desk connecting Farmers, Agriculture Officers and Community Discussions. Get verified guidance from Agriculture Officers, submit inquiries with field photos, and share experiences with fellow farmers.</p>
+            <h2><i class="fa-solid fa-comments"></i> Community Forum</h2>
+            <p>Ask an Agriculture Officer about your crop, attach a photo, and read replies here.</p>
           </div>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;z-index:1;">
-            <button type="button" class="comm-hero-btn" onclick="commOpenNewQuestionModal()">
-              <i class="fa-solid fa-plus-circle"></i> Ask an Agriculture Officer
-            </button>
-            <button type="button" class="comm-hero-btn ghost" onclick="if(typeof window.openForumComposer==='function') window.openForumComposer(null);">
-              <i class="fa-solid fa-pen-to-square"></i> Create New Discussion
+          <div class="comm-v2-hero-btns">
+            <button type="button" class="comm-v2-cta-ask" onclick="commOpenNewQuestionModal()">
+              <i class="fa-solid fa-circle-plus"></i> Ask an Officer
             </button>
           </div>
         </div>
 
-        <!-- Unified Sub-tab Switcher Bar -->
-        <div class="comm-subtab-bar" id="commSubTabBar">
-          <button type="button" class="comm-subtab-btn active" id="commTabBtn_advisory" onclick="switchUnifiedCommTab('advisory')">
-            <i class="fa-solid fa-user-tie"></i> Official Officer Advisory Desk
-            <span class="comm-tab-badge" id="commTabBadge_advisory">0 Inquiries</span>
-          </button>
-          <button type="button" class="comm-subtab-btn" id="commTabBtn_forum" onclick="switchUnifiedCommTab('forum')">
-            <i class="fa-solid fa-comments"></i> Agriculture Community Forum
-            <span class="comm-tab-badge" id="commTabBadge_forum">0 Discussions</span>
-          </button>
-        </div>
-
-        <!-- Pane 1: Official Officer Advisory Desk -->
+        <!-- Pane 1: Ask an Officer (Private Q&A) -->
         <div id="commPane_advisory" class="comm-subpane" style="display:block;">
-          <!-- Quick Stats -->
-          <div class="comm-stats-grid" id="commStatsGrid">
-            <div class="comm-stat-card">
-              <div class="comm-stat-icon" style="background:#e8f5e9;color:#2e7d32"><i class="fa-solid fa-comments"></i></div>
+          <!-- 4 Simple Color-Tinted Counters -->
+          <div class="comm-v2-stats" id="commStatsGrid">
+            <div class="comm-v2-stat teal">
+              <div class="comm-v2-stat-ico"><i class="fa-solid fa-message"></i></div>
               <div>
-                <div class="comm-stat-val" id="commStatTotal">0</div>
-                <div class="comm-stat-lbl">My Inquiries</div>
+                <div class="val" id="commStatTotal">0</div>
+                <div class="lbl">Total Asked</div>
               </div>
             </div>
-            <div class="comm-stat-card">
-              <div class="comm-stat-icon" style="background:#fee2e2;color:#991b1b"><i class="fa-solid fa-clock-rotate-left"></i></div>
+            <div class="comm-v2-stat rose">
+              <div class="comm-v2-stat-ico"><i class="fa-solid fa-clock"></i></div>
               <div>
-                <div class="comm-stat-val" id="commStatOpen">0</div>
-                <div class="comm-stat-lbl">Active / Open</div>
+                <div class="val" id="commStatOpen">0</div>
+                <div class="lbl">Waiting</div>
               </div>
             </div>
-            <div class="comm-stat-card">
-              <div class="comm-stat-icon" style="background:#e0f2fe;color:#0369a1"><i class="fa-solid fa-reply"></i></div>
+            <div class="comm-v2-stat sky">
+              <div class="comm-v2-stat-ico"><i class="fa-solid fa-reply"></i></div>
               <div>
-                <div class="comm-stat-val" id="commStatAnswered">0</div>
-                <div class="comm-stat-lbl">Officer Replies</div>
+                <div class="val" id="commStatAnswered">0</div>
+                <div class="lbl">Replied</div>
               </div>
             </div>
-            <div class="comm-stat-card">
-              <div class="comm-stat-icon" style="background:#f0fdf4;color:#16a34a"><i class="fa-solid fa-circle-check"></i></div>
+            <div class="comm-v2-stat green">
+              <div class="comm-v2-stat-ico"><i class="fa-solid fa-circle-check"></i></div>
               <div>
-                <div class="comm-stat-val" id="commStatResolved">0</div>
-                <div class="comm-stat-lbl">Resolved Solutions</div>
+                <div class="val" id="commStatResolved">0</div>
+                <div class="lbl">Solved</div>
               </div>
             </div>
           </div>
 
-          <!-- Toolbar & Filter Tabs -->
-          <div class="comm-toolbar">
+          <!-- Search & Filter Bar (Sky Blue) -->
+          <div class="comm-v2-toolbar">
             <div class="comm-filter-tabs" id="commFilterTabs">
-              <button type="button" class="comm-tab-btn active" data-status="all" onclick="commSetStatusFilter('all')"><i class="fa-solid fa-list-check"></i> All Inquiries</button>
+              <button type="button" class="comm-tab-btn active" data-status="all" onclick="commSetStatusFilter('all')"><i class="fa-solid fa-layer-group"></i> All</button>
               <button type="button" class="comm-tab-btn" data-status="open" onclick="commSetStatusFilter('open')"><i class="fa-solid fa-circle-dot"></i> Open</button>
-              <button type="button" class="comm-tab-btn" data-status="answered" onclick="commSetStatusFilter('answered')"><i class="fa-solid fa-reply"></i> Answered</button>
-              <button type="button" class="comm-tab-btn" data-status="resolved" onclick="commSetStatusFilter('resolved')"><i class="fa-solid fa-circle-check"></i> Resolved</button>
+              <button type="button" class="comm-tab-btn" data-status="answered" onclick="commSetStatusFilter('answered')"><i class="fa-solid fa-reply"></i> Replied</button>
+              <button type="button" class="comm-tab-btn" data-status="resolved" onclick="commSetStatusFilter('resolved')"><i class="fa-solid fa-circle-check"></i> Solved</button>
             </div>
             <div class="comm-search-wrap">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="commSearchInput" placeholder="Search your queries or crops…" oninput="commOnSearchChange()">
+              <input type="text" id="commSearchInput" placeholder="Search your question or crop…" oninput="commOnSearchChange()">
             </div>
           </div>
 
-          <!-- Split Workspace: Cards List + Thread Details -->
+          <!-- Split Workspace: Questions List (Amber) + Chat View (Emerald) -->
           <div class="comm-workspace">
-            <!-- Left: List -->
             <div class="comm-list-col">
               <div class="comm-list-header">
-                <span><i class="fa-solid fa-inbox"></i> Your Inquiries</span>
-                <span id="commListCount" style="font-size:0.78rem;color:#64748b;">0 items</span>
+                <span><i class="fa-solid fa-inbox"></i> Your Questions</span>
+                <span id="commListCount" style="font-size:0.78rem;color:#92400e;">0 items</span>
               </div>
               <div class="comm-conv-cards" id="commCardsList">
                 <div style="text-align:center;padding:40px;color:#64748b;">
-                  <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;color:#1b5e20;"></i>
-                  <p style="margin-top:10px;font-size:0.88rem;">Loading your inquiries…</p>
+                  <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;color:#d97706;"></i>
+                  <p style="margin-top:10px;font-size:0.88rem;">Loading your questions…</p>
                 </div>
               </div>
             </div>
 
-            <!-- Right: Active Thread -->
             <div class="comm-detail-col" id="commDetailCol">
-              <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:40px;color:#64748b;">
-                <div style="width:64px;height:64px;border-radius:50%;background:#e8f5e9;display:flex;align-items:center;justify-content:center;color:#1b5e20;font-size:1.8rem;margin-bottom:14px;">
+              <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:36px;color:#64748b;">
+                <div style="width:66px;height:66px;border-radius:50%;background:#dcfce7;display:flex;align-items:center;justify-content:center;color:#15803d;font-size:1.85rem;margin-bottom:14px;">
                   <i class="fa-solid fa-comments"></i>
                 </div>
-                <h4 style="color:#0f172a;margin:0 0 8px 0;font-size:1.1rem;">Select an Inquiry</h4>
-                <p style="max-width:320px;font-size:0.86rem;margin:0;line-height:1.4;">Click any question from the left list to read replies from Agriculture Officers, or click "Ask an Agriculture Officer" to submit a new question.</p>
+                <h4 style="color:#0f172a;margin:0 0 8px 0;font-size:1.12rem;font-weight:900;">Pick a Question to Read</h4>
+                <p style="max-width:300px;font-size:0.88rem;margin:0;line-height:1.45;">Tap any question on the left to see officer replies, or ask a new question with a crop photo.</p>
+                <button type="button" class="comm-empty-cta" onclick="commOpenNewQuestionModal()">
+                  <i class="fa-solid fa-circle-plus"></i> Ask a New Question
+                </button>
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Pane 2: Agriculture Community Forum -->
-        <div id="commPane_forum" class="comm-subpane" style="display:none;">
-          ${typeof window.communityForumPage === 'function' ? window.communityForumPage(true) : '<div id="forumResults">Loading Community Forum...</div>'}
         </div>
       </div>
 
@@ -877,36 +1340,17 @@
    * SUB-TAB SWITCHER & UNIFIED INITIALIZER
    * ------------------------------------------------------------- */
   window.switchUnifiedCommTab = function (tab) {
+    // Farmer Posts section removed from farmer UI; backend APIs remain intact.
     const pAdv = document.getElementById('commPane_advisory');
-    const pFor = document.getElementById('commPane_forum');
-    const btnAdv = document.getElementById('commTabBtn_advisory');
-    const btnFor = document.getElementById('commTabBtn_forum');
-
-    if (tab === 'forum') {
-      if (pAdv) pAdv.style.display = 'none';
-      if (pFor) pFor.style.display = 'block';
-      if (btnAdv) btnAdv.classList.remove('active');
-      if (btnFor) btnFor.classList.add('active');
-      if (typeof window.wireForum === 'function') window.wireForum();
-      if (typeof window.loadForum === 'function') window.loadForum();
-    } else {
-      if (pAdv) pAdv.style.display = 'block';
-      if (pFor) pFor.style.display = 'none';
-      if (btnAdv) btnAdv.classList.add('active');
-      if (btnFor) btnFor.classList.remove('active');
-      commLoadConversations(true);
-    }
+    if (pAdv) pAdv.style.display = 'block';
+    commLoadConversations(true);
   };
 
-  window.maybeInitUnifiedCommunityForum = function (initialTab) {
+  window.maybeInitUnifiedCommunityForum = function () {
     _cfRole = 'farmer';
     _cfIsStaff = false;
     commLoadConversations();
     commStartPolling();
-    if (typeof window.wireForum === 'function') window.wireForum();
-    if (initialTab) {
-      window.switchUnifiedCommTab(initialTab);
-    }
   };
 
   /* -------------------------------------------------------------
@@ -1034,13 +1478,15 @@
     if (_cfPollTimer) clearInterval(_cfPollTimer);
     _cfPollTimer = setInterval(() => {
       if (_cfIsStaff) {
+        if (!document.getElementById('commStaffCardsList')) return;
         commStaffLoadConversations(true);
         if (_cfActiveConvId) commStaffLoadThread(_cfActiveConvId, true);
       } else {
+        if (!document.getElementById('commCardsList')) return;
         commLoadConversations(true);
         if (_cfActiveConvId) commLoadThread(_cfActiveConvId, true);
       }
-    }, 6000);
+    }, 2000);
   }
 
   /* -------------------------------------------------------------
@@ -1069,7 +1515,7 @@
     const q = (document.getElementById('commSearchInput')?.value || '').trim();
     const url = `/api/community/conversations?status=${encodeURIComponent(_cfCurrentStatusFilter)}&search=${encodeURIComponent(q)}`;
 
-    const res = await callApi(url);
+    const res = await callApi(commBustUrl(url));
     if (!res.ok) {
       if (!silent) listEl.innerHTML = `<div style="text-align:center;padding:30px;color:#dc2626;"><i class="fa-solid fa-triangle-exclamation"></i> Could not load inquiries.</div>`;
       return;
@@ -1097,10 +1543,10 @@
     if (elResolved) elResolved.textContent = resolved;
 
     const countEl = document.getElementById('commListCount');
-    if (countEl) countEl.textContent = `${total} inquir${total === 1 ? 'y' : 'ies'}`;
+    if (countEl) countEl.textContent = `${total} question${total === 1 ? '' : 's'}`;
 
     const badgeEl = document.getElementById('commTabBadge_advisory');
-    if (badgeEl) badgeEl.textContent = `${total} Inquir${total === 1 ? 'y' : 'ies'}`;
+    if (badgeEl) badgeEl.textContent = `${total} Question${total === 1 ? '' : 's'}`;
   }
 
   function renderFarmerCardsList() {
@@ -1109,10 +1555,10 @@
 
     if (_cfConversations.length === 0) {
       listEl.innerHTML = `
-        <div style="text-align:center;padding:40px 20px;color:#64748b;">
-          <i class="fa-solid fa-seedling" style="font-size:2rem;color:#1b5e20;margin-bottom:12px;"></i>
-          <h4 style="margin:0 0 6px 0;color:#0f172a;font-size:1rem;">No Inquiries Yet</h4>
-          <p style="margin:0;font-size:0.84rem;line-height:1.4;">Click <b>"Ask an Agriculture Officer"</b> to submit your first question about crop health, pests, or fertilizers.</p>
+        <div style="text-align:center;padding:36px 20px;color:#64748b;">
+          <i class="fa-solid fa-seedling" style="font-size:2rem;color:#d97706;margin-bottom:10px;"></i>
+          <h4 style="margin:0 0 6px 0;color:#0f172a;font-size:1rem;font-weight:900;">No Questions Yet</h4>
+          <p style="margin:0;font-size:0.84rem;line-height:1.4;">Tap <b>"Ask an Officer"</b> above to send your first crop question or photo.</p>
         </div>
       `;
       return;
@@ -1146,6 +1592,7 @@
     if (!detailEl) return;
 
     if (!silent) {
+      _cfLastFarmerSig = '';
       detailEl.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:center;height:100%;color:#1b5e20;">
           <i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;"></i>
@@ -1153,7 +1600,7 @@
       `;
     }
 
-    const res = await callApi(`/api/community/conversations/${convId}`);
+    const res = await callApi(commBustUrl(`/api/community/conversations/${convId}`));
     if (!res.ok) {
       if (!silent) {
         detailEl.innerHTML = `<div style="padding:30px;color:#dc2626;text-align:center;">Could not load conversation thread.</div>`;
@@ -1162,6 +1609,10 @@
     }
 
     const { conversation, messages, feedback, advisory } = res.data;
+    const sig = commBuildThreadSig(conversation, messages, feedback);
+    if (silent && sig === _cfLastFarmerSig) return;
+    const prevDraft = silent ? commSaveDraft('commReplyText') : null;
+    _cfLastFarmerSig = sig;
 
     // Build thread view
     detailEl.innerHTML = `
@@ -1191,7 +1642,7 @@
         <div style="background:#f1f5f9;border-radius:8px;padding:8px 12px;font-size:0.8rem;display:flex;align-items:center;justify-content:space-between;color:#475569;">
           <span>
             <i class="fa-solid fa-user-shield" style="color:#1b5e20;"></i> 
-            <b>Assigned Expert:</b> ${conversation.assigned_officer_name ? esc(conversation.assigned_officer_name) : '<i style="color:#64748b">Awaiting Officer Assignment</i>'}
+            <b>Assigned Expert:</b> ${conversation.assigned_officer_name ? esc(cleanCommName(conversation.assigned_officer_name)) : '<i style="color:#64748b">Awaiting Officer Assignment</i>'}
           </span>
           <span><i class="fa-solid fa-phone" style="color:#1b5e20;"></i> Helpline: <a href="tel:9380448143" style="color:#1b5e20;text-decoration:none;font-weight:700;">9380448143</a></span>
         </div>
@@ -1203,21 +1654,13 @@
           <div class="comm-msg-card ${m.sender_role}">
             <div class="comm-msg-header">
               <div class="comm-msg-author">
-                <span>${esc(m.sender_name)}</span>
+                <span>${esc(m.sender_role === 'officer' || m.sender_role === 'admin' ? cleanCommName(m.sender_name) : m.sender_name)}</span>
                 ${roleBadge(m.sender_role)}
               </div>
               <span class="comm-msg-time">${fmt(m.created_at)}</span>
             </div>
             <div class="comm-msg-text">${esc(m.message_text)}</div>
-            ${m.image_path ? `
-              <div class="comm-attachment-box">
-                <div style="font-size:0.75rem;color:#64748b;margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> Attachment (${esc(m.document_name || 'Evidence Image')})</div>
-                <img src="/api/community/attachments/${encodeURIComponent(m.image_path)}?token=${encodeURIComponent(localStorage.getItem('token') || '')}" 
-                     class="comm-attachment-img" 
-                     alt="Attachment" 
-                     onclick="commOpenLightbox(this.src)">
-              </div>
-            ` : ''}
+            ${renderCommAttachmentHtml(m, 'Attachment')}
           </div>
         `).join('')}
       </div>
@@ -1235,13 +1678,14 @@
               <i class="fa-solid fa-paperclip"></i> <span id="commReplyFileLabel">Attach Leaf / Soil Photo</span>
             </button>
           </div>
-          <button type="button" class="comm-send-btn" onclick="commSendReply(${conversation.id})">
+          <button type="button" class="comm-send-btn" id="commFarmerSendBtn" onclick="commSendReply(${conversation.id})">
             <i class="fa-solid fa-paper-plane"></i> Send Reply
           </button>
         </div>
       </div>
     `;
 
+    commRestoreDraft('commReplyText', prevDraft);
     // Scroll to bottom of message stream
     const stream = document.getElementById('commMsgStream');
     if (stream) stream.scrollTop = stream.scrollHeight;
@@ -1359,19 +1803,24 @@
       fd.append('attachment', fileEl.files[0]);
     }
 
+    const sendBtn = document.getElementById('commFarmerSendBtn');
+    if (sendBtn) sendBtn.disabled = true;
     const res = await callApi(`/api/community/conversations/${convId}/messages`, {
       method: 'POST',
       body: fd
     });
+    if (sendBtn) sendBtn.disabled = false;
 
     if (res.ok) {
       if (textEl) textEl.value = '';
       if (fileEl) fileEl.value = '';
       const label = document.getElementById('commReplyFileLabel');
       if (label) label.textContent = 'Attach Leaf / Soil Photo';
+      _cfLastFarmerSig = '';
+      emitCommSync(convId);
       showToast('success', 'Reply posted successfully.');
+      await commLoadThread(convId, true);
       commLoadConversations(true);
-      commLoadThread(convId, true);
     } else {
       showToast('error', res.data?.error || 'Could not send reply.');
     }
@@ -1567,7 +2016,7 @@
     const q = (document.getElementById('commStaffSearchInput')?.value || '').trim();
     const url = `/api/community/conversations?status=${encodeURIComponent(_cfStaffStatusFilter)}&search=${encodeURIComponent(q)}`;
 
-    const res = await callApi(url);
+    const res = await callApi(commBustUrl(url));
     if (!res.ok) {
       if (!silent) listEl.innerHTML = `<div style="text-align:center;padding:30px;color:#dc2626;">Could not load farmer inquiries.</div>`;
       return;
@@ -1624,6 +2073,7 @@
     if (!detailEl) return;
 
     if (!silent) {
+      _cfLastStaffSig = '';
       detailEl.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:center;height:100%;color:#1b5e20;">
           <i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;"></i>
@@ -1631,7 +2081,7 @@
       `;
     }
 
-    const res = await callApi(`/api/community/conversations/${convId}`);
+    const res = await callApi(commBustUrl(`/api/community/conversations/${convId}`));
     if (!res.ok) {
       if (!silent) {
         detailEl.innerHTML = `<div style="padding:30px;color:#dc2626;text-align:center;">Could not load inquiry thread.</div>`;
@@ -1640,6 +2090,10 @@
     }
 
     const { conversation, messages, feedback } = res.data;
+    const sig = commBuildThreadSig(conversation, messages, feedback);
+    if (silent && sig === _cfLastStaffSig) return;
+    const prevDraft = silent ? commSaveDraft('commStaffReplyText') : null;
+    _cfLastStaffSig = sig;
 
     detailEl.innerHTML = `
       <!-- Header with Farmer info & Controls -->
@@ -1684,21 +2138,13 @@
           <div class="comm-msg-card ${m.sender_role}">
             <div class="comm-msg-header">
               <div class="comm-msg-author">
-                <span>${esc(m.sender_name)}</span>
+                <span>${esc(m.sender_role === 'officer' || m.sender_role === 'admin' ? cleanCommName(m.sender_name) : m.sender_name)}</span>
                 ${roleBadge(m.sender_role)}
               </div>
               <span class="comm-msg-time">${fmt(m.created_at)}</span>
             </div>
             <div class="comm-msg-text">${esc(m.message_text)}</div>
-            ${m.image_path ? `
-              <div class="comm-attachment-box">
-                <div style="font-size:0.75rem;color:#64748b;margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> Photo Evidence (${esc(m.document_name || 'Attached File')})</div>
-                <img src="/api/community/attachments/${encodeURIComponent(m.image_path)}?token=${encodeURIComponent(localStorage.getItem('token') || '')}" 
-                     class="comm-attachment-img" 
-                     alt="Attachment" 
-                     onclick="commOpenLightbox(this.src)">
-              </div>
-            ` : ''}
+            ${renderCommAttachmentHtml(m, 'Photo Evidence')}
           </div>
         `).join('')}
       </div>
@@ -1730,13 +2176,14 @@
               <option value="resolved">Mark Resolved</option>
             </select>
           </div>
-          <button type="button" class="comm-send-btn" onclick="commStaffSendReply(${conversation.id})">
+          <button type="button" class="comm-send-btn" id="commStaffSendBtn" onclick="commStaffSendReply(${conversation.id})">
             <i class="fa-solid fa-paper-plane"></i> Send Official Advisory
           </button>
         </div>
       </div>
     `;
 
+    commRestoreDraft('commStaffReplyText', prevDraft);
     const stream = document.getElementById('commStaffMsgStream');
     if (stream) stream.scrollTop = stream.scrollHeight;
   }
@@ -1767,19 +2214,24 @@
       fd.append('attachment', fileEl.files[0]);
     }
 
+    const sendBtn = document.getElementById('commStaffSendBtn');
+    if (sendBtn) sendBtn.disabled = true;
     const res = await callApi(`/api/community/conversations/${convId}/messages`, {
       method: 'POST',
       body: fd
     });
+    if (sendBtn) sendBtn.disabled = false;
 
     if (res.ok) {
       if (textEl) textEl.value = '';
       if (fileEl) fileEl.value = '';
       const label = document.getElementById('commStaffReplyFileLabel');
       if (label) label.textContent = 'Attach Document / Guide';
+      _cfLastStaffSig = '';
+      emitCommSync(convId);
       showToast('success', 'Official guidance sent to farmer.');
+      await commStaffLoadThread(convId, true);
       commStaffLoadConversations(true);
-      commStaffLoadThread(convId, true);
       commStaffLoadStats();
     } else {
       showToast('error', res.data?.error || 'Could not send advisory.');
@@ -1792,6 +2244,8 @@
       body: JSON.stringify({ status: newStatus })
     }).then(res => {
       if (res.ok) {
+        _cfLastStaffSig = '';
+        emitCommSync(convId);
         showToast('success', `Status updated to ${newStatus}.`);
         commStaffLoadConversations(true);
         commStaffLoadStats();
@@ -1810,6 +2264,7 @@
       method: 'DELETE'
     }).then(res => {
       if (res.ok) {
+        emitCommSync(convId);
         showToast('success', 'Conversation deleted successfully.');
         _cfActiveConvId = null;
         commStaffLoadConversations();
@@ -1834,24 +2289,54 @@
    * LIGHTBOX ATTACHMENT VIEWER
    * ------------------------------------------------------------- */
   window.commOpenLightbox = function (src) {
-    const host = document.getElementById('commLightboxHost') || document.body;
+    if (!src) return;
     let lb = document.getElementById('commLightboxOverlay');
     if (!lb) {
       lb = document.createElement('div');
       lb.id = 'commLightboxOverlay';
       lb.className = 'comm-modal-overlay';
-      lb.style.cursor = 'zoom-out';
+      lb.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,0.84);display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;';
       lb.onclick = () => lb.remove();
-      host.appendChild(lb);
+      document.body.appendChild(lb);
     }
-    lb.innerHTML = `
-      <div style="position:relative;max-width:90vw;max-height:90vh;display:flex;align-items:center;justify-content:center;" onclick="event.stopPropagation()">
-        <img src="${src}" style="max-width:90vw;max-height:90vh;border-radius:12px;box-shadow:0 25px 50px rgba(0,0,0,0.5);">
-        <button type="button" style="position:absolute;top:-16px;right:-16px;background:#fff;border:none;border-radius:50%;width:36px;height:36px;font-size:1.1rem;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.2);" onclick="document.getElementById('commLightboxOverlay').remove()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-    `;
+    lb.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:relative;max-width:92vw;max-height:90vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;';
+    wrap.onclick = (e) => e.stopPropagation();
+
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = 'Attached image preview';
+    img.style.cssText = 'max-width:90vw;max-height:82vh;border-radius:12px;background:#ffffff;box-shadow:0 25px 50px rgba(0,0,0,0.5);object-fit:contain;';
+
+    const openLink = document.createElement('a');
+    openLink.href = src;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener noreferrer';
+    openLink.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square"></i> Open Full Image';
+    openLink.style.cssText = 'color:#ffffff;font-size:0.84rem;font-weight:700;background:rgba(255,255,255,0.16);padding:7px 14px;border-radius:999px;text-decoration:none;border:1px solid rgba(255,255,255,0.3);';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Close preview');
+    closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    closeBtn.style.cssText = 'position:absolute;top:-16px;right:-16px;background:#ffffff;color:#0f172a;border:none;border-radius:50%;width:36px;height:36px;font-size:1.1rem;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.25);';
+    closeBtn.onclick = () => lb.remove();
+
+    wrap.appendChild(img);
+    wrap.appendChild(openLink);
+    wrap.appendChild(closeBtn);
+    lb.appendChild(wrap);
+
+    if (!window._commLbEscBound) {
+      window._commLbEscBound = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const el = document.getElementById('commLightboxOverlay');
+          if (el) el.remove();
+        }
+      });
+    }
   };
 
 })();

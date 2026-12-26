@@ -66,12 +66,6 @@
         <h2>Officer Login</h2>
         <p class="sub">Authorized departmental login for verified agricultural officers</p>
 
-        <!-- Quick Demo Autofill Chip -->
-        <button type="button" class="demo-fill-chip" id="btnDemoOfficer" title="Click to fill test credentials">
-          <i class="fa-solid fa-wand-magic-sparkles"></i>
-          <span>Auto-fill Demo: <b>officer@agri.gov.in</b></span>
-        </button>
-
         <div id="alertBox" class="alert"></div>
 
         <form id="loginForm" novalidate>
@@ -123,16 +117,6 @@
   <script src="js/cookie-consent.js?v=1"></script>
   <script>
     initLogin("officer");
-    // Quick Demo Credentials Autofill
-    document.getElementById("btnDemoOfficer")?.addEventListener("click", function () {
-      const emailInput = document.getElementById("email");
-      const passInput = document.getElementById("password");
-      if (emailInput && passInput) {
-        emailInput.value = "officer@agri.gov.in";
-        passInput.value = "officer123";
-        emailInput.focus();
-      }
-    });
   </script>
   <!-- Floating WhatsApp Support Button -->
   <a href="https://wa.me/919380448143?text=Hello%20Smart%20Agriculture%20Support%2C%20I%20need%20assistance."

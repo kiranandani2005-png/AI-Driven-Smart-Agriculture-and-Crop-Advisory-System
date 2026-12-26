@@ -7,10 +7,14 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v=5">
   <link rel="stylesheet" href="css/farmer.css?v=24">
   <link rel="stylesheet" href="css/weather.css?v=3">
   <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/officer.css?v=18">
   <link rel="stylesheet" href="css/cookie-consent.css?v=1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <script>
@@ -29,133 +33,309 @@
     })();
   </script>
 </head>
-<body class="dash-body">
-  <div class="dash-wrap">
-    <div class="dash-top">
-      <div class="dash-brand">
-        <div class="logo"><i class="fa-solid fa-landmark"></i></div>
-        <h2>Smart Agriculture<small>Officer Dashboard</small></h2>
+<body class="off-body">
+
+  <!-- ================= TOP HEADER (No Sidebar, Dual Language Top-Right) ================= -->
+  <header class="off-header">
+    <div class="off-head-left">
+      <a href="javascript:void(0)" class="off-top-brand" onclick="offGoHome()">
+        <span class="off-top-logo"><i class="fa-solid fa-leaf"></i></span>
+        <span>Smart Agri Advisory</span>
+      </a>
+      <span class="off-crumb-divider">|</span>
+      <nav class="off-crumb" aria-label="Breadcrumb">
+        <a href="javascript:void(0)" onclick="offGoHome()"><i class="fa-solid fa-house"></i> <span>Home</span></a>
+        <span class="off-crumb-sep">/</span>
+        <span class="off-crumb-cur" id="offCrumbCur">Officer Dashboard</span>
+      </nav>
+      <button type="button" class="off-back-home" id="offBackHomeBtn" onclick="offGoHome()">
+        <i class="fa-solid fa-arrow-left"></i> <span>Back</span>
+      </button>
+    </div>
+    <div class="off-head-right">
+      <div class="off-lang-inline" role="group" aria-label="Language switch">
+        <button type="button" class="off-lang-opt active" id="offLangEn" onclick="window.setOfficerLanguage('en')">English</button>
+        <span class="off-lang-pipe" aria-hidden="true">/</span>
+        <button type="button" class="off-lang-opt" id="offLangKn" onclick="window.setOfficerLanguage('kn')">ಕನ್ನಡ</button>
+        <span class="off-lang-pipe" aria-hidden="true">/</span>
+        <button type="button" class="off-lang-opt" id="offLangBoth" onclick="window.setOfficerLanguage('both')">Both</button>
       </div>
-      <div class="dash-user">
-        <span class="role-chip officer">Officer</span>
-        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
-        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      <span class="off-head-chip">Officer</span>
+      <span id="userName" class="off-head-name"></span>
+      <button type="button" class="off-head-logout" onclick="logout()">
+        <i class="fa-solid fa-right-from-bracket"></i> <span>Logout</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="off-main">
+
+    <!-- Landing Home View (Matches Farmer Dashboard Style) -->
+    <div id="offHomeWrap">
+      <div class="off-greet">
+        <h1 id="offGreeting">Welcome, Officer</h1>
+        <p><i class="fa-solid fa-seedling"></i> District monitoring, farmer advisory &amp; field verification — all in one place.</p>
+      </div>
+
+      <!-- Wide Photographic Hero Banner -->
+      <section class="off-hero">
+        <h2>Serve better. <span>Guide smarter.</span></h2>
+        <div class="off-hero-btns">
+          <button type="button" class="off-btn-primary" onclick="offNav('advisory','Personal Advisory')">
+            <i class="fa-solid fa-clipboard-check"></i> Open Personal Advisory <i class="fa-solid fa-arrow-right"></i>
+          </button>
+          <button type="button" class="off-btn-ghost" onclick="offNav('disease','Disease Detector')">
+            <i class="fa-solid fa-camera"></i> Check Disease Reports <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- Section 1: Officer Toolkit -->
+      <h2 class="off-sec-title"><i class="fa-solid fa-briefcase"></i> Your officer toolkit</h2>
+      <div class="off-tool-grid">
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('disease','Disease Detector')">
+          <div class="off-tool-media"><i class="fa-solid fa-camera"></i></div>
+          <div class="off-tool-txt">
+            <h3>Disease Detector</h3>
+            <p>Review crop photos and verify treatment guidance</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('cropmatch','Crop Advisor')">
+          <div class="off-tool-media"><img src="/images/agrismart-crop.jpg" alt="Crop Advisor"></div>
+          <div class="off-tool-txt">
+            <h3>Crop Advisor</h3>
+            <p>Manage crop recommendations by soil, region &amp; water</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('fertilizer','Fertilizer Guide')">
+          <div class="off-tool-media"><img src="/images/agrismart-fertilizer.jpg" alt="Fertilizer Guide"></div>
+          <div class="off-tool-txt">
+            <h3>Fertilizer Guide</h3>
+            <p>Right fertilizer dosage and schedule references</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('advisory','Personal Advisory')">
+          <div class="off-tool-media"><i class="fa-solid fa-clipboard-check"></i></div>
+          <div class="off-tool-txt">
+            <h3>Personal Advisory</h3>
+            <p>Reply to farmer requests and approve field plans</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('weather','Weather')">
+          <div class="off-tool-media"><img src="/images/agrismart-weather.jpg" alt="Weather"></div>
+          <div class="off-tool-txt">
+            <h3>Weather</h3>
+            <p>District forecasts and farming weather alerts</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('marketplace','Agri Store')">
+          <div class="off-tool-media"><i class="fa-solid fa-store"></i></div>
+          <div class="off-tool-txt">
+            <h3>Agri Store</h3>
+            <p>Verify marketplace listings, stock and orders</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-tool-card" href="javascript:void(0)" onclick="offNav('mandi','APMC / Mandi Rates')">
+          <div class="off-tool-media"><img src="/images/agrismart-mandi.jpg" alt="APMC Mandi Rates"></div>
+          <div class="off-tool-txt">
+            <h3>APMC / Mandi Rates</h3>
+            <p>Monitor live market prices and updates</p>
+          </div>
+          <span class="off-tool-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+      </div>
+
+      <!-- Section 2: Updates & Farmer Support -->
+      <h2 class="off-sec-title"><i class="fa-solid fa-layer-group"></i> Farm updates &amp; support</h2>
+      <div class="off-support-grid">
+        <a class="off-sup-card" href="javascript:void(0)" onclick="offNav('schemes','Government Schemes')">
+          <img class="off-sup-bg" src="/images/agrismart-schemes.jpg" alt="">
+          <span class="off-sup-ico"><i class="fa-solid fa-landmark"></i></span>
+          <div class="off-sup-txt">
+            <h3>Government Schemes</h3>
+            <p>Publish and manage latest farmer schemes &amp; benefits</p>
+          </div>
+          <span class="off-sup-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-sup-card" href="javascript:void(0)" onclick="offNav('community_forum','Community Forum')">
+          <img class="off-sup-bg" src="/images/agrismart-community.jpg" alt="">
+          <span class="off-sup-ico"><i class="fa-solid fa-users-line"></i></span>
+          <div class="off-sup-txt">
+            <h3>Community Forum</h3>
+            <p>Answer farmer questions and view attached photos</p>
+          </div>
+          <span class="off-sup-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
+
+        <a class="off-sup-card" href="javascript:void(0)" onclick="offNav('news','Agriculture News')">
+          <span class="off-sup-ico"><i class="fa-solid fa-newspaper"></i></span>
+          <div class="off-sup-txt">
+            <h3>Agriculture News</h3>
+            <p>Publish latest farming news, alerts &amp; announcements</p>
+          </div>
+          <span class="off-sup-arr"><i class="fa-solid fa-chevron-right"></i></span>
+        </a>
       </div>
     </div>
 
-    <!-- Officer Agricultural Governance Banner -->
-    <div class="dash-hero-banner officer-banner">
-      <div class="dash-hero-badge"><i class="fa-solid fa-building-columns"></i> Karnataka State Agricultural Extension</div>
-      <h1>Agricultural Officer Command Console</h1>
-      <p>District Field Monitoring &bull; Farmer Advisory &bull; Pest Outbreak Response &bull; Direct Farmgate Supervision</p>
-    </div>
-
-    <!-- Quick Access Section (Primary Landing View) -->
-    <div class="panel" style="margin-bottom:24px">
-      <div class="fd-sec" style="margin:0 0 16px 0">
-        <i class="badge-ic fa-solid fa-bolt"></i>
-        <h3 style="font-size:1.1rem;font-weight:700">Quick Access</h3>
-      </div>
-      <div class="fd-quick">
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('disease')" style="--accent:#c62828">
-          <div class="qi" style="background:#c62828"><i class="fa-solid fa-camera"></i></div>
-          <h4>Disease Detector</h4>
-          <small>Identify crop diseases from photos</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('cropmatch')" style="--accent:#6a1b9a">
-          <div class="qi" style="background:#6a1b9a"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-          <h4>Crop Advisor</h4>
-          <small>Best crop suggestions for your field</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('fertilizer')" style="--accent:#00838f">
-          <div class="qi" style="background:#00838f"><i class="fa-solid fa-flask-vial"></i></div>
-          <h4>Fertilizer Guide</h4>
-          <small>Right fertilizer, right quantity, right time</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('advisory')" style="--accent:#0f766e">
-          <div class="qi" style="background:#0f766e"><i class="fa-solid fa-clipboard-check"></i></div>
-          <h4>Personal Advisory</h4>
-          <small>Personal crop advisory, location &amp; expert guidance</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('weather')" style="--accent:#0277bd">
-          <div class="qi" style="background:#0277bd"><i class="fa-solid fa-cloud-sun-rain"></i></div>
-          <h4>Weather</h4>
-          <small>Forecasts &amp; farming weather alerts</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('marketplace')" style="--accent:#2e7d32">
-          <div class="qi" style="background:#2e7d32"><i class="fa-solid fa-store"></i></div>
-          <h4>Agri Store</h4>
-          <small>Buy &amp; sell produce directly, no middlemen</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('mandi')" style="--accent:#e65100">
-          <div class="qi" style="background:#e65100"><i class="fa-solid fa-chart-line"></i></div>
-          <h4>APMC / Mandi Rates</h4>
-          <small>Live market prices for your produce</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('schemes')" style="--accent:#1565c0">
-          <div class="qi" style="background:#1565c0"><i class="fa-solid fa-landmark"></i></div>
-          <h4>Government Schemes</h4>
-          <small>Subsidies &amp; schemes for farmers</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('community_forum')" style="--accent:#1b5e20">
-          <div class="qi" style="background:#1b5e20"><i class="fa-solid fa-users-line"></i></div>
-          <h4>Community &amp; Advisory Forum</h4>
-          <small>Farmer inquiries, officer advisories &amp; community discussions</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('news')" style="--accent:#37474f">
-          <div class="qi" style="background:#37474f"><i class="fa-solid fa-newspaper"></i></div>
-          <h4>Agriculture News</h4>
-          <small>Latest news from the agriculture world</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-      </div>
-    </div>
-
-    <!-- Active Feature View Display Container -->
+    <!-- Active Feature View Display Container (used by all existing Officer modules) -->
     <div id="moduleView" style="display:none;margin-bottom:24px"></div>
-
-  </div>
+  </main>
 
   <div class="toast" id="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="js/api.js?v=7"></script>
+  <script src="js/sa-i18n.js?v=8"></script>
   <script src="js/auth.js?v=4"></script>
-  <script src="js/places-search.js?v=1"></script>
-  <script src="js/weather.js?v=3"></script>
+  <script src="js/places-search.js?v=5"></script>
+  <script src="js/weather.js?v=12"></script>
   <script src="js/disease.js?v=4"></script>
-  <script src="js/mandi.js?v=23"></script>
+  <script src="js/mandi.js?v=27"></script>
   <script src="js/schemes.js?v=21"></script>
   <script src="js/officer-mandi.js?v=1"></script>
-  <script src="js/officer-disease.js?v=1"></script>
-  <script src="js/officer-schemes.js?v=2"></script>
+  <script src="js/officer-disease.js?v=6"></script>
+  <script src="js/officer-cropadvisor.js?v=6"></script>
+  <script src="js/officer-fertilizer.js?v=4"></script>
+  <script src="js/officer-news.js?v=1"></script>
+  <script src="js/officer-schemes.js?v=4"></script>
+  <script src="js/officer-weather.js?v=3"></script>
   <script src="js/advisory-officer.js?v=1"></script>
-  <script src="js/community-farmer.js?v=4"></script>
+  <script src="js/community-farmer.js?v=9"></script>
   <script src="js/features-farmer.js?v=15"></script>
   <script src="js/features-staff.js?v=2"></script>
   <script src="js/management-staff.js?v=6"></script>
   <script src="js/officer-agri-store.js?v=3"></script>
-  <script src="js/dashboard-officer.js?v=10"></script>
+  <script src="js/dashboard-officer.js?v=16"></script>
   <script src="js/cookie-consent.js?v=1"></script>
   <script src="js/tilt-effects.js?v=1"></script>
   <script src="js/page-transitions.js?v=1"></script>
-  <!-- Floating WhatsApp Support Button -->
-  <a href="https://wa.me/919380448143?text=Hello%20Smart%20Agriculture%20Support%2C%20I%20need%20assistance."
-     class="whatsapp-float" onclick="window.open('https://wa.me/919380448143?text=' + encodeURIComponent('Hello Smart Agriculture Support, I need assistance.'), '_blank'); return false;"
-     target="_blank"
-     rel="noopener noreferrer"
-     aria-label="Contact Smart Agriculture Support on WhatsApp"
-     title="Chat with Agri Support on WhatsApp">
-    <i class="fa-brands fa-whatsapp"></i>
-    <span class="whatsapp-float-text">Need Help? Chat with Us</span>
-  </a>
+  <script>
+    (function () {
+      function cleanOfficerName(raw) {
+        var nm = String(raw || "").replace(/^demo\s+/i, "").trim();
+        return nm || "Officer";
+      }
+      function updateGreeting() {
+        var nameEl = document.getElementById("userName");
+        var raw = (nameEl && nameEl.textContent.trim()) || "";
+        if (!raw) {
+          try {
+            var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_officer") || "null");
+            if (u && u.name) raw = u.name;
+          } catch (e) {}
+        }
+        var nm = cleanOfficerName(raw);
+        if (nameEl && nameEl.textContent.trim() !== nm) {
+          nameEl.textContent = nm;
+        }
+        var hr = new Date().getHours();
+        var greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 21 ? "Good evening" : "Good night";
+        var gEl = document.getElementById("offGreeting");
+        if (gEl) gEl.textContent = greet + ", " + nm;
+      }
+      function syncLangButtons(lang) {
+        var l = String(lang || "en").toLowerCase();
+        var en = document.getElementById("offLangEn");
+        var kn = document.getElementById("offLangKn");
+        var both = document.getElementById("offLangBoth");
+        if (en) en.classList.toggle("active", l === "en");
+        if (kn) kn.classList.toggle("active", l === "kn");
+        if (both) both.classList.toggle("active", l === "both");
+      }
+      window.setOfficerLanguage = function (lang, fromStorage) {
+        var l = (lang === "kn" || lang === "both") ? lang : "en";
+        try { localStorage.setItem("sa_lang", l); } catch (e) {}
+        window.__saLang = l;
+        syncLangButtons(l);
+        if (window.saI18n && typeof window.saI18n.setLang === "function") {
+          window.saI18n.setLang(l, { silent: !!fromStorage });
+        }
+        if (window.saI18n && typeof window.saI18n.refresh === "function") {
+          window.setTimeout(function () { window.saI18n.refresh(); }, 40);
+        }
+      };
+      // Alias so cross-tab storage sync in sa-i18n.js keeps Officer toggle in sync
+      if (typeof window.setFarmerLanguage !== "function") {
+        window.setFarmerLanguage = window.setOfficerLanguage;
+      }
+
+      window.offGoHome = function () {
+        if (typeof window.closeFeatureView === "function") window.closeFeatureView();
+        var home = document.getElementById("offHomeWrap");
+        var mv = document.getElementById("moduleView");
+        var backBtn = document.getElementById("offBackHomeBtn");
+        if (mv) { mv.style.display = "none"; mv.innerHTML = ""; }
+        if (home) home.style.display = "block";
+        if (backBtn) backBtn.classList.remove("show");
+        var c = document.getElementById("offCrumbCur");
+        if (c) c.textContent = "Officer Dashboard";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (window.saI18n && typeof window.saI18n.refresh === "function") {
+          window.setTimeout(function () { window.saI18n.refresh(); }, 40);
+        }
+      };
+      window.offNav = function (id, label) {
+        var home = document.getElementById("offHomeWrap");
+        var backBtn = document.getElementById("offBackHomeBtn");
+        if (home) home.style.display = "none";
+        if (backBtn) backBtn.classList.add("show");
+        var c = document.getElementById("offCrumbCur");
+        if (c) c.textContent = label || "Module";
+        if (typeof window.openFeatureView === "function") window.openFeatureView(id);
+        if (window.saI18n && typeof window.saI18n.refresh === "function") {
+          window.setTimeout(function () { window.saI18n.refresh(); }, 180);
+          window.setTimeout(function () { window.saI18n.refresh(); }, 650);
+        }
+      };
+
+      // Wrap closeFeatureView so existing module Back buttons return cleanly to home view
+      var origClose = window.closeFeatureView;
+      window.closeFeatureView = function () {
+        if (typeof origClose === "function") origClose();
+        var home = document.getElementById("offHomeWrap");
+        var backBtn = document.getElementById("offBackHomeBtn");
+        if (home) home.style.display = "block";
+        if (backBtn) backBtn.classList.remove("show");
+        var c = document.getElementById("offCrumbCur");
+        if (c) c.textContent = "Officer Dashboard";
+      };
+
+      // Keep "Demo" stripped if auth.js updates #userName asynchronously
+      var uEl = document.getElementById("userName");
+      if (uEl && window.MutationObserver) {
+        var obs = new MutationObserver(function () {
+          var cleaned = cleanOfficerName(uEl.textContent);
+          if (uEl.textContent.trim() !== cleaned) uEl.textContent = cleaned;
+          var hr = new Date().getHours();
+          var greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 21 ? "Good evening" : "Good night";
+          var gEl = document.getElementById("offGreeting");
+          if (gEl && (window.__saLang || "en") === "en") gEl.textContent = greet + ", " + cleaned;
+        });
+        obs.observe(uEl, { childList: true, characterData: true, subtree: true });
+      }
+
+      // Initialize saved language toggle state cleanly (default English)
+      var initialLang = "en";
+      try { initialLang = localStorage.getItem("sa_lang") || "en"; } catch (e) {}
+      syncLangButtons(initialLang);
+      updateGreeting();
+      window.setTimeout(updateGreeting, 300);
+      window.setTimeout(updateGreeting, 900);
+    })();
+  </script>
 </body>
 </html>

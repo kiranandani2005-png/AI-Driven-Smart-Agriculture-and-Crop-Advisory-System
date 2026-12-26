@@ -1779,3 +1779,68 @@ table.data-table tr:hover td {
     padding: 28px 20px;
   }
 }
+
+/* Registration Live Password Strength Meter & Interactive Checklist */
+.pw-strength-wrap {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: -2px;
+}
+.pw-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pw-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.pw-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #dc2626;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.pw-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+  min-width: 112px;
+  text-align: right;
+}
+.pw-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.pw-checklist li {
+  font-size: 0.74rem;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pw-checklist li.ok {
+  color: #15803d;
+  font-weight: 600;
+}
+.pw-checklist li.bad {
+  color: #b91c1c;
+}
+.input-group.valid input {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+@media (max-width: 560px) {
+  .pw-checklist { grid-template-columns: 1fr; }
+}
