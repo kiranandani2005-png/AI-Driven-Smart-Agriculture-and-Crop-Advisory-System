@@ -530,7 +530,10 @@ def combine_verdicts(verdict1: dict, verdict2: dict, user_crop: str = "", state:
 
 
 def store_scan(user_id: int, filename: str, mime: str,
-               image_bytes: bytes, verdict: dict) -> int:
+               image_bytes: bytes, verdict: dict, extra_images: list = None) -> int:
+    scan_dir = Path(__file__).resolve().parent.parent / "uploads" / "disease_scans"
+    ref_obj = dict(verdict.get("reference") or {}) if isinstance(verdict.get("reference"), dict) else {}
+
     conn = get_conn()
     cur = conn.execute(
         """INSERT INTO disease_scans
@@ -545,10 +548,42 @@ def store_scan(user_id: int, filename: str, mime: str,
                       ("engine", "available", "crop", "condition",
                        "confidence", "uncertain", "note", "reason")}
                      for e in verdict.get("engines", [])], ensure_ascii=False, default=_json_default),
-         json.dumps(verdict.get("reference", {}), ensure_ascii=False, default=_json_default),
+         json.dumps(ref_obj, ensure_ascii=False, default=_json_default),
          (verdict.get("reason", "") + " " + verdict.get("detail", "")).strip(),
          now()))
     scan_id = cur.lastrowid
+
+    # Persist actual farmer-uploaded leaf photos to disk so Officers & Farmers can inspect them.
+    saved_urls = []
+    try:
+        os.makedirs(scan_dir, exist_ok=True)
+        ext_map = {"image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+        photos = [(1, mime, image_bytes)]
+        for idx, extra in enumerate(extra_images or [], start=2):
+            if isinstance(extra, (list, tuple)) and len(extra) == 2 and extra[1]:
+                photos.append((idx, extra[0], extra[1]))
+        for slot, p_mime, p_bytes in photos:
+            if not p_bytes:
+                continue
+            ext = ext_map.get(str(p_mime or "").lower().strip(), ".jpg")
+            fname = f"scan_{scan_id}_slot{slot}{ext}"
+            fpath = scan_dir / fname
+            with open(fpath, "wb") as fp:
+                fp.write(p_bytes)
+            saved_urls.append(f"/api/disease/scan-image/{fname}")
+    except Exception as exc:
+        print(f"[disease.store_scan] Warning: could not archive photo for scan #{scan_id}: {exc}")
+
+    if saved_urls:
+        ref_obj["image_url"] = saved_urls[0]
+        ref_obj["scan_images"] = saved_urls
+        verdict["image_url"] = saved_urls[0]
+        verdict["scan_images"] = saved_urls
+        conn.execute(
+            "UPDATE disease_scans SET reference=? WHERE id=?",
+            (json.dumps(ref_obj, ensure_ascii=False, default=_json_default), scan_id)
+        )
+
     conn.commit()
     conn.close()
     return scan_id
@@ -570,6 +605,9 @@ def get_history(user_id: int, limit: int = 20) -> list:
                 d[key] = json.loads(d[key] or ("{}" if key == "reference" else "[]"))
             except (ValueError, TypeError):
                 d[key] = {} if key == "reference" else []
+        ref = d.get("reference") if isinstance(d.get("reference"), dict) else {}
+        d["image_url"] = ref.get("image_url") or ""
+        d["scan_images"] = ref.get("scan_images") if isinstance(ref.get("scan_images"), list) else ([d["image_url"]] if d["image_url"] else [])
         out.append(d)
     return out
 
