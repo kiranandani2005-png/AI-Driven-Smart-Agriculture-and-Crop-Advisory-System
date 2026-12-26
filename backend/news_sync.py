@@ -26,7 +26,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": True,
         "author_name": "Karnataka Sugar Directorate",
         "source": "State Sugar Directorate & Food and Civil Supplies Dept, Govt of Karnataka",
-        "source_link": "https://raitamitra.karnataka.gov.in",
+        "source_link": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2258113",
         "content": (
             "Authority: Department of Food, Civil Supplies & Sugar Directorate, Government of Karnataka\n"
             "Notification: Official State Cabinet Notification for Sugarcane Crushing Season 2026-27\n\n"
@@ -59,7 +59,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": True,
         "author_name": "Ministry of New & Renewable Energy & KREDL",
         "source": "KREDL (Karnataka Renewable Energy Development Ltd) & MNRE",
-        "source_link": "https://kredlinfo.in",
+        "source_link": "https://kredl.karnataka.gov.in/english",
         "content": (
             "Department: Ministry of New and Renewable Energy (MNRE) & KREDL, Government of Karnataka\n"
             "Scheme Name: Pradhan Mantri Kisan Urja Suraksha evam Utthaan Mahabhiyan (PM-KUSUM Component-B)\n\n"
@@ -74,7 +74,7 @@ DYNAMIC_NEWS_ITEMS = [
             "Eligibility & Required Documents:\n"
             "• Individual farmers, Water User Associations, and FPOs having agricultural land with valid RTC Pahani and openwell/borewell source.\n"
             "• Documents: Aadhaar Card, Land Record (Pahani RTC), Bank Passbook, FRUITS ID, and Borewell yield test certificate.\n"
-            "• Process: Apply online at KREDL portal (https://kredlinfo.in) or submit application at local Raitha Samparka Kendra (RSK) / ESCOM subdivision.\n"
+            "• Process: Apply online at KREDL portal (https://kredl.karnataka.gov.in) or submit application at local Raitha Samparka Kendra (RSK) / ESCOM subdivision.\n"
             "• Helpline Assistance: Call or WhatsApp Karnataka Raitha Helpline at 9380448143."
         )
     },
@@ -149,7 +149,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": False,
         "author_name": "Karnataka Agriculture Department",
         "source": "State Department of Agriculture, Government of Karnataka",
-        "source_link": "https://raitamitra.karnataka.gov.in",
+        "source_link": "https://raitamitra.karnataka.gov.in/info-2/Krishi+Bhagya/en",
         "content": (
             "Department: Department of Agriculture, Government of Karnataka\n"
             "Scheme Name: Krishi Bhagya Water Harvesting & Protective Irrigation Program\n\n"
@@ -175,7 +175,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": False,
         "author_name": "Karnataka State Dept of Agriculture",
         "source": "Karnataka State Department of Agriculture (KSDA)",
-        "source_link": "https://raitamitra.karnataka.gov.in",
+        "source_link": "https://raitamitra.karnataka.gov.in/info-2/Krishi+Yantra+Dhare/en",
         "content": (
             "Department: Karnataka State Department of Agriculture (KSDA)\n"
             "Scheme Name: Krishi Yantra Dhare & Sub-Mission on Agricultural Mechanization (SMAM)\n\n"
@@ -200,7 +200,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": True,
         "author_name": "Cabinet Committee on Economic Affairs",
         "source": "Ministry of Agriculture & Farmers Welfare, Government of India",
-        "source_link": "https://agricoop.nic.in",
+        "source_link": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2173566",
         "content": (
             "Department: Cabinet Committee on Economic Affairs (CCEA), Govt of India\n"
             "Notification: Minimum Support Prices (MSP) for Rabi Crops 2026-27 Marketing Season\n\n"
@@ -229,7 +229,7 @@ DYNAMIC_NEWS_ITEMS = [
         "is_breaking": False,
         "author_name": "Department of Fertilizers",
         "source": "Department of Fertilizers, Ministry of Chemicals & Fertilizers",
-        "source_link": "https://fert.nic.in",
+        "source_link": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2242958",
         "content": (
             "Department: Department of Fertilizers, Ministry of Chemicals and Fertilizers, Govt of India\n"
             "Notification: Fertilizer Subsidy Guarantee and Distribution Allotment for Karnataka\n\n"
@@ -355,7 +355,7 @@ def get_featured_government_alerts():
             "created_at": now_str,
             "updated_at": now_str,
             "source": "State Sugar Directorate & Food and Civil Supplies Dept",
-            "source_link": "https://raitamitra.karnataka.gov.in"
+            "source_link": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2258113"
         },
         {
             "id": "alert_pm_kusum_and_micro_irrigation",
@@ -367,7 +367,7 @@ def get_featured_government_alerts():
                 "• PM-KUSUM Component-B: 80% subsidy for 3HP, 5HP & 7.5HP solar pumps (Central 30% + State 50%).\n"
                 "• Micro-Irrigation (PDMC): 90% direct subsidy for small & marginal farmers on Drip pipes, Sprinkler sets, and HDPE delivery pipes.\n"
                 "• Ganga Kalyana / ESCOMs: Free daytime 7-hour 3-phase power energization & subsidized 5HP-10HP pump motors.\n"
-                "• Apply online at https://kredlinfo.in or visit local taluk Raitha Samparka Kendra (RSK).\n"
+                "• Apply online at https://kredl.karnataka.gov.in or visit local taluk Raitha Samparka Kendra (RSK).\n"
                 "• Farmer Support: 9380448143."
             ),
             "severity": "high",
@@ -379,6 +379,6 @@ def get_featured_government_alerts():
             "created_at": now_str,
             "updated_at": now_str,
             "source": "Karnataka Renewable Energy & State Horticulture Department",
-            "source_link": "https://kredlinfo.in"
+            "source_link": "https://kredl.karnataka.gov.in/english"
         }
     ]

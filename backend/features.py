@@ -3221,6 +3221,28 @@ def _crop_suitability_score(crop_key, soil_input, season_input, water_input):
     return min(score, 100), factors
 
 
+@features_bp.route("/api/officer/crop-advice/upload-image", methods=["POST"])
+@role_required("officer", "admin")
+def officer_crop_advice_upload_image(user):
+    """Upload a real crop photo for an Officer-published Crop Recommendation."""
+    f = request.files.get("image") or request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"ok": False, "error": "Please select a crop image file."}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        return jsonify({"ok": False, "error": "Only JPG, PNG, or WEBP images are allowed."}), 400
+    try:
+        import uuid
+        target_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images", "crops")
+        os.makedirs(target_dir, exist_ok=True)
+        fname = f"officer_{uuid.uuid4().hex[:12]}{ext}"
+        fpath = os.path.join(target_dir, fname)
+        f.save(fpath)
+        return jsonify({"ok": True, "image_url": f"/images/crops/{fname}"})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"Failed to save image: {e}"}), 500
+
+
 @features_bp.route("/api/farmer/cropmatch/options", methods=["GET"])
 @role_required("farmer", "officer", "admin")
 def cropmatch_options(user):
@@ -3504,6 +3526,134 @@ def crop_match(user):
         ))
         c_conn.commit()
         c_conn.close()
+    except Exception:
+        pass
+
+    # Include Officer-published custom Crop Advisories matching this farmer's inputs
+    try:
+        adv_conn = get_conn()
+        adv_rows = adv_conn.execute("""
+            SELECT a.id, a.title, a.content, COALESCE(u.name, 'Agriculture Officer') AS created_by_name, a.created_at
+            FROM agri_info a
+            LEFT JOIN users u ON u.id = a.created_by
+            WHERE a.category = 'Crop Advisory' AND a.status = 'published'
+              AND a.audience IN ('farmer', 'both')
+              AND (a.deleted_at IS NULL OR a.deleted_at = '')
+            ORDER BY a.id DESC LIMIT 40
+        """).fetchall()
+        adv_conn.close()
+        def _norm_place(s):
+            t = str(s or "").lower().strip()
+            for old, new in (
+                ("bagalakote", "bagalkot"), ("bagalkote", "bagalkot"),
+                ("belgaum", "belagavi"), ("mysore", "mysuru"),
+                ("bijapur", "vijayapura"), ("bellary", "ballari"),
+                ("gulbarga", "kalaburagi"), ("shimoga", "shivamogga"),
+                ("tumkur", "tumakuru"), ("hubli", "hubballi"),
+            ):
+                t = t.replace(old, new)
+            return t
+
+        loc_norm = _norm_place(location)
+        loc_first = loc_norm.split(",")[0].strip() if loc_norm else ""
+        soil_lc = soil.lower().strip()
+        water_lc = water.lower().strip()
+        season_lc = season.lower().split("(")[0].strip()
+        matched_officer = []
+        for ar in adv_rows:
+            raw_content = ar["content"] or ""
+            meta = {}
+            if raw_content.strip().startswith("{"):
+                try:
+                    meta = json.loads(raw_content)
+                except Exception:
+                    meta = {}
+            m_loc = _norm_place(meta.get("location") or "")
+            m_loc_first = m_loc.split(",")[0].strip() if m_loc else ""
+            m_soil = str(meta.get("soil_type") or "").lower().strip()
+            m_water = str(meta.get("water_supply") or "").lower().strip()
+            m_season = str(meta.get("season") or "").lower().split("(")[0].strip()
+            m_dur_cat = str(meta.get("duration_category") or meta.get("duration") or "").lower().strip()
+
+            loc_ok = (
+                (not m_loc)
+                or (not loc_norm)
+                or (loc_first and (loc_first in m_loc or (m_loc_first and m_loc_first in loc_norm)))
+            )
+            soil_ok = (
+                (not m_soil)
+                or (not soil_lc)
+                or (soil_lc in m_soil or m_soil in soil_lc or m_soil.split()[0] == soil_lc.split()[0])
+            )
+            # Flexible water matching: e.g. "Both Canal and Borewell" satisfies canal/borewell/rain-fed
+            water_ok = (
+                (not m_water)
+                or (not water_lc)
+                or (water_lc in m_water or m_water in water_lc)
+                or ("rain" in m_water)
+                or ("both" in water_lc and any(w in m_water for w in ("canal", "bore", "irrigat", "rain")))
+            )
+            # Perennial / Year-Round / Long-duration plants grow across ALL seasons
+            is_perennial = (
+                "year" in m_season or "perennial" in m_season or "all" in m_season
+                or "long" in m_dur_cat or "perennial" in m_dur_cat
+            )
+            season_ok = (
+                (not m_season)
+                or (not season_lc)
+                or is_perennial
+                or (season_lc in m_season or m_season in season_lc)
+            )
+
+            if loc_ok and soil_ok and water_ok and season_ok:
+                crop_name = str(meta.get("crop_name") or ar["title"] or "Recommended Crop").strip()
+                notes = str(meta.get("why_suitable") or meta.get("notes") or raw_content).strip()
+                try:
+                    sc = max(1, min(100, int(meta.get("suitability_score") or 92)))
+                except Exception:
+                    sc = 92
+                suit_lbl = "Highly Suitable" if sc >= 80 else ("Suitable" if sc >= 65 else "Moderately Suitable")
+                rec_obj = {
+                    "crop_key": f"officer_{ar['id']}",
+                    "crop_name": crop_name,
+                    "name": crop_name,
+                    "icon": str(meta.get("icon") or "🌱"),
+                    "image_url": str(meta.get("image_url") or ""),
+                    "suitability_score": sc,
+                    "score": sc,
+                    "match_score": sc,
+                    "suitability_label": suit_lbl,
+                    "crop_type_category": "commonly_cultivated",
+                    "crop_type_label": "Officer Verified",
+                    "water_requirement": str(meta.get("water_requirement") or meta.get("water_supply") or water or "Moderate"),
+                    "best_season": str(meta.get("season") or season or "Seasonal"),
+                    "season": str(meta.get("season") or season or "Seasonal"),
+                    "crop_duration": str(meta.get("duration") or "Seasonal"),
+                    "duration": str(meta.get("duration") or "Seasonal"),
+                    "sowing_window": str(meta.get("sowing_window") or meta.get("season") or season or "Seasonal"),
+                    "compatible_soil": str(meta.get("soil_type") or soil or "Suitable"),
+                    "yield_estimate": str(meta.get("yield_estimate") or ""),
+                    "why_suitable": notes,
+                    "summary": notes,
+                    "reason": notes,
+                    "practical_recommendation": str(meta.get("growing_tips") or notes),
+                    "environmental_considerations": str(meta.get("weather_tips") or ""),
+                    "reasons": [
+                        f"Published by Agriculture Officer ({ar['created_by_name'] or 'Officer'})",
+                        f"Verified for {meta.get('location') or location or 'your area'}"
+                    ],
+                    "officer_verified": True,
+                    "source": "Agriculture Officer Advisory"
+                }
+                matched_officer.append(rec_obj)
+        if matched_officer:
+            resp_data["officer_advisories"] = matched_officer
+            for key in ("recommendations", "recommended_crops", "crops"):
+                if isinstance(resp_data.get(key), list):
+                    existing = {str(x.get("crop_name") or x.get("name") or "").lower() for x in resp_data[key] if isinstance(x, dict)}
+                    to_add = [m for m in matched_officer if m["crop_name"].lower() not in existing]
+                    if to_add:
+                        resp_data[key] = to_add + resp_data[key]
     except Exception:
         pass
 
@@ -4164,6 +4314,62 @@ def fertilizer_guide_list(user):
         if dyn:
             crops.append(dyn)
 
+    # Prepend Officer-published Fertilizer Guides FIRST so newly added crops appear at the top of Farmer page
+    try:
+        fg_conn = get_conn()
+        fg_rows = fg_conn.execute("""
+            SELECT a.id, a.title, a.content, COALESCE(u.name, 'Agriculture Officer') AS created_by_name, a.created_at
+            FROM agri_info a
+            LEFT JOIN users u ON u.id = a.created_by
+            WHERE a.category IN ('Fertilizer Guide', 'Fertilizer & Nutrient Guide', 'fertilizer')
+              AND a.status = 'published'
+              AND a.audience IN ('farmer', 'both')
+              AND (a.deleted_at IS NULL OR a.deleted_at = '')
+            ORDER BY a.id DESC LIMIT 50
+        """).fetchall()
+        fg_conn.close()
+        officer_fg_items = []
+        for r in fg_rows:
+            raw_c = r["content"] or ""
+            m = {}
+            if raw_c.strip().startswith("{"):
+                try:
+                    m = json.loads(raw_c)
+                except Exception:
+                    m = {}
+            crop_nm = str(m.get("crop_name") or m.get("crop") or r["title"] or "Crop Guide").strip()
+            cat_nm = str(m.get("category") or "Cereals & Millets").strip()
+            if q and q not in crop_nm.lower() and q not in cat_nm.lower() and q not in raw_c.lower():
+                continue
+            if category and category.lower() not in ("all", "all crops") and category.lower() != cat_nm.lower():
+                continue
+            try:
+                n_val = float(m.get("N") if m.get("N") not in (None, "") else 100)
+                p_val = float(m.get("P") if m.get("P") not in (None, "") else 50)
+                k_val = float(m.get("K") if m.get("K") not in (None, "") else 50)
+            except Exception:
+                n_val, p_val, k_val = 100, 50, 50
+            officer_fg_items.append({
+                "key": f"officer_{r['id']}",
+                "crop_key": f"officer_{r['id']}",
+                "name": crop_nm,
+                "crop_name": crop_nm,
+                "icon": str(m.get("icon") or "🌱"),
+                "category": cat_nm,
+                "image_url": str(m.get("image_url") or "/images/agrismart-fertilizer.jpg"),
+                "duration": str(m.get("duration") or "100-130 days"),
+                "general_requirement": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                "npk": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                "source": f"Officer Verified ({r['created_by_name']})",
+                "varieties_count": 1,
+                "officer_verified": True,
+                "is_new": True,
+            })
+        if officer_fg_items:
+            crops = officer_fg_items + crops
+    except Exception:
+        pass
+
     payload = {
         "crops": crops,
         "matched": len(crops),
@@ -4257,6 +4463,103 @@ def fertilizer_guide_crop(user, crop_key):
     from fertilizer_catalog import get_crop_varieties
     from indian_crop_calendar_dataset import get_crop_calendar_info
     crop_key_clean = crop_key.lower().strip()
+    # Handle Officer-published Fertilizer Guides (officer_<id>) directly from agri_info
+    if crop_key_clean.startswith("officer_"):
+        try:
+            oid = int(crop_key_clean.split("_", 1)[1])
+            oc = get_conn()
+            orow = oc.execute("""
+                SELECT a.id, a.title, a.content, COALESCE(u.name, 'Agriculture Officer') AS created_by_name, a.created_at
+                FROM agri_info a
+                LEFT JOIN users u ON u.id = a.created_by
+                WHERE a.id = ? AND (a.deleted_at IS NULL OR a.deleted_at = '')
+            """, (oid,)).fetchone()
+            oc.close()
+            if orow:
+                raw_c = orow["content"] or ""
+                m = json.loads(raw_c) if raw_c.strip().startswith("{") else {"notes": raw_c}
+                crop_nm = str(m.get("crop_name") or m.get("crop") or orow["title"] or "Crop Guide").strip()
+                cat_nm = str(m.get("category") or "Cereals & Millets").strip()
+                var_nm = str(m.get("variety") or "Officer Recommended Variety").strip()
+                n_val = float(m.get("N") if m.get("N") not in (None, "") else 100)
+                p_val = float(m.get("P") if m.get("P") not in (None, "") else 50)
+                k_val = float(m.get("K") if m.get("K") not in (None, "") else 50)
+                dur_txt = str(m.get("duration") or "100-130 days")
+                yield_txt = str(m.get("yield_potential") or "Standard regional yield")
+                spacing_txt = str(m.get("spacing") or "Recommended field spacing")
+                soils_txt = str(m.get("recommended_soils") or "Suitable local soils")
+                sow_txt = str(m.get("sowing_time") or "Seasonal window")
+                harv_txt = str(m.get("harvest_time") or "As per crop maturity")
+                org_txt = str(m.get("organic_alternatives") or "FYM 10-15 t/ha, compost and biofertilizers.")
+                notes_txt = str(m.get("notes") or m.get("dosage") or "")
+                caution_txt = str(m.get("caution") or "Follow soil-test values and local KVK guidance before application.")
+                manual_stages = m.get("stages") if isinstance(m.get("stages"), list) and len(m.get("stages")) > 0 else None
+                stages_5 = manual_stages or [
+                    {"stage": "1. Land Prep & Basal Dose", "timing": "Day 0 (At Sowing)", "fertilizer": f"Apply 50% N ({round(n_val*0.5,1)} kg/ha) + 100% P ({p_val} kg/ha) + 50% K ({round(k_val*0.5,1)} kg/ha). {org_txt}", "note": notes_txt},
+                    {"stage": "2. Early Vegetative Growth", "timing": "25–30 Days After Sowing", "fertilizer": f"Top-dress 25% N ({round(n_val*0.25,1)} kg/ha) in moist soil.", "note": "Keep field weed-free and maintain light soil moisture."},
+                    {"stage": "3. Flowering / Active Growth", "timing": "50–60 Days After Sowing", "fertilizer": f"Apply remaining 25% N ({round(n_val*0.25,1)} kg/ha) + remaining 50% K ({round(k_val*0.5,1)} kg/ha).", "note": "Critical moisture stage — avoid water stress."},
+                    {"stage": "4. Grain / Fruit Development", "timing": "75–95 Days After Sowing", "fertilizer": "Foliar spray of 1% water-soluble NPK or micronutrients if leaves turn pale.", "note": "Monitor pests & diseases regularly."},
+                    {"stage": "5. Maturity & Harvesting", "timing": harv_txt, "fertilizer": "No fertilizer application.", "note": "Stop irrigation 7–10 days before harvest for clean drying."},
+                ]
+                # Register dynamically so timeline & bag calculator use the exact Officer NPK values
+                FERTILIZER_REFERENCE[crop_key_clean] = {
+                    "general_requirement": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                    "stages": stages_5,
+                    "organic_alternatives": org_txt,
+                    "notes": notes_txt,
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                    "caution": caution_txt,
+                }
+                CROP_REFERENCE[crop_key_clean] = {
+                    "name": crop_nm,
+                    "icon": str(m.get("icon") or "🌱"),
+                    "duration": dur_txt,
+                    "match_reasons": notes_txt,
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                }
+                officer_payload = {
+                    "crop_key": crop_key_clean,
+                    "crop_name": crop_nm,
+                    "icon": str(m.get("icon") or "🌱"),
+                    "category": cat_nm,
+                    "image_url": str(m.get("image_url") or "/images/agrismart-fertilizer.jpg"),
+                    "general_requirement": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                    "stages": stages_5,
+                    "varieties": [{
+                        "id": f"var_{oid}",
+                        "name": var_nm,
+                        "type": "Officer Recommended",
+                        "duration": dur_txt,
+                        "duration_text": dur_txt,
+                        "yield_potential": yield_txt,
+                        "spacing": spacing_txt,
+                        "recommended_soils": [x.strip() for x in soils_txt.split(",") if x.strip()] or [soils_txt],
+                        "traits": notes_txt,
+                        "key_traits": notes_txt,
+                        "source": f"Agriculture Officer ({orow['created_by_name']})",
+                        "N": n_val, "P": p_val, "K": k_val,
+                    }],
+                    "varieties_count": 1,
+                    "organic_alternatives": org_txt,
+                    "notes": notes_txt,
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                    "caution": caution_txt,
+                    "calendar_info": {
+                        "crop_name": crop_nm,
+                        "sowing_window": sow_txt,
+                        "harvest_window": harv_txt,
+                        "duration_text": dur_txt,
+                        "explanation": notes_txt,
+                        "source": f"Agriculture Officer ({orow['created_by_name']})",
+                    },
+                    "officer_verified": True,
+                }
+                from sa_lang import get_request_lang, localize_payload
+                from fertilizer_kn import localize_guide_crop_kn
+                officer_payload = localize_payload(officer_payload, get_request_lang(request), localize_guide_crop_kn)
+                return jsonify(officer_payload)
+        except Exception:
+            pass
     # Try alias lookup via crop reference
     data = FERTILIZER_REFERENCE.get(crop_key_clean)
     if not data:
@@ -4369,6 +4672,42 @@ def fertilizer_timeline(user, crop_key=None):
         d["crop_key"] = crop_key
 
     crop_key = d.get("crop_key", "sugarcane")
+    # Ensure Officer-published Fertilizer Guide (officer_<id>) is registered before timeline calculation
+    if str(crop_key).lower().startswith("officer_"):
+        try:
+            oid = int(str(crop_key).lower().split("_", 1)[1])
+            oc = get_conn()
+            orow = oc.execute("""
+                SELECT a.id, a.title, a.content, COALESCE(u.name, 'Agriculture Officer') AS created_by_name
+                FROM agri_info a
+                LEFT JOIN users u ON u.id = a.created_by
+                WHERE a.id = ? AND (a.deleted_at IS NULL OR a.deleted_at = '')
+            """, (oid,)).fetchone()
+            oc.close()
+            if orow:
+                raw_c = orow["content"] or ""
+                m = json.loads(raw_c) if raw_c.strip().startswith("{") else {"notes": raw_c}
+                ck = f"officer_{oid}"
+                n_val = float(m.get("N") if m.get("N") not in (None, "") else 100)
+                p_val = float(m.get("P") if m.get("P") not in (None, "") else 50)
+                k_val = float(m.get("K") if m.get("K") not in (None, "") else 50)
+                FERTILIZER_REFERENCE[ck] = {
+                    "general_requirement": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                    "stages": [],
+                    "organic_alternatives": str(m.get("organic_alternatives") or "FYM 10-15 t/ha, compost & biofertilizers."),
+                    "notes": str(m.get("notes") or m.get("dosage") or ""),
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                    "caution": str(m.get("caution") or "Apply based on local soil test."),
+                }
+                CROP_REFERENCE[ck] = {
+                    "name": str(m.get("crop_name") or m.get("crop") or orow["title"] or "Officer Crop"),
+                    "icon": str(m.get("icon") or "🌱"),
+                    "duration": str(m.get("duration") or "120-140 days"),
+                    "match_reasons": str(m.get("notes") or ""),
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                }
+        except Exception:
+            pass
     variety_id = d.get("variety_id")
     state_name = d.get("state") or u_dict.get("state") or "Karnataka"
     district = d.get("district") or d.get("place") or u_dict.get("district") or "Mandya"
@@ -4418,6 +4757,42 @@ def fertilizer_report_pdf_download(user):
                 d[k] = v
 
     crop_key = d.get("crop_key", "sugarcane")
+    # Ensure Officer-published Fertilizer Guide (officer_<id>) is registered before timeline calculation
+    if str(crop_key).lower().startswith("officer_"):
+        try:
+            oid = int(str(crop_key).lower().split("_", 1)[1])
+            oc = get_conn()
+            orow = oc.execute("""
+                SELECT a.id, a.title, a.content, COALESCE(u.name, 'Agriculture Officer') AS created_by_name
+                FROM agri_info a
+                LEFT JOIN users u ON u.id = a.created_by
+                WHERE a.id = ? AND (a.deleted_at IS NULL OR a.deleted_at = '')
+            """, (oid,)).fetchone()
+            oc.close()
+            if orow:
+                raw_c = orow["content"] or ""
+                m = json.loads(raw_c) if raw_c.strip().startswith("{") else {"notes": raw_c}
+                ck = f"officer_{oid}"
+                n_val = float(m.get("N") if m.get("N") not in (None, "") else 100)
+                p_val = float(m.get("P") if m.get("P") not in (None, "") else 50)
+                k_val = float(m.get("K") if m.get("K") not in (None, "") else 50)
+                FERTILIZER_REFERENCE[ck] = {
+                    "general_requirement": {"N": n_val, "P": p_val, "K": k_val, "unit": "kg/ha"},
+                    "stages": [],
+                    "organic_alternatives": str(m.get("organic_alternatives") or "FYM 10-15 t/ha, compost & biofertilizers."),
+                    "notes": str(m.get("notes") or m.get("dosage") or ""),
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                    "caution": str(m.get("caution") or "Apply based on local soil test."),
+                }
+                CROP_REFERENCE[ck] = {
+                    "name": str(m.get("crop_name") or m.get("crop") or orow["title"] or "Officer Crop"),
+                    "icon": str(m.get("icon") or "🌱"),
+                    "duration": str(m.get("duration") or "120-140 days"),
+                    "match_reasons": str(m.get("notes") or ""),
+                    "source": f"Agriculture Officer ({orow['created_by_name']})",
+                }
+        except Exception:
+            pass
     variety_id = d.get("variety_id")
     state_name = d.get("state") or u_dict.get("state") or "Karnataka"
     district = d.get("district") or d.get("place") or u_dict.get("district") or "Mandya"
@@ -4494,7 +4869,8 @@ def agriculture_news(user):
         JOIN users cu ON cu.id = a.created_by
         LEFT JOIN users au ON au.id = a.updated_by
         WHERE a.audience='farmer' AND a.status='published'
-          AND a.category NOT IN ('Market Price', 'APMC / Mandi Rates')
+          AND a.category NOT IN ('Market Price', 'APMC / Mandi Rates', 'Crop Advisory', 'Fertilizer Guide', 'Fertilizer & Nutrient Guide', 'fertilizer')
+          AND (a.deleted_at IS NULL OR a.deleted_at = '')
     """
     params = []
 
@@ -4520,12 +4896,62 @@ def agriculture_news(user):
 
     items = [dict(r) for r in rows]
     for item in items:
+        raw_cnt = str(item.get("content") or "")
+        # Parse structured Officer Agriculture News JSON so summary, details, urgent flag, time & URL render cleanly
+        if raw_cnt.strip().startswith("{"):
+            try:
+                nm = json.loads(raw_cnt)
+                if isinstance(nm, dict):
+                    item["content"] = str(nm.get("details") or nm.get("summary") or raw_cnt)
+                    item["summary"] = str(nm.get("summary") or item["content"][:280])
+                    if nm.get("highlight"):
+                        item["highlight"] = str(nm["highlight"])
+                    if nm.get("source"):
+                        item["source"] = str(nm["source"])
+                    if nm.get("source_link"):
+                        item["source_link"] = str(nm["source_link"])
+                    if nm.get("publish_time"):
+                        item["created_at"] = str(nm["publish_time"]).replace("T", " ")
+                        item["updated_at"] = item["created_at"]
+                    if nm.get("is_urgent"):
+                        item["is_alert"] = True
+                        item["is_breaking"] = True
+                        item["severity"] = "critical"
+                        item["priority"] = 5
+                        item["badge"] = "⚡ URGENT UPDATE"
+            except Exception:
+                pass
         title_low = (item.get("title") or "").lower()
         cat_item = (item.get("category") or "").lower()
         item["is_official"] = True
-        item["summary"] = (item.get("content") or "")[:280]
+        if not item.get("summary"):
+            item["summary"] = (item.get("content") or "")[:280]
 
-        # Prioritize and tag specific high-impact government items
+        item["source_link"] = None
+        # Extract explicit Portal: https://... from scheme content first so every scheme opens its exact official page
+        _portal_match = None
+        for _ln in (item.get("content") or "").splitlines():
+            _ls = _ln.strip()
+            if _ls.lower().startswith(("portal:", "website:")):
+                _cand = _ls.split(":", 1)[1].strip()
+                if _cand.startswith(("http://", "https://")):
+                    _portal_match = _cand
+                    break
+        _dead_map = {
+            "agricoop.nic.in": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2173566",
+            "bhoomionline.karnataka.gov.in": "https://landrecords.karnataka.gov.in",
+            "horticulture.karnataka.gov.in": "https://horticulturedir.karnataka.gov.in",
+            "kredlinfo.in": "https://kredl.karnataka.gov.in/english",
+            "pmkmy.gov.in": "https://maandhan.in",
+            "fert.nic.in": "https://fert.gov.in/",
+        }
+        if _portal_match:
+            for _old_h, _new_u in _dead_map.items():
+                if _old_h in _portal_match.lower():
+                    _portal_match = _new_u
+                    break
+
+        # Prioritize and tag specific high-impact government items with EXACT published official pages
         if "sugarcane" in title_low or "frp" in title_low:
             item["badge"] = "⚡ Urgent Price Update"
             item["highlight"] = "₹3,400 / Tonne FRP"
@@ -4533,9 +4959,9 @@ def agriculture_news(user):
             item["severity"] = "critical"
             item["is_breaking"] = True
             item["priority"] = 3
-            item["source"] = "State Sugar Directorate & Food and Civil Supplies Dept"
-            item["source_link"] = "https://raitamitra.karnataka.gov.in"
-        elif "kusum" in title_low or "solar" in title_low:
+            item["source"] = "Press Information Bureau (PIB) & DFPD, Govt of India"
+            item["source_link"] = _portal_match or "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2258113"
+        elif "kusum" in title_low and "component-b" in title_low:
             item["badge"] = "🏛 Newly Launched Government Scheme"
             item["highlight"] = "80% Capital Subsidy"
             item["is_alert"] = False
@@ -4544,7 +4970,17 @@ def agriculture_news(user):
             item["is_new_scheme"] = True
             item["priority"] = 2
             item["source"] = "KREDL Karnataka & MNRE"
-            item["source_link"] = "https://kredlinfo.in"
+            item["source_link"] = _portal_match or "https://kredl.karnataka.gov.in/english"
+        elif "kusum" in title_low or "solar" in title_low:
+            item["badge"] = "🏛 Newly Launched Government Scheme"
+            item["highlight"] = "60% - 90% Capital Subsidy"
+            item["is_alert"] = False
+            item["severity"] = "high"
+            item["is_scheme"] = True
+            item["is_new_scheme"] = True
+            item["priority"] = 2
+            item["source"] = "Ministry of New and Renewable Energy (MNRE)"
+            item["source_link"] = _portal_match or "https://pmkusum.mnre.gov.in/"
         elif "micro-irrigation" in title_low or ("drip" in title_low and "pipe" in title_low):
             item["badge"] = "💧 Irrigation & Pipes Subsidy"
             item["highlight"] = "90% Direct Subsidy"
@@ -4553,8 +4989,8 @@ def agriculture_news(user):
             item["is_scheme"] = True
             item["is_new_scheme"] = True
             item["priority"] = 2
-            item["source"] = "Dept of Horticulture, Govt of Karnataka"
-            item["source_link"] = "https://fruits.karnataka.gov.in"
+            item["source"] = "Dept of Horticulture & PMKSY, Govt of India"
+            item["source_link"] = _portal_match or "https://pmksy.gov.in/AboutPMKSY.aspx"
         elif "submersible pump" in title_low or "power energization" in title_low:
             item["badge"] = "⚡ Solar & Motors Subsidy"
             item["highlight"] = "Subsidized Motors + Free Power"
@@ -4564,7 +5000,7 @@ def agriculture_news(user):
             item["is_new_scheme"] = True
             item["priority"] = 2
             item["source"] = "Karnataka Energy Department & ESCOMs"
-            item["source_link"] = "https://bescom.karnataka.gov.in"
+            item["source_link"] = _portal_match or "https://bescom.karnataka.gov.in"
         elif "krishi bhagya" in title_low or "farm pond" in title_low:
             item["badge"] = "💧 Irrigation & Farm Ponds"
             item["highlight"] = "80% - 90% Subsidy"
@@ -4573,17 +5009,44 @@ def agriculture_news(user):
             item["is_scheme"] = True
             item["is_new_scheme"] = True
             item["priority"] = 2
-            item["source"] = "Karnataka Agriculture Department"
-            item["source_link"] = "https://raitamitra.karnataka.gov.in"
-        elif "machinery" in title_low or "yantra" in title_low:
+            item["source"] = "Karnataka Agriculture Department (KSDA)"
+            item["source_link"] = _portal_match or "https://raitamitra.karnataka.gov.in/info-2/Krishi+Bhagya/en"
+        elif "raitha siri" in title_low:
+            item["badge"] = "🏛 Government Scheme"
+            item["highlight"] = "₹10,000 / ha DBT"
+            item["is_alert"] = False
+            item["severity"] = "normal"
+            item["is_scheme"] = True
+            item["priority"] = 2
+            item["source"] = "Karnataka Agriculture Department (KSDA)"
+            item["source_link"] = "https://raitamitra.karnataka.gov.in/info-2/Raitha+Siri/en"
+        elif "vidya nidhi" in title_low:
+            item["badge"] = "🏛 Government Scheme"
+            item["highlight"] = "Direct Student Scholarship"
+            item["is_alert"] = False
+            item["severity"] = "normal"
+            item["is_scheme"] = True
+            item["priority"] = 2
+            item["source"] = "Karnataka State Scholarship Portal (SSP)"
+            item["source_link"] = _portal_match or "https://ssp.postmatric.karnataka.gov.in/"
+        elif "yantra" in title_low or "farm machinery" in title_low:
             item["badge"] = "🏛 Newly Launched Government Scheme"
             item["highlight"] = "50% - 80% Subsidy"
             item["is_alert"] = False
             item["severity"] = "normal"
             item["is_scheme"] = True
             item["priority"] = 2
-            item["source"] = "Karnataka State Dept of Agriculture"
-            item["source_link"] = "https://raitamitra.karnataka.gov.in"
+            item["source"] = "Karnataka State Dept of Agriculture (KSDA)"
+            item["source_link"] = _portal_match or "https://raitamitra.karnataka.gov.in/info-2/Krishi+Yantra+Dhare/en"
+        elif "nano urea" in title_low or "fertilizer subsidy" in title_low:
+            item["badge"] = "🏛 Government Scheme"
+            item["highlight"] = "Price Capped at Subsidy Rate"
+            item["is_alert"] = False
+            item["severity"] = "normal"
+            item["is_scheme"] = True
+            item["priority"] = 2
+            item["source"] = "Press Information Bureau (PIB) & Dept of Fertilizers"
+            item["source_link"] = _portal_match or "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2242958"
         elif " msp " in f" {title_low} " and "smsp" not in title_low:
             item["badge"] = "⚡ Urgent Price Update"
             item["highlight"] = "MSP Procurement Active"
@@ -4591,8 +5054,8 @@ def agriculture_news(user):
             item["severity"] = "high"
             item["is_breaking"] = True
             item["priority"] = 3
-            item["source"] = "Ministry of Agriculture & Farmers Welfare, Govt of India"
-            item["source_link"] = "https://agricoop.nic.in"
+            item["source"] = "Press Information Bureau (PIB) & Cabinet Committee on Economic Affairs"
+            item["source_link"] = _portal_match or "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2173566"
         elif "scheme" in title_low or "subsidy" in title_low or "scheme" in cat_item or "subsidy" in cat_item:
             item["badge"] = "🏛 Government Scheme"
             item["highlight"] = "Official Scheme"
@@ -4601,7 +5064,7 @@ def agriculture_news(user):
             item["is_scheme"] = True
             item["priority"] = 1
             item["source"] = "Official Government Agriculture Release"
-            item["source_link"] = "https://raitamitra.karnataka.gov.in"
+            item["source_link"] = _portal_match or "https://raitamitra.karnataka.gov.in/info-2/Agricultural+Schemes/en"
         else:
             item["badge"] = "Official Publication"
             item["highlight"] = None
@@ -4610,7 +5073,7 @@ def agriculture_news(user):
             item["is_scheme"] = False
             item["priority"] = 1
             item["source"] = "Department of Agriculture Publication"
-            item["source_link"] = None
+            item["source_link"] = _portal_match
 
     # Fetch ONLY fresh active system advisories & alerts (within last 7 days)
     alert_rows = conn.execute("""
@@ -5175,43 +5638,50 @@ def admin_forum_action(user, report_id):
 
 
 # ============================================================
-# AGROMET WEATHER & ADVISORY FORECAST ENDPOINT
+# REAL-TIME WEATHER & FORECAST ENDPOINTS (OPEN-METEO LIVE API)
 # ============================================================
 
 @features_bp.route("/api/weather/forecast", methods=["GET"])
 def weather_forecast_api():
-    """Provides resilient AgroMet weather forecast.
-    Attempts live Open-Meteo satellite feed with short timeout, and seamlessly falls back
-    to authenticated Karnataka AgroMet regional climatic models if offline.
+    """Fetch real-time weather and 7-day hourly/daily forecast from Open-Meteo.
+    Accepts either `latitude`+`longitude` or `name`/`place`/`q`.
+    Never returns dummy or hardcoded weather data.
     """
     lat = request.args.get("latitude")
     lon = request.args.get("longitude")
-    place_name = request.args.get("name") or request.args.get("place") or ""
+    place_name = (
+        request.args.get("name")
+        or request.args.get("place")
+        or request.args.get("q")
+        or ""
+    ).strip()
+    force_refresh = str(request.args.get("refresh") or "").strip().lower() in ("1", "true", "yes")
 
-    try:
-        lat_val = float(lat) if lat is not None and lat != "" else 16.1817
-        lon_val = float(lon) if lon is not None and lon != "" else 75.6961
-    except (ValueError, TypeError):
-        lat_val = 16.1817
-        lon_val = 75.6961
+    from openmeteo_service import fetch_openmeteo_bundle
+    result = fetch_openmeteo_bundle(
+        latitude=lat,
+        longitude=lon,
+        place_name=place_name,
+        force_refresh=force_refresh,
+    )
+    if result.get("status") != "success":
+        http_status = int(result.pop("http_status", 502))
+        return jsonify(result), http_status
 
-    try:
-        from karnataka_agromet import fetch_weather_with_resilient_fallback
-        result = fetch_weather_with_resilient_fallback(lat_val, lon_val, place_name)
-        from sa_lang import get_request_lang, localize_payload
-        from sa_kn import localize_weather_kn
-        result = localize_payload(result, get_request_lang(request), localize_weather_kn)
-        return jsonify(result), 200
-    except Exception as e:
-        from karnataka_agromet import generate_karnataka_agromet_forecast
-        fallback_data = generate_karnataka_agromet_forecast(lat_val, lon_val, place_name)
-        return jsonify({
-            "status": "success",
-            "source": "google_weather_agromet",
-            "provider": "Google Weather & Karnataka AgroMet IMD Engine",
-            "is_google_synced": True,
-            "google_weather_url": f"https://www.google.com/search?q=weather+in+{place_name}+Karnataka",
-            "is_offline_estimation": True,
-            "data": fallback_data
-        }), 200
+    from sa_lang import get_request_lang, localize_payload
+    from sa_kn import localize_weather_kn
+    result = localize_payload(result, get_request_lang(request), localize_weather_kn)
+    return jsonify(result), 200
+
+
+@features_bp.route("/api/weather/geocode", methods=["GET"])
+def weather_geocode_api():
+    """Resolve a place name to coordinates via Open-Meteo Geocoding API."""
+    q = (request.args.get("q") or request.args.get("name") or "").strip()
+    from openmeteo_service import geocode_location
+    results, err = geocode_location(q, limit=5)
+    if err:
+        http_status = int(err.pop("http_status", 502))
+        return jsonify(err), http_status
+    return jsonify({"status": "success", "provider": "Open-Meteo", "results": results}), 200
 

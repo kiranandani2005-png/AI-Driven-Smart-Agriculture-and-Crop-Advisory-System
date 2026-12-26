@@ -98,78 +98,155 @@
     const token = getAuthToken();
     const headers = token ? { "Authorization": `Bearer ${token}` } : {};
 
-    // 1. Try project's primary backend location search endpoint
-    try {
-      const endpoints = [
-        `/api/location/search?q=${encodeURIComponent(q)}`,
-        `/api/farmer/advisory-location/search?q=${encodeURIComponent(q)}`,
-        `/api/farmer/cropmatch/location/search?q=${encodeURIComponent(q)}`
-      ];
+    const fetchWithTimeout = (url, opts, ms) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      return fetch(url, Object.assign({}, opts, { signal: ctrl.signal })).finally(() => clearTimeout(t));
+    };
 
-      for (const endpoint of endpoints) {
-        try {
-          const res = await fetch(endpoint, { headers });
-          if (res.ok) {
-            const data = await res.json();
-            const rawResults = data.results || [];
-            if (rawResults.length > 0) {
-              const formatted = rawResults.map(r => ({
-                name: r.name,
-                village: r.village || "",
-                taluk: r.taluk || "",
-                district: r.district || "",
-                location_detail: r.location_detail || "",
-                sub: r.location_detail || "",
-                latitude: Number(r.latitude),
-                longitude: Number(r.longitude),
-                lat: Number(r.latitude),
-                lon: Number(r.longitude),
-                source: r.source || "karnataka_dataset"
-              }));
-              const ranked = rankMatches(formatted, q);
-              _CACHE.set(cacheKey, ranked);
-              return ranked;
-            }
-          }
-        } catch (innerErr) {
-          // Try next endpoint
-        }
-      }
-    } catch (e) {
-      // Fallback below
+    const normalizeAlias = (s) => String(s || "").toLowerCase()
+      .replace(/bagalakote|bagalkote|bagalakot/g, "bagalkot")
+      .replace(/belgaum/g, "belagavi")
+      .replace(/mysore/g, "mysuru")
+      .replace(/bijapur/g, "vijayapura")
+      .replace(/bellary/g, "ballari")
+      .replace(/gulbarga/g, "kalaburagi")
+      .replace(/shimoga/g, "shivamogga")
+      .replace(/tumkur/g, "tumakuru")
+      .replace(/hubli/g, "hubballi")
+      .trim();
+
+    const parts = q.split(",").map(p => p.trim()).filter(p => p.length >= 2);
+    const primaryPart = parts[0] || q;
+    const secondaryPart = parts.length > 1 ? normalizeAlias(parts[1]) : "";
+    const pNorm = normalizeAlias(primaryPart);
+
+    const collected = [];
+    const seenKeys = new Set();
+    const addResult = (r, defaultSrc) => {
+      const name = r.name || "";
+      const detail = r.location_detail || r.sub || "";
+      const key = `${name.toLowerCase()}|${detail.toLowerCase()}`;
+      if (!name || seenKeys.has(key)) return;
+      seenKeys.add(key);
+      collected.push({
+        name,
+        village: r.village || "",
+        taluk: r.taluk || "",
+        district: r.district || "",
+        location_detail: detail,
+        sub: detail,
+        latitude: Number(r.latitude),
+        longitude: Number(r.longitude),
+        lat: Number(r.latitude),
+        lon: Number(r.longitude),
+        source: r.source || defaultSrc || "karnataka_dataset"
+      });
+    };
+
+    // Fire local backend search AND (when comma-separated) Karnataka Nominatim IN PARALLEL with short timeouts
+    const tasks = [];
+    const localQuery = secondaryPart ? pNorm : (pNorm || q);
+    tasks.push(
+      fetchWithTimeout(`/api/location/search?q=${encodeURIComponent(localQuery)}`, { headers }, 2200)
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { (d && d.results || []).forEach(x => addResult(x, "karnataka_dataset")); })
+        .catch(() => {})
+    );
+    if (!secondaryPart && q.toLowerCase() !== localQuery.toLowerCase()) {
+      tasks.push(
+        fetchWithTimeout(`/api/location/search?q=${encodeURIComponent(q)}`, { headers }, 2200)
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => { (d && d.results || []).forEach(x => addResult(x, "karnataka_dataset")); })
+          .catch(() => {})
+      );
     }
 
-    // 2. Fallback to project's Open-Meteo geocoding connection
-    try {
-      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=en&format=json`;
-      const res = await fetch(geoUrl);
-      if (res.ok) {
-        const json = await res.json();
-        const results = (json.results || [])
-          .filter(r => !r.country_code || r.country_code === "IN")
-          .map(r => {
-            const hierarchy = [r.admin2, r.admin1, r.country].filter(Boolean).join(", ");
-            return {
-              name: r.name,
-              village: "",
-              taluk: r.admin2 || "",
-              district: r.admin1 || "",
-              location_detail: hierarchy || "Karnataka, India",
-              sub: hierarchy || "Karnataka, India",
-              latitude: Number(r.latitude),
-              longitude: Number(r.longitude),
-              lat: Number(r.latitude),
-              lon: Number(r.longitude),
-              source: "open_meteo"
-            };
+    if (secondaryPart) {
+      tasks.push(
+        fetchWithTimeout(`/api/location/search?q=${encodeURIComponent(secondaryPart)}`, { headers }, 2200)
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => { (d && d.results || []).forEach(x => addResult(x, "karnataka_dataset")); })
+          .catch(() => {})
+      );
+      const geoQuery = `${primaryPart} ${secondaryPart} Karnataka`;
+      tasks.push(
+        fetchWithTimeout(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=in&q=${encodeURIComponent(geoQuery)}`, { headers: { "Accept": "application/json" } }, 2800)
+          .then(r => (r.ok ? r.json() : null))
+          .then(json => {
+            (json || []).forEach(r => {
+              const addr = r.address || {};
+              const st = String(addr.state || "");
+              if (st && !st.toLowerCase().includes("karnataka")) return;
+              const nm = r.name || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || primaryPart;
+              const taluk = addr.county || addr.subdistrict || addr.town || addr.city || "";
+              const dist = addr.state_district || addr.district || addr.city || "";
+              const hierarchy = [taluk, dist, "Karnataka"].filter((v, i, a) => v && a.indexOf(v) === i).join(" → ");
+              addResult({
+                name: nm,
+                village: addr.village || addr.suburb || "",
+                taluk,
+                district: dist,
+                location_detail: hierarchy || "Karnataka",
+                latitude: Number(r.lat),
+                longitude: Number(r.lon),
+                source: "nominatim_karnataka"
+              }, "nominatim_karnataka");
+            });
+          })
+          .catch(() => {})
+      );
+    }
+
+    await Promise.allSettled(tasks);
+
+    // If still empty (e.g. single-word small locality not in DB), quick Nominatim fallback
+    if (collected.length === 0) {
+      try {
+        const geoQuery = `${primaryPart} Karnataka`;
+        const res = await fetchWithTimeout(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=in&q=${encodeURIComponent(geoQuery)}`, { headers: { "Accept": "application/json" } }, 2500);
+        if (res.ok) {
+          const json = await res.json();
+          (json || []).forEach(r => {
+            const addr = r.address || {};
+            const st = String(addr.state || "");
+            if (st && !st.toLowerCase().includes("karnataka")) return;
+            const nm = r.name || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || primaryPart;
+            const taluk = addr.county || addr.subdistrict || addr.town || addr.city || "";
+            const dist = addr.state_district || addr.district || addr.city || "";
+            const hierarchy = [taluk, dist, "Karnataka"].filter((v, i, a) => v && a.indexOf(v) === i).join(" → ");
+            addResult({
+              name: nm,
+              village: addr.village || addr.suburb || "",
+              taluk,
+              district: dist,
+              location_detail: hierarchy || "Karnataka",
+              latitude: Number(r.lat),
+              longitude: Number(r.lon),
+              source: "nominatim_karnataka"
+            }, "nominatim_karnataka");
           });
-        const ranked = rankMatches(results, q);
-        _CACHE.set(cacheKey, ranked);
-        return ranked;
-      }
-    } catch (err) {
-      throw new Error("Location service unavailable");
+        }
+      } catch (err) {}
     }
+
+    if (collected.length > 0) {
+      const sorted = rankMatches(collected, primaryPart).sort((a, b) => {
+        const scoreItem = (it) => {
+          const blob = normalizeAlias(`${it.name} ${it.taluk} ${it.district} ${it.location_detail}`);
+          let s = 0;
+          if (blob.includes(pNorm)) s += 2;
+          if (secondaryPart && blob.includes(secondaryPart)) s += 4;
+          if (normalizeAlias(it.name) === pNorm) s += 2;
+          return s;
+        };
+        return scoreItem(b) - scoreItem(a);
+      });
+      _CACHE.set(cacheKey, sorted);
+      return sorted;
+    }
+
+    return [];
 
     return [];
   }

@@ -620,6 +620,38 @@ def init_db():
         created_at          TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_order_status_hist ON marketplace_order_status_history(order_id, created_at ASC);
+
+    -- Verified APMC / AGMARKNET time-series history for real deltas & price forecasting.
+    CREATE TABLE IF NOT EXISTS mandi_price_history (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        commodity       TEXT NOT NULL,
+        variety         TEXT NOT NULL DEFAULT 'Standard',
+        grade           TEXT,
+        market          TEXT NOT NULL,
+        district        TEXT NOT NULL DEFAULT '',
+        state           TEXT NOT NULL DEFAULT 'Karnataka',
+        min_price       REAL,
+        max_price       REAL,
+        modal_price     REAL NOT NULL,
+        arrival_date    TEXT NOT NULL,
+        source          TEXT NOT NULL,
+        is_live         INTEGER NOT NULL DEFAULT 1,
+        synced_at       TEXT NOT NULL,
+        UNIQUE(commodity, variety, market, state, arrival_date, source)
+    );
+    CREATE INDEX IF NOT EXISTS idx_mandi_hist_lookup ON mandi_price_history(commodity, market, arrival_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_mandi_hist_date ON mandi_price_history(arrival_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_mandi_hist_state_comm ON mandi_price_history(state, commodity, arrival_date DESC);
+
+    CREATE TABLE IF NOT EXISTS mandi_sync_state (
+        provider        TEXT PRIMARY KEY,
+        last_attempt_at TEXT,
+        last_success_at TEXT,
+        last_status     TEXT,
+        last_message    TEXT,
+        last_arrival_date TEXT,
+        records_synced  INTEGER NOT NULL DEFAULT 0
+    );
     """)
 
     # ---- Advisory alerts feedback schema additions (additive, idempotent) ----
