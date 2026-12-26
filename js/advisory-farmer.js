@@ -22,13 +22,13 @@
   };
   const paModeLabel = (mode) => mode === "growing_crop" ? "Already Growing Crop" : "Start New Crop";
   const paWorkflowLabel = (status) => ({
-    new: "Submitted",
-    advisory_generated: "Advisory Generated",
-    ai_advisory_generated: "Advisory Generated",
-    officer_assistance_requested: "Officer Assistance Requested",
-    officer_responded: "Officer Responded",
-    resolved: "Completed",
-  }[status] || status || "Advisory Generated");
+    new: "Saved",
+    advisory_generated: "Plan Ready",
+    ai_advisory_generated: "Plan Ready",
+    officer_assistance_requested: "Waiting for Officer",
+    officer_responded: "Officer Replied",
+    resolved: "Done",
+  }[status] || status || "Plan Ready");
   const paWorkflowChip = (status) => ({
     new: "grey",
     advisory_generated: "blue",
@@ -50,7 +50,7 @@
   window.personalAdvisoryPage = function (feature) {
     return `
       <div class="fd-ph"><div class="ic" style="background:${feature.color}"><i class="fa-solid ${feature.icon}"></i></div>
-        <div><h2>Personal Farmer Advisory</h2><p>Choose your crop situation, save the request, and track verified advisories.</p></div>
+        <div><h2>My Advisory Plans</h2><p>Choose your crop situation, save the request, and track verified advisories.</p></div>
       </div>
       <div id="paMain">
         <div class="fd-panel pa-modes" style="margin-bottom:18px">
@@ -78,120 +78,221 @@
   };
 })();
 
-/* Page skeleton part B: compact form (no stage/planting/lat/lon fields). */
+/* Page skeleton part A: simple hero + color-coded mode cards + quick snapshot. */
+(function () {
+  window.personalAdvisoryPage = function (feature) {
+    return `
+      <div class="pa-v3-hero">
+        <div class="pa-v3-hero-left">
+          <div class="pa-v3-hero-ic"><i class="fa-solid ${feature.icon}"></i></div>
+          <div>
+            <h2>My Advisory Plans</h2>
+            <p>Easy step-by-step plans for your crop — sowing time, water, fertilizer &amp; weather alerts.</p>
+          </div>
+        </div>
+        <button type="button" class="pa-v3-hero-btn" onclick="personalAdvisoryFocusCreate()">
+          <i class="fa-solid fa-plus"></i> New Crop Plan
+        </button>
+      </div>
+      <div id="paMain" class="pa-v3-wrap">
+        <div class="pa-v3-card pa-v3-mode-sec">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic green"><i class="fa-solid fa-seedling"></i></span>
+            <div>
+              <h3>1. Choose Your Crop Stage</h3>
+              <p>Tap one option to start</p>
+            </div>
+          </div>
+          <div class="pa-mode-grid">
+            <button type="button" id="paModeNew" class="pa-mode-card pa-v3-mode-new active" onclick="personalAdvisorySetMode('new_crop')">
+              <span class="pa-mode-ic" style="background:#dcfce7;color:#15803d"><i class="fa-solid fa-sprout"></i></span>
+              <span class="pa-mode-tx"><b>Start New Crop</b><small>Planning to sow soon. We'll suggest the best date &amp; care plan.</small></span>
+              <span class="pa-mode-tick"><i class="fa-solid fa-circle-check"></i></span>
+            </button>
+            <button type="button" id="paModeGrowing" class="pa-mode-card pa-v3-mode-grow" onclick="personalAdvisorySetMode('growing_crop')">
+              <span class="pa-mode-ic" style="background:#e0f2fe;color:#0369a1"><i class="fa-solid fa-wheat-awn"></i></span>
+              <span class="pa-mode-tx"><b>Already Growing Crop</b><small>Already planted in your field. Track next tasks &amp; alerts.</small></span>
+              <span class="pa-mode-tick"><i class="fa-solid fa-circle-check"></i></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pa-v3-card pa-v3-board-sec">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic teal"><i class="fa-solid fa-clipboard-list"></i></span>
+            <div>
+              <h3>My Active Plans &amp; Alerts</h3>
+              <p id="paFarmerName">Quick view of your latest crop plans</p>
+            </div>
+          </div>
+          <div id="paBoard"><p style="color:#64748b;margin:0">Loading your plans…</p></div>
+        </div>
+        ` + window.__paFormHtml + window.__paHistoryHtml + `
+      </div>
+      <div id="paDetail" class="pa-v3-wrap" style="display:none"></div>`;
+  };
+})();
+
+/* Page skeleton part B: friendly 4-step color-coded form (all IDs & bindings preserved). */
 (function () {
   window.__paFormHtml = `
-        <div class="fd-panel pa-form-panel" style="margin-bottom:18px">
-          <div class="fd-panel-h"><div class="ic" style="background:#e0f2fe;color:#0369a1"><i class="fa-solid fa-file-pen"></i></div><div><h3 id="paFormTitle">Personal Farmer Advisory Request</h3><p style="margin:2px 0 0;color:#64748b;font-size:.82rem">Scientifically verified advisory using ICAR regional crop calendar, FAO-56 crop water requirements, and live weather.</p></div></div>
-          <form id="paForm" class="pa-form" autocomplete="off">
-            <div class="pa-field"><label for="paCrop">Crop name *</label><input id="paCrop" class="dz-input" required minlength="2" placeholder="e.g. Paddy, Wheat, Maize, Cotton, Tomato" list="paCropOptions"><datalist id="paCropOptions"></datalist></div>
-            <div class="pa-field"><label for="paVariety">Crop Variety / Hybrid (Optional)</label><input id="paVariety" class="dz-input" placeholder="e.g. BPT 5204, Jaya, Hybrid 900M"></div>
-            <div class="pa-field" id="paStartDateWrap" style="display:none"><label for="paStartDate">Actual Sowing / Planting Date *</label><input id="paStartDate" class="dz-input" type="date"><small class="pa-hint">Past or current date when crop was planted in your field.</small></div>
-            
-            <div class="pa-field"><label for="paState">State *</label>
-              <select id="paState" class="dz-input">
-                <option value="Karnataka" selected>Karnataka</option>
-                <option value="Tamil Nadu">Tamil Nadu</option>
-                <option value="Andhra Pradesh">Andhra Pradesh</option>
-                <option value="Telangana">Telangana</option>
-                <option value="Maharashtra">Maharashtra</option>
-                <option value="Punjab">Punjab</option>
-                <option value="Haryana">Haryana</option>
-                <option value="Uttar Pradesh">Uttar Pradesh</option>
-                <option value="Madhya Pradesh">Madhya Pradesh</option>
-                <option value="Gujarat">Gujarat</option>
-                <option value="Rajasthan">Rajasthan</option>
-                <option value="Bihar">Bihar</option>
-                <option value="West Bengal">West Bengal</option>
-                <option value="Kerala">Kerala</option>
-                <option value="Odisha">Odisha</option>
-              </select>
+        <div class="pa-v3-card pa-v3-form-sec" id="paFormPanel">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic blue"><i class="fa-solid fa-file-pen"></i></span>
+            <div>
+              <h3 id="paFormTitle">Create a Crop Plan — Start New Crop</h3>
+              <p>Fill the 4 simple boxes below. Takes less than 1 minute.</p>
             </div>
-            <div class="pa-field"><label for="paDistrict">District (Optional / Auto-filled)</label><input id="paDistrict" class="dz-input" placeholder="e.g. Belagavi, Dharwad, Mysuru"></div>
-            <div class="pa-field"><label for="paVillage">Village / Taluk (Optional)</label><input id="paVillage" class="dz-input" placeholder="e.g. Gokak, Chikkodi, Bailhongal"></div>
-            <div class="pa-field pa-span2"><label for="paLocation">Farming Location / Village Search *</label>
-              <input id="paLocation" class="dz-input" required minlength="2" placeholder="Search Karnataka village, taluk, district, or city…" autocomplete="off">
-              <div id="paLocResults" class="pa-suggest" style="display:none"></div>
-              <small class="pa-hint" id="paLocHint">Pick a result — coordinates resolve automatically.</small>
-            </div>
+          </div>
+          <form id="paForm" class="pa-v3-steps" autocomplete="off">
 
-            <div class="pa-field"><label for="paSoil">Soil type * <small style="font-weight:400;color:#64748b">(Verified classification)</small></label>
-              <select id="paSoil" class="dz-input" required>
-                <option value="">Select soil type…</option>
-              </select>
-            </div>
-            <div class="pa-field"><label for="paIrrigationMethod">Irrigation Method *</label>
-              <select id="paIrrigationMethod" class="dz-input" required>
-                <option value="Drip">Drip Irrigation (90% Efficiency)</option>
-                <option value="Sprinkler">Sprinkler Irrigation (75% Efficiency)</option>
-                <option value="Furrow">Furrow Irrigation (60% Efficiency)</option>
-                <option value="Flood / basin" selected>Flood / Basin (50% Efficiency)</option>
-                <option value="Rain-fed">Rain-fed (No artificial irrigation)</option>
-              </select>
-            </div>
-            <div class="pa-field"><label for="paLandArea">Land Area *</label><input id="paLandArea" type="number" step="0.1" min="0.1" max="10000" value="1.0" class="dz-input" required></div>
-            <div class="pa-field"><label for="paLandAreaUnit">Area Unit *</label>
-              <select id="paLandAreaUnit" class="dz-input">
-                <option value="acres" selected>Acres</option>
-                <option value="hectares">Hectares</option>
-              </select>
-            </div>
-
-            <div class="pa-field pa-span2"><label>Water supply sources <small style="font-weight:400;color:#64748b">(Select all that apply)</small></label>
-              <div id="paWaterChecks" class="pa-water-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-top:4px">
+            <!-- Step 1: Crop (Green) -->
+            <div class="pa-v3-step step-green">
+              <div class="pa-v3-step-h"><span class="pa-v3-step-num">1</span><b>Your Crop</b></div>
+              <div class="pa-form">
+                <div class="pa-field"><label for="paCrop">Crop Name *</label><input id="paCrop" class="dz-input" required minlength="2" placeholder="e.g. Onion, Tomato, Paddy, Maize, Cotton" list="paCropOptions"><datalist id="paCropOptions"></datalist></div>
+                <div class="pa-field"><label for="paVariety">Seed / Variety (optional)</label><input id="paVariety" class="dz-input" placeholder="e.g. BPT 5204, Jaya, Hybrid"></div>
+                <div class="pa-field pa-span2" id="paStartDateWrap" style="display:none"><label for="paStartDate">When did you sow / plant it? *</label><input id="paStartDate" class="dz-input" type="date"><small class="pa-hint">Pick the date the crop went into the ground.</small></div>
               </div>
             </div>
-            <div class="pa-field pa-span2"><label>Soil photos (optional, stored only — no analysis claimed)</label>
-              <div class="pa-soil-grid">
-                <div class="pa-soil-slot"><div class="pa-soil-prev" id="paSoilPrev1"><i class="fa-solid fa-mountain-sun"></i><span>Soil Photo 1</span></div>
-                  <div class="pa-soil-btns"><button type="button" class="fd-btn ghost sm" onclick="document.getElementById('paSoilFile1').click()"><i class="fa-solid fa-upload"></i> Upload</button><button type="button" class="fd-btn ghost sm danger" id="paSoilRemove1" style="display:none" onclick="personalAdvisorySoilRemove(1)">Remove</button></div>
-                  <input type="file" id="paSoilFile1" accept="image/jpeg,image/png,image/webp" style="display:none"></div>
-                <div class="pa-soil-slot"><div class="pa-soil-prev" id="paSoilPrev2"><i class="fa-solid fa-mountain-sun"></i><span>Soil Photo 2</span></div>
-                  <div class="pa-soil-btns"><button type="button" class="fd-btn ghost sm" onclick="document.getElementById('paSoilFile2').click()"><i class="fa-solid fa-upload"></i> Upload</button><button type="button" class="fd-btn ghost sm danger" id="paSoilRemove2" style="display:none" onclick="personalAdvisorySoilRemove(2)">Remove</button></div>
-                  <input type="file" id="paSoilFile2" accept="image/jpeg,image/png,image/webp" style="display:none"></div>
+
+            <!-- Step 2: Farm Location (Sky Blue) -->
+            <div class="pa-v3-step step-blue">
+              <div class="pa-v3-step-h"><span class="pa-v3-step-num">2</span><b>Where is Your Farm?</b></div>
+              <div class="pa-form">
+                <div class="pa-field pa-span2"><label for="paLocation">Search Village, Taluk or City *</label>
+                  <input id="paLocation" class="dz-input" required minlength="2" placeholder="Type your village or town name (e.g. Gokak, Belagavi)…" autocomplete="off">
+                  <div id="paLocResults" class="pa-suggest" style="display:none"></div>
+                  <small class="pa-hint" id="paLocHint">Tap your place from the list — weather loads automatically.</small>
+                </div>
+                <div class="pa-field"><label for="paState">State *</label>
+                  <select id="paState" class="dz-input">
+                    <option value="Karnataka" selected>Karnataka</option>
+                    <option value="Tamil Nadu">Tamil Nadu</option>
+                    <option value="Andhra Pradesh">Andhra Pradesh</option>
+                    <option value="Telangana">Telangana</option>
+                    <option value="Maharashtra">Maharashtra</option>
+                    <option value="Punjab">Punjab</option>
+                    <option value="Haryana">Haryana</option>
+                    <option value="Uttar Pradesh">Uttar Pradesh</option>
+                    <option value="Madhya Pradesh">Madhya Pradesh</option>
+                    <option value="Gujarat">Gujarat</option>
+                    <option value="Rajasthan">Rajasthan</option>
+                    <option value="Bihar">Bihar</option>
+                    <option value="West Bengal">West Bengal</option>
+                    <option value="Kerala">Kerala</option>
+                    <option value="Odisha">Odisha</option>
+                  </select>
+                </div>
+                <div class="pa-field"><label for="paDistrict">District (auto-filled)</label><input id="paDistrict" class="dz-input" placeholder="e.g. Belagavi, Mysuru"></div>
+                <div class="pa-field pa-span2"><label for="paVillage">Village / Hobli (optional)</label><input id="paVillage" class="dz-input" placeholder="e.g. Gokak, Chikkodi"></div>
               </div>
             </div>
-            <div class="pa-field pa-span2"><label for="paNotes">Specific Questions / Advisory Requirements</label><textarea id="paNotes" class="dz-input" rows="2" placeholder="Specific questions, pest/weed observations, previous crop, or specific advice needed from the agricultural officer"></textarea></div>
-            <div class="pa-actions pa-span2"><button class="fd-btn primary" type="submit"><i class="fa-solid fa-calculator"></i> Generate Scientific Crop Advisory</button><small id="paSubmitNote" style="color:#64748b"></small></div>
+
+            <!-- Step 3: Soil & Water (Amber) -->
+            <div class="pa-v3-step step-amber">
+              <div class="pa-v3-step-h"><span class="pa-v3-step-num">3</span><b>Soil, Water &amp; Farm Size</b></div>
+              <div class="pa-form">
+                <div class="pa-field"><label for="paSoil">Soil Type *</label>
+                  <select id="paSoil" class="dz-input" required>
+                    <option value="">Choose soil type…</option>
+                  </select>
+                </div>
+                <div class="pa-field"><label for="paIrrigationMethod">How Do You Water? *</label>
+                  <select id="paIrrigationMethod" class="dz-input" required>
+                    <option value="Drip">Drip (saves most water)</option>
+                    <option value="Sprinkler">Sprinkler</option>
+                    <option value="Furrow">Furrow / Channel</option>
+                    <option value="Flood / basin" selected>Flood / Basin</option>
+                    <option value="Rain-fed">Rain only (no pump)</option>
+                  </select>
+                </div>
+                <div class="pa-field"><label for="paLandArea">Land Size *</label><input id="paLandArea" type="number" step="0.1" min="0.1" max="10000" value="1.0" class="dz-input" required></div>
+                <div class="pa-field"><label for="paLandAreaUnit">Unit *</label>
+                  <select id="paLandAreaUnit" class="dz-input">
+                    <option value="acres" selected>Acres</option>
+                    <option value="hectares">Hectares</option>
+                  </select>
+                </div>
+                <div class="pa-field pa-span2"><label>Water Sources * <small style="font-weight:500;color:#92400e">(select one or more options)</small></label>
+                  <div class="pa-ms" id="paWaterMulti">
+                    <button type="button" class="dz-input pa-ms-trigger" id="paWaterMultiBtn" aria-haspopup="listbox" aria-expanded="false">
+                      <span id="paWaterMultiLabel">Select water sources…</span>
+                      <i class="fa-solid fa-chevron-down pa-ms-arrow"></i>
+                    </button>
+                    <div class="pa-ms-menu" id="paWaterMultiMenu" role="listbox" aria-multiselectable="true" style="display:none">
+                      <div id="paWaterChecks" class="pa-ms-list"></div>
+                      <div class="pa-ms-foot">
+                        <small id="paWaterMultiCount">0 selected</small>
+                        <button type="button" class="fd-btn primary sm" id="paWaterMultiDone">Done</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 4: Soil Photos (Required) & Notes (Optional) -->
+            <div class="pa-v3-step step-purple" id="paStepPhotos">
+              <div class="pa-v3-step-h"><span class="pa-v3-step-num">4</span><b>Soil Photos <span style="color:#dc2626">*</span> <small style="font-weight:700;color:#b91c1c">(Both Required)</small> &amp; Question</b></div>
+              <div class="pa-form">
+                <div class="pa-field pa-span2"><label>Upload Both Soil Photos * <small style="font-weight:600;color:#6d28d9">(Photo 1 and Photo 2 are compulsory)</small></label>
+                  <div class="pa-soil-grid">
+                    <div class="pa-soil-slot" id="paSoilSlot1"><div class="pa-soil-prev" id="paSoilPrev1"><i class="fa-solid fa-mountain-sun"></i><span>Photo 1 *</span></div>
+                      <div class="pa-soil-btns"><button type="button" class="fd-btn ghost sm" onclick="document.getElementById('paSoilFile1').click()"><i class="fa-solid fa-upload"></i> Add Photo</button><button type="button" class="fd-btn ghost sm danger" id="paSoilRemove1" style="display:none" onclick="personalAdvisorySoilRemove(1)">Remove</button></div>
+                      <input type="file" id="paSoilFile1" accept="image/jpeg,image/png,image/webp" style="display:none"></div>
+                    <div class="pa-soil-slot" id="paSoilSlot2"><div class="pa-soil-prev" id="paSoilPrev2"><i class="fa-solid fa-mountain-sun"></i><span>Photo 2 *</span></div>
+                      <div class="pa-soil-btns"><button type="button" class="fd-btn ghost sm" onclick="document.getElementById('paSoilFile2').click()"><i class="fa-solid fa-upload"></i> Add Photo</button><button type="button" class="fd-btn ghost sm danger" id="paSoilRemove2" style="display:none" onclick="personalAdvisorySoilRemove(2)">Remove</button></div>
+                      <input type="file" id="paSoilFile2" accept="image/jpeg,image/png,image/webp" style="display:none"></div>
+                  </div>
+                </div>
+                <div class="pa-field pa-span2"><label for="paNotes">Any Problem or Question? (optional)</label><textarea id="paNotes" class="dz-input" rows="2" placeholder="Example: yellow leaves, weeds, low water, or ask the agriculture officer anything"></textarea></div>
+              </div>
+            </div>
+
+            <div class="pa-v3-submit-bar">
+              <button class="pa-v3-submit-btn" type="submit"><i class="fa-solid fa-check-circle"></i> Create My Crop Plan</button>
+              <small id="paSubmitNote" style="color:#475569;font-weight:600"></small>
+            </div>
           </form>
         </div>`;
   window.__paHistoryHtml = `
-        <div class="fd-panel" id="paHistorySection">
-          <div class="fd-panel-h">
-            <div class="ic" style="background:#f1f5f9;color:#334155"><i class="fa-solid fa-clock-rotate-left"></i></div>
+        <div class="pa-v3-card pa-v3-hist-sec" id="paHistorySection">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic indigo"><i class="fa-solid fa-clock-rotate-left"></i></span>
             <div>
-              <h3>Advisory History</h3>
-              <p style="margin:2px 0 0;color:#64748b;font-size:.82rem">Stored crop advisory requests for your farm, with real-time lifecycle tracking and officer guidance.</p>
+              <h3>My Saved Plans</h3>
+              <p>All your crop plans stay saved here — tap View to open anytime.</p>
             </div>
           </div>
           <div id="paHistorySummary" class="pa-history-summary" hidden></div>
           <div class="pa-history-bar">
             <div class="pa-search-wrap">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input id="paHistorySearch" class="dz-input" placeholder="Search crop, location, soil, water supply, ID, status…" autocomplete="off">
+              <input id="paHistorySearch" class="dz-input" placeholder="Search crop, village, soil…" autocomplete="off">
               <button type="button" id="paHistorySearchClear" class="pa-search-clear" title="Clear search" style="display:none"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="pa-history-filters">
-              <select id="paHistoryType" class="dz-input pa-history-filter" aria-label="Filter by advisory type">
+              <select id="paHistoryType" class="dz-input pa-history-filter" aria-label="Filter by crop type">
                 <option value="">All Crop Types</option>
                 <option value="new_crop">Start New Crop</option>
-                <option value="growing_crop">Already Growing Crop</option>
+                <option value="growing_crop">Already Growing</option>
               </select>
               <select id="paHistoryStatus" class="dz-input pa-history-filter" aria-label="Filter by status">
-                <option value="">All Statuses</option>
-                <option value="active">Active Advisories</option>
-                <option value="new">Submitted</option>
-                <option value="advisory_generated">Advisory Generated</option>
-                <option value="officer_assistance_requested">Officer Assistance Requested</option>
-                <option value="officer_responded">Officer Responded</option>
-                <option value="resolved">Completed</option>
+                <option value="">All Status</option>
+                <option value="active">Active</option>
+                <option value="new">Saved</option>
+                <option value="advisory_generated">Plan Ready</option>
+                <option value="officer_assistance_requested">Waiting for Officer</option>
+                <option value="officer_responded">Officer Replied</option>
+                <option value="resolved">Done</option>
               </select>
-              <button type="button" id="paHistoryResetBtn" class="fd-btn ghost sm pa-filter-reset" title="Reset all filters" style="display:none" onclick="personalAdvisoryResetHistorySearch()">
-                <i class="fa-solid fa-rotate-left"></i> Reset
+              <button type="button" id="paHistoryResetBtn" class="fd-btn ghost sm pa-filter-reset" title="Reset filters" style="display:none" onclick="personalAdvisoryResetHistorySearch()">
+                <i class="fa-solid fa-rotate-left"></i> Clear
               </button>
             </div>
           </div>
-          <div id="paHistory" class="fd-tablewrap"><p style="color:#64748b">Loading saved advisory history…</p></div>
+          <div id="paHistory" class="fd-tablewrap"><p style="color:#64748b">Loading saved plans…</p></div>
           <div id="paHistoryPager" class="pa-history-pager" hidden></div>
         </div>`;
   const paToken = () => {
@@ -219,7 +320,7 @@
     const start = document.getElementById("paStartDate");
     if (start && paState.mode !== "growing_crop") start.value = "";
     const title = document.getElementById("paFormTitle");
-    if (title) title.textContent = "Request an Advisory — " + window.__paModeLabel(paState.mode);
+    if (title) title.textContent = "Create a Crop Plan — " + window.__paModeLabel(paState.mode);
     const cardNew = document.getElementById("paModeNew");
     const cardGrowing = document.getElementById("paModeGrowing");
     if (cardNew) cardNew.classList.toggle("active", paState.mode === "new_crop");
@@ -236,36 +337,63 @@
     if (!host) return;
     const latest = board.advisories || [];
     const guidance = board.officer_guidance || [];
-    const satellite = (sourceStatus && sourceStatus.satellite) || {};
-    const cards = latest.length ? latest.map((item) => {
-      const next = (board.active_alerts || []).find((alert) => alert.advisory_id === item.id);
-      return `
-      <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin-bottom:8px">
-        <b>${paEsc(item.crop_name)}</b> <small>· ${paEsc(window.__paModeLabel(item.advisory_type))}</small><br>
-        <small>${paEsc(item.location_name)} · ${paEsc(paFmt(item.created_at))}</small><br>
-        <small>Stage: ${paEsc(item.calculated_stage || item.reported_crop_stage || "not determined")} · ${paEsc(window.__paWorkflowLabel(item.workflow_status))}</small>
-        ${item.farmer_question ? `<p style="margin:5px 0;font-size:.84rem">Question: ${paEsc(item.farmer_question)}</p>` : ""}
-        <small>${next ? `Next attention: ${paEsc(next.title)}${next.expected_date ? ` · ${paEsc(next.expected_date)}` : ""}` : "No verified dated crop activity is configured for this record."}</small>
-        <button class="fd-btn ghost sm" style="margin-top:6px" onclick="personalAdvisoryShowDetail(${item.id})">Open advisory</button>
-      </div>`;}).join("") : `<p style="color:#64748b">No advisory requests yet. Choose a mode above and save your first request.</p>`;
-    const officer = guidance.length ? `<div style="margin-top:10px"><b>Latest officer guidance</b>${guidance.slice(0, 2).map((g) => `<p style="margin:6px 0;font-size:.86rem;color:#334155"><b>${paEsc(g.guidance_type)}</b> — ${paEsc((g.content || "").slice(0, 120))}</p>`).join("")}</div>` : "";
-    const source = (satellite.status === "not_configured" || satellite.status === "unavailable")
-      ? "Satellite data is not configured, so none is used in these records."
-      : `Satellite provider: ${paEsc(satellite.provider || "none")} · ${paEsc(satellite.status || "unknown")}.`;
-    const ruleEngine = board.rule_engine || {};
-    const boardAlerts = ruleEngine.alerts || [];
-    const boardAlertText = boardAlerts.length
-      ? boardAlerts.map((entry) => `Request #${entry.advisory_id}: ` + entry.alerts.map((alert) => `${alert.title} (${alert.severity})`).join("; ")).join(" | ")
-      : (ruleEngine.message || "No timing flags from stored forecasts.");
-    // Persistent alerts for this farmer, straight from advisory_alerts.
     const active = board.active_alerts || [];
-    const openAlerts = active.length
-      ? `<div style="margin-top:12px"><b><i class="fa-solid fa-bell" style="color:#b45309"></i> ${active.length} active alert${active.length === 1 ? "" : "s"}</b>
-          <ul style="margin:8px 0 0;padding-left:20px;display:grid;gap:6px">${active.slice(0, 6).map((x) => `<li style="font-size:.85rem"><span class="fd-chip ${{ urgent: "red", high: "red", watch: "amber", info: "blue" }[x.severity] || "blue"}">${paEsc(x.severity)}</span> <b>${paEsc(x.title)}</b><br><small style="color:#64748b">${paEsc(x.crop_name || "")} · ${paEsc(x.location_name || "")}${x.expected_date ? " · " + paEsc(x.expected_date) : ""} · ${paEsc(x.status)}</small>
-            <button class="fd-btn ghost sm" onclick="personalAdvisoryShowDetail(${x.advisory_id})">Open</button></li>`).join("")}</ul>
-          ${active.length > 6 ? `<small style="color:#64748b">+${active.length - 6} more</small>` : ""}</div>`
-      : `<div style="margin-top:12px"><b><i class="fa-solid fa-circle-check" style="color:#15803d"></i> No active alerts</b><p style="margin:4px 0 0;font-size:.82rem;color:#64748b">Upcoming activities and weather-sensitive warnings appear here automatically.</p></div>`;
-    host.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px"><div>${cards}</div><div style="padding:12px;border-radius:10px;background:#fffbeb"><strong><i class="fa-solid fa-circle-info"></i> Evidence status</strong><p style="margin:8px 0;color:#475569;font-size:.86rem">${source}</p><p style="margin:0;color:#475569;font-size:.86rem">${paEsc(boardAlertText)}</p>${openAlerts}</div></div>${officer}`;
+
+    const cards = latest.length ? latest.slice(0, 4).map((item) => {
+      const next = active.find((alert) => alert.advisory_id === item.id);
+      const isGrow = item.advisory_type === "growing_crop";
+      return `
+      <div class="pa-v3-mini-card ${isGrow ? "grow" : "new"}">
+        <div class="pa-v3-mini-top">
+          <div>
+            <b>${paEsc(item.crop_name)}</b>
+            <small>${paEsc(item.location_name)}</small>
+          </div>
+          <span class="fd-chip ${window.__paWorkflowChip(item.workflow_status)}">${paEsc(window.__paWorkflowLabel(item.workflow_status))}</span>
+        </div>
+        <div class="pa-v3-mini-meta">
+          <span><i class="fa-solid ${isGrow ? "fa-wheat-awn" : "fa-sprout"}"></i> ${paEsc(window.__paModeLabel(item.advisory_type))}</span>
+          <span><i class="fa-solid fa-layer-group"></i> ${paEsc(item.calculated_stage || item.reported_crop_stage || "Planning")}</span>
+        </div>
+        ${next ? `<div class="pa-v3-mini-alert"><i class="fa-solid fa-bell"></i> ${paEsc(next.title)}${next.expected_date ? ` (${paEsc(next.expected_date)})` : ""}</div>` : ""}
+        <button type="button" class="pa-v3-open-btn" onclick="personalAdvisoryShowDetail(${item.id})">Open Plan <i class="fa-solid fa-arrow-right"></i></button>
+      </div>`;
+    }).join("") : `
+      <div class="pa-v3-empty-inline">
+        <i class="fa-solid fa-seedling"></i>
+        <div><b>No crop plans yet</b><small>Fill the form below to make your first easy plan.</small></div>
+      </div>`;
+
+    const alertsBox = active.length ? `
+      <div class="pa-v3-alert-box has-alerts">
+        <div class="pa-v3-alert-h"><i class="fa-solid fa-bell"></i> <b>${active.length} Important Update${active.length === 1 ? "" : "s"}</b></div>
+        <div class="pa-v3-alert-list">
+          ${active.slice(0, 4).map((x) => `
+            <div class="pa-v3-alert-row">
+              <div>
+                <span class="fd-chip ${{ urgent: "red", high: "red", watch: "amber", info: "blue" }[x.severity] || "amber"}">${paEsc(x.severity)}</span>
+                <b>${paEsc(x.title)}</b>
+                <small>${paEsc(x.crop_name || "")}${x.expected_date ? " · " + paEsc(x.expected_date) : ""}</small>
+              </div>
+              <button type="button" class="fd-btn ghost sm" onclick="personalAdvisoryShowDetail(${x.advisory_id})">View</button>
+            </div>`).join("")}
+        </div>
+      </div>` : `
+      <div class="pa-v3-alert-box all-good">
+        <div class="pa-v3-alert-h"><i class="fa-solid fa-circle-check"></i> <b>All Good Right Now</b></div>
+        <p>No urgent warnings for your crops. Any rain or care reminder will show up here automatically.</p>
+      </div>`;
+
+    const officerHtml = guidance.length ? `
+      <div class="pa-v3-officer-strip">
+        <i class="fa-solid fa-user-doctor"></i>
+        <div>
+          <b>Latest Officer Note</b>
+          <p>${paEsc((guidance[0].content || "").slice(0, 140))}</p>
+        </div>
+      </div>` : "";
+
+    host.innerHTML = `<div class="pa-v3-board-grid"><div class="pa-v3-mini-grid">${cards}</div>${alertsBox}</div>${officerHtml}`;
   }
   function cropCell(a) {
     const soil = (a.soil_type || "").trim() || "Soil not set";
@@ -325,9 +453,10 @@
     return `<span class="pa-guidance-btn is-zero" title="No officer guidance yet">0</span>`;
   }
   function actionCell(a) {
+    const canEdit = typeof window.personalAdvisoryOpenEditModal === "function";
     return `<div style="display:flex;gap:6px;align-items:center">
-      <button type="button" class="fd-btn ghost sm pa-view-action" title="View complete report for request #${a.id}" onclick="personalAdvisoryShowDetail(${a.id})"><i class="fa-solid fa-eye"></i> View</button>
-      <button type="button" class="fd-btn ghost sm" title="Edit crop details for request #${a.id}" onclick="event.stopPropagation();personalAdvisoryOpenEditModal(${a.id})"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+      <button type="button" class="fd-btn primary sm pa-view-action" title="Open plan #${a.id}" onclick="personalAdvisoryShowDetail(${a.id})"><i class="fa-solid fa-eye"></i> Open</button>
+      ${canEdit ? `<button type="button" class="fd-btn ghost sm" title="Edit #${a.id}" onclick="event.stopPropagation();personalAdvisoryOpenEditModal(${a.id})"><i class="fa-solid fa-pen-to-square"></i> Edit</button>` : ""}
     </div>`;
   }
   function renderHistorySummary(summary) {
@@ -337,10 +466,10 @@
     host.hidden = false;
     const currentStatus = (window.__paState && window.__paState.history && window.__paState.history.status) || "";
     const items = [
-      { key: "", label: "Total Advisories", value: summary.total || 0, icon: "fa-layer-group", colorClass: "c-total" },
-      { key: "active", label: "Active Advisories", value: summary.active || 0, icon: "fa-seedling", colorClass: "c-active" },
-      { key: "resolved", label: "Completed Advisories", value: summary.completed || 0, icon: "fa-circle-check", colorClass: "c-completed" },
-      { key: "pending", label: "Pending / Processing", value: summary.pending || 0, icon: "fa-hourglass-half", colorClass: "c-pending" },
+      { key: "", label: "All Plans", value: summary.total || 0, icon: "fa-layer-group", colorClass: "c-total" },
+      { key: "active", label: "Active", value: summary.active || 0, icon: "fa-seedling", colorClass: "c-active" },
+      { key: "resolved", label: "Done", value: summary.completed || 0, icon: "fa-circle-check", colorClass: "c-completed" },
+      { key: "pending", label: "Waiting", value: summary.pending || 0, icon: "fa-hourglass-half", colorClass: "c-pending" },
     ];
     host.innerHTML = items.map((item) => {
       const isSelected = (item.key === "" && !currentStatus && !window.__paState.history.q && !window.__paState.history.type) ||
@@ -402,7 +531,7 @@
         host.innerHTML = `<div class="fd-empty pa-empty-state">
           <div class="ei"><i class="fa-solid fa-clipboard-list"></i></div>
           <h4>No advisory requests yet</h4>
-          <p>You have not created a Personal Farmer Advisory request yet. Saved requests stay in this history after refresh or logout.</p>
+          <p>You have not created an advisory plan yet. Saved requests stay in this history after refresh or logout.</p>
           <button type="button" class="fd-btn primary sm" style="margin-top:12px" onclick="personalAdvisoryFocusCreate()"><i class="fa-solid fa-plus"></i> Create New Advisory</button>
         </div>`;
       }
@@ -549,12 +678,14 @@
       }
       const waterChecks = document.getElementById("paWaterChecks");
       if (waterChecks) {
-        waterChecks.innerHTML = paState.options.water_supply_types.map((w, idx) => `
-          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;cursor:pointer;background:#f8fafc;padding:5px 8px;border-radius:6px;border:1px solid #e2e8f0">
-            <input type="checkbox" name="paWaterOption" value="${paEsc(w)}" style="cursor:pointer">
+        waterChecks.innerHTML = paState.options.water_supply_types.map((w) => `
+          <label class="pa-ms-opt">
+            <input type="checkbox" name="paWaterOption" value="${paEsc(w)}">
             <span>${paEsc(w)}</span>
           </label>
         `).join("");
+        if (typeof window.__paBindWaterMulti === "function") window.__paBindWaterMulti();
+        if (typeof window.__paUpdateWaterMulti === "function") window.__paUpdateWaterMulti();
       }
       const crops = [...new Set((history.data.advisories || []).map((a) => a.crop_name).filter(Boolean))];
       const cropList = document.getElementById("paCropOptions");
@@ -753,6 +884,8 @@
         if (!/^image\/(jpeg|png|webp)$/.test(picked.type)) { if (typeof toast === "function") toast("error", "Soil photos must be JPG, PNG, or WEBP."); file.value = ""; return; }
         if (picked.size > 8 * 1024 * 1024) { if (typeof toast === "function") toast("error", "Soil photos must be under 8 MB."); file.value = ""; return; }
         paState.soilFiles[slot] = picked;
+        const slotEl = document.getElementById("paSoilSlot" + slot);
+        if (slotEl) slotEl.classList.remove("is-missing");
         const prev = document.getElementById("paSoilPrev" + slot);
         if (prev) { prev.innerHTML = ""; const img = document.createElement("img"); img.alt = "Soil Photo " + slot; img.src = URL.createObjectURL(picked); prev.appendChild(img); }
         const rm = document.getElementById("paSoilRemove" + slot);
@@ -761,12 +894,77 @@
     });
   }
   window.__paBindSoil = bindSoilInputs;
+
+  function updateWaterMultiLabel() {
+    const lbl = document.getElementById("paWaterMultiLabel");
+    const cnt = document.getElementById("paWaterMultiCount");
+    const wrap = document.getElementById("paWaterMulti");
+    const selected = Array.from(document.querySelectorAll("input[name='paWaterOption']:checked")).map((cb) => cb.value);
+    if (lbl) {
+      if (!selected.length) {
+        lbl.textContent = "Select water sources…";
+        lbl.classList.add("is-placeholder");
+      } else if (selected.length <= 2) {
+        lbl.textContent = selected.join(", ");
+        lbl.classList.remove("is-placeholder");
+      } else {
+        lbl.textContent = `${selected.length} selected (${selected.slice(0, 2).join(", ")}…)`;
+        lbl.classList.remove("is-placeholder");
+      }
+    }
+    if (cnt) cnt.textContent = `${selected.length} selected`;
+    if (wrap && selected.length) wrap.classList.remove("is-missing");
+  }
+  window.__paUpdateWaterMulti = updateWaterMultiLabel;
+
+  function bindWaterMulti() {
+    const wrap = document.getElementById("paWaterMulti");
+    const btn = document.getElementById("paWaterMultiBtn");
+    const menu = document.getElementById("paWaterMultiMenu");
+    const doneBtn = document.getElementById("paWaterMultiDone");
+    const checksHost = document.getElementById("paWaterChecks");
+    if (!wrap || !btn || !menu) return;
+
+    const setOpen = (open) => {
+      menu.style.display = open ? "block" : "none";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      wrap.classList.toggle("is-open", open);
+    };
+
+    if (!btn.dataset.bound) {
+      btn.dataset.bound = "true";
+      btn.addEventListener("click", () => setOpen(menu.style.display === "none"));
+    }
+    if (doneBtn && !doneBtn.dataset.bound) {
+      doneBtn.dataset.bound = "true";
+      doneBtn.addEventListener("click", () => setOpen(false));
+    }
+    if (checksHost && !checksHost.dataset.bound) {
+      checksHost.dataset.bound = "true";
+      checksHost.addEventListener("change", updateWaterMultiLabel);
+    }
+    if (!document.body.dataset.paMsOutsideBound) {
+      document.body.dataset.paMsOutsideBound = "true";
+      document.addEventListener("click", (e) => {
+        const w = document.getElementById("paWaterMulti");
+        const m = document.getElementById("paWaterMultiMenu");
+        const b = document.getElementById("paWaterMultiBtn");
+        if (w && m && !w.contains(e.target)) {
+          m.style.display = "none";
+          w.classList.remove("is-open");
+          if (b) b.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+  }
+  window.__paBindWaterMulti = bindWaterMulti;
+
   window.personalAdvisorySoilRemove = function (slot) {
     paState.soilFiles[slot] = null;
     const file = document.getElementById("paSoilFile" + slot);
     if (file) file.value = "";
     const prev = document.getElementById("paSoilPrev" + slot);
-    if (prev) prev.innerHTML = `<i class="fa-solid fa-mountain-sun"></i><span>Soil Photo ${slot}</span>`;
+    if (prev) prev.innerHTML = `<i class="fa-solid fa-mountain-sun"></i><span>Photo ${slot} *</span>`;
     const rm = document.getElementById("paSoilRemove" + slot);
     if (rm) rm.style.display = "none";
   };
@@ -854,6 +1052,28 @@
         if (note) note.textContent = "Please select a soil type.";
         return;
       }
+      if (!checkedWaters.length) {
+        const wWrap = document.getElementById("paWaterMulti");
+        const wMenu = document.getElementById("paWaterMultiMenu");
+        const wBtn = document.getElementById("paWaterMultiBtn");
+        if (wWrap) { wWrap.classList.add("is-missing", "is-open"); wWrap.scrollIntoView({ behavior: "smooth", block: "center" }); }
+        if (wMenu) wMenu.style.display = "block";
+        if (wBtn) wBtn.setAttribute("aria-expanded", "true");
+        if (note) note.textContent = "Please select at least one water source.";
+        if (typeof toast === "function") toast("error", "Please select at least one water source.");
+        return;
+      }
+      if (!paState.soilFiles[1] || !paState.soilFiles[2]) {
+        const s1 = document.getElementById("paSoilSlot1");
+        const s2 = document.getElementById("paSoilSlot2");
+        if (s1) s1.classList.toggle("is-missing", !paState.soilFiles[1]);
+        if (s2) s2.classList.toggle("is-missing", !paState.soilFiles[2]);
+        const stepEl = document.getElementById("paStepPhotos");
+        if (stepEl) stepEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (note) note.textContent = "Please upload both Soil Photo 1 and Soil Photo 2 (required).";
+        if (typeof toast === "function") toast("error", "Please upload both Soil Photo 1 and Soil Photo 2.");
+        return;
+      }
       if (paState.mode === "growing_crop" && !startDate) {
         if (note) note.textContent = "Crop start date is required for an already-growing crop.";
         return;
@@ -897,15 +1117,20 @@
         soilUploadsOk = await window.__paUploadSoil(advisoryId, note);
       }
       form.reset();
+      if (typeof window.__paUpdateWaterMulti === "function") window.__paUpdateWaterMulti();
+      const s1 = document.getElementById("paSoilSlot1");
+      const s2 = document.getElementById("paSoilSlot2");
+      if (s1) s1.classList.remove("is-missing");
+      if (s2) s2.classList.remove("is-missing");
       paState.location = null;
       paState.soilFiles = { 1: null, 2: null };
       window.personalAdvisorySoilRemove(1);
       window.personalAdvisorySoilRemove(2);
       const hint = document.getElementById("paLocHint");
-      if (hint) hint.textContent = "Pick a result — coordinates resolve automatically.";
+      if (hint) hint.textContent = "Tap your place from the list — weather loads automatically.";
       if (note) note.textContent = soilUploadsOk
-        ? "Saved. Your advisory history has been refreshed."
-        : "Advisory saved. One or more soil photos could not be stored; details are open below.";
+        ? "Plan saved! Opening your crop plan…"
+        : "Plan saved (photo could not upload). Opening your plan…";
       if (typeof toast === "function") toast("success", "Advisory request saved.");
       if (advisoryId) {
         const savedAdvisory = result.data.advisory;
@@ -1021,94 +1246,74 @@
     window.personalAdvisoryShowDetail(advisoryId);
   };
 
-  // 1. Recommended Start Window Panel (Start New Crop)
+  // 1. Best Time to Sow Panel (Green)
   function recommendedStartWindowPanel(a, lc) {
     const rsw = (lc && lc.recommended_start_window) || {};
     if (!rsw.available) {
       return `
-        <div class="fd-panel" style="margin-top:14px;border-left:4px solid #f59e0b">
-          <div class="fd-panel-h">
-            <div class="ic" style="background:#fef3c7;color:#b45309"><i class="fa-solid fa-calendar-xmark"></i></div>
-            <div><h3>Recommended Crop Start Date &amp; Window</h3><small style="color:#64748b">Verified crop calendar</small></div>
+        <div class="pa-v3-card pa-v3-sec-amber">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic amber"><i class="fa-solid fa-calendar-xmark"></i></span>
+            <div><h3>Best Time to Sow</h3><p>Check local season guidance</p></div>
           </div>
-          <p style="color:#64748b;margin:8px 0">${paEsc(rsw.message || "No verified seasonal calendar is configured for this crop.")}</p>
+          <p style="color:#78350f;margin:0">${paEsc(rsw.message || "No seasonal sowing date is listed for this crop yet.")}</p>
         </div>`;
     }
 
     const win = rsw.recommended_window || {};
     const isOpen = win.is_open_now;
     const badge = isOpen
-      ? `<span class="fd-chip green"><i class="fa-solid fa-door-open"></i> Sowing Window Open Now</span>`
-      : `<span class="fd-chip amber"><i class="fa-solid fa-hourglass-start"></i> Recommended Start in ${win.days_until_start} days</span>`;
+      ? `<span class="fd-chip green"><i class="fa-solid fa-circle-check"></i> Good Time Now</span>`
+      : `<span class="fd-chip amber"><i class="fa-solid fa-hourglass-start"></i> Starts in ${win.days_until_start} days</span>`;
 
     const soilMatch = rsw.soil_suitability || {};
     const todayStr = new Date().toISOString().slice(0, 10);
     const bestStartDate = win.from_date || "—";
 
     return `
-      <div class="fd-panel" style="margin-top:14px;border-left:4px solid #10b981;background:linear-gradient(180deg,#ffffff 0%,#f0fdf4 100%)">
-        <div class="fd-panel-h">
-          <div class="ic" style="background:#dcfce7;color:#15803d"><i class="fa-solid fa-calendar-check"></i></div>
+      <div class="pa-v3-card pa-v3-sec-green">
+        <div class="pa-v3-card-h">
+          <span class="pa-v3-ic green"><i class="fa-solid fa-calendar-check"></i></span>
           <div>
-            <h3 style="color:#065f46">Best Recommended Crop Start Date: ${paEsc(bestStartDate)}</h3>
-            <small style="color:#64748b">Verified Agricultural Crop Calendar &amp; Agro-Climatic Planning Window</small>
+            <h3>Best Time to Sow: ${paEsc(bestStartDate)}</h3>
+            <p>${paEsc(rsw.season_name)} season · Window: ${paEsc(win.from_date)} to ${paEsc(win.to_date)}</p>
           </div>
           <div style="margin-left:auto">${badge}</div>
         </div>
-
-        <div class="pa-metrics" style="margin:14px 0">
-          <div class="pa-metric"><span>Recommended Start Date</span><b style="color:#15803d">${paEsc(bestStartDate)}</b></div>
-          <div class="pa-metric"><span>Optimal Cultivation Window</span><b>${paEsc(win.from_date)} → ${paEsc(win.to_date)}</b></div>
-          <div class="pa-metric"><span>Crop Season</span><b>${paEsc(rsw.season_name)}</b></div>
-          <div class="pa-metric"><span>Window Status</span><b>${isOpen ? "Active Now" : "Starts in " + win.days_until_start + " days"}</b></div>
-          <div class="pa-metric"><span>Soil Compatibility</span><b>${soilMatch.compatible ? "Compatible" : "Conditioning Recommended"}</b></div>
+        <div class="pa-v3-metrics green">
+          <div class="pa-v3-metric"><span>Best Start</span><b>${paEsc(bestStartDate)}</b></div>
+          <div class="pa-v3-metric"><span>Season</span><b>${paEsc(rsw.season_name)}</b></div>
+          <div class="pa-v3-metric"><span>Soil Fit</span><b>${soilMatch.compatible ? "Good Match" : "Add Compost"}</b></div>
+          <div class="pa-v3-metric"><span>Window</span><b>${isOpen ? "Open Now" : `In ${win.days_until_start} days`}</b></div>
         </div>
-
-        <!-- Why This Date? (Agronomic Rationale) -->
-        <div style="background:#ffffff;border:1px solid #86efac;border-radius:10px;padding:12px 16px;margin:12px 0">
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-            <i class="fa-solid fa-circle-question" style="color:#15803d"></i>
-            <b style="color:#166534;font-size:.9rem">Why this date is suitable for your crop and location:</b>
-          </div>
-          <p style="margin:0;font-size:.87rem;color:#1e293b;line-height:1.5">${paEsc(rsw.agronomic_rationale)}</p>
-          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:.83rem;color:#475569">
-            <b>Soil &amp; Water Suitability:</b> ${paEsc(soilMatch.note)} ${paEsc(rsw.water_management_note || "")}
-          </div>
+        <div class="pa-v3-tip-box green">
+          <b><i class="fa-solid fa-lightbulb"></i> Why this date works:</b>
+          <p>${paEsc(rsw.agronomic_rationale)}</p>
+          <small>${paEsc(soilMatch.note || "")} ${paEsc(rsw.water_management_note || "")}</small>
         </div>
-
-        <!-- Planning Reference Notice -->
-        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:.82rem;color:#334155">
-          <i class="fa-solid fa-compass" style="color:#0284c7"></i> <b>Planning Reference:</b>
-          This advisory automatically uses <b>${paEsc(bestStartDate)}</b> as your <b>Planned Start date</b>. The full stage timeline, calendar milestones, and operational activities below are calculated from this reference date.
-        </div>
-
-        <!-- Confirm Actual Sowing Date -->
-        <div style="padding:14px;border-radius:12px;background:#ffffff;border:1px solid #bbf7d0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div class="pa-v3-sowed-bar">
           <div>
-            <b style="color:#166534;display:block;font-size:.9rem"><i class="fa-solid fa-seedling"></i> Have you already planted this crop?</b>
-            <small style="color:#64748b">Record your actual field sowing date to switch from planning mode to active Day 0 crop monitoring.</small>
+            <b><i class="fa-solid fa-seedling"></i> Already planted this crop?</b>
+            <small>Save your real sowing date to track daily progress.</small>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <input type="date" id="paRecordSowingInput" class="dz-input" value="${todayStr}" style="height:36px;font-size:.85rem">
-            <button type="button" class="fd-btn primary sm" onclick="personalAdvisoryRecordSowingDate(${a.id})"><i class="fa-solid fa-check"></i> Record Sowing Date</button>
+            <button type="button" class="fd-btn primary sm" onclick="personalAdvisoryRecordSowingDate(${a.id})"><i class="fa-solid fa-check"></i> Save Date</button>
           </div>
         </div>
-        <small style="display:block;margin-top:8px;color:#64748b;font-size:.76rem">
-          <b>Reference Citation:</b> ${paEsc(rsw.source)} (${paEsc(rsw.citation_basis)}) · <a href="https://icar.org.in" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:underline">icar.org.in <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:.68rem"></i></a>
-        </small>
       </div>`;
   }
 
-  // 2. Weather Impact on Crop Activities Panel
+  // 2. Weather Warnings Panel (Orange/Amber)
   function weatherImpactsPanel(impacts) {
     if (!impacts || !impacts.length) {
       return `
-        <div class="fd-panel" style="margin-top:14px">
-          <div class="fd-panel-h">
-            <div class="ic" style="background:#e0f2fe;color:#0369a1"><i class="fa-solid fa-cloud-bolt"></i></div>
-            <div><h3>Weather Impact on Crop Operations</h3><small style="color:#64748b">Operational conflict evaluation</small></div>
+        <div class="pa-v3-card pa-v3-sec-orange">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic orange"><i class="fa-solid fa-cloud-sun"></i></span>
+            <div><h3>Weather Care &amp; Warnings</h3><p>Rain, wind &amp; spraying safety</p></div>
           </div>
-          <p style="color:#15803d;margin:8px 0"><i class="fa-solid fa-circle-check"></i> No immediate weather conflicts detected for spraying, irrigation, or topdressing operations.</p>
+          <p class="pa-v3-ok-line"><i class="fa-solid fa-circle-check"></i> Safe weather right now — no clash for watering, fertilizer, or spraying.</p>
         </div>`;
     }
 
@@ -1119,90 +1324,83 @@
           <span class="fd-chip ${imp.severity === "high" ? "red" : "amber"}">${paEsc(imp.severity)}</span>
         </div>
         <p>${paEsc(imp.message)}</p>
-        <div class="pa-impact-act"><i class="fa-solid fa-hand-point-right"></i> <b>Recommended Action:</b> ${paEsc(imp.action)}</div>
+        <div class="pa-impact-act"><i class="fa-solid fa-hand-point-right"></i> <b>What to do:</b> ${paEsc(imp.action)}</div>
       </div>
     `).join("");
 
     return `
-      <div class="fd-panel" style="margin-top:14px;border-left:4px solid #f59e0b">
-        <div class="fd-panel-h">
-          <div class="ic" style="background:#fef3c7;color:#b45309"><i class="fa-solid fa-triangle-exclamation"></i></div>
-          <div>
-            <h3>Weather Impact on Field Activities</h3>
-            <small style="color:#64748b">Automated conflict analysis (Rain vs. Irrigation / Fertilizer, Wind vs. Spraying)</small>
-          </div>
+      <div class="pa-v3-card pa-v3-sec-orange">
+        <div class="pa-v3-card-h">
+          <span class="pa-v3-ic orange"><i class="fa-solid fa-triangle-exclamation"></i></span>
+          <div><h3>Weather Warnings for Your Farm</h3><p>Check before watering or spraying</p></div>
         </div>
         <div class="pa-impact-grid">${cards}</div>
       </div>`;
   }
 
-  // 3. Fertilizer & Nutrient Management Schedule Panel
+  // 3. Fertilizer Schedule Panel (Emerald Green)
   function nutrientSchedulePanel(fert) {
     if (!fert || !fert.available) {
       return `
-        <div class="fd-panel" style="margin-top:14px">
-          <div class="fd-panel-h">
-            <div class="ic" style="background:#f1f5f9;color:#475569"><i class="fa-solid fa-vial"></i></div>
-            <div><h3>Fertilizer &amp; Nutrient Management</h3><small style="color:#64748b">ICAR Packages of Practices</small></div>
+        <div class="pa-v3-card pa-v3-sec-green">
+          <div class="pa-v3-card-h">
+            <span class="pa-v3-ic green"><i class="fa-solid fa-flask-vial"></i></span>
+            <div><h3>Fertilizer Schedule</h3><p>When to feed your crop</p></div>
           </div>
-          <p style="color:#64748b;margin:8px 0">${paEsc((fert && fert.message) || "No verified nutrient reference is currently configured for this crop.")} Visit the Fertilizer Guide section or consult your local extension office.</p>
+          <p style="color:#475569;margin:0">${paEsc((fert && fert.message) || "No fixed fertilizer plan is saved for this crop yet.")} Open the Fertilizer &amp; Treatment Guide for quick help.</p>
         </div>`;
     }
 
     const gen = fert.general_requirement || {};
     const stages = (fert.stages || []).map((st) => `
       <div class="pa-fert-card ${st.status === "current" ? "current" : ""}">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <b style="color:#0f172a;font-size:.9rem">${paEsc(st.stage)}</b>
-          ${st.status === "current" ? `<span class="fd-chip blue">Active Stage</span>` : `<small style="color:#64748b">${paEsc(st.timing)}</small>`}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <b style="color:#14532d;font-size:.92rem">${paEsc(st.stage)}</b>
+          ${st.status === "current" ? `<span class="fd-chip green">Do Now</span>` : `<small style="color:#64748b">${paEsc(st.timing)}</small>`}
         </div>
         <div class="pa-fert-npk">
           <span class="pa-npk-badge pa-npk-n">N: ${paEsc(st.N)} kg/ha</span>
           <span class="pa-npk-badge pa-npk-p">P: ${paEsc(st.P)} kg/ha</span>
           <span class="pa-npk-badge pa-npk-k">K: ${paEsc(st.K)} kg/ha</span>
         </div>
-        <p style="margin:2px 0;font-size:.82rem;color:#334155">${paEsc(st.remarks)}</p>
+        <p style="margin:2px 0;font-size:.84rem;color:#334155">${paEsc(st.remarks)}</p>
       </div>
     `).join("");
 
     return `
-      <div class="fd-panel" style="margin-top:14px;border-left:4px solid #16a34a">
-        <div class="fd-panel-h">
-          <div class="ic" style="background:#dcfce7;color:#15803d"><i class="fa-solid fa-flask-vial"></i></div>
+      <div class="pa-v3-card pa-v3-sec-green">
+        <div class="pa-v3-card-h">
+          <span class="pa-v3-ic green"><i class="fa-solid fa-flask-vial"></i></span>
           <div>
-            <h3>Fertilizer &amp; Nutrient Management Schedule</h3>
-            <small style="color:#64748b">Curated ICAR Reference · General requirement: N:${paEsc(gen.N || 0)} P:${paEsc(gen.P || 0)} K:${paEsc(gen.K || 0)} ${paEsc(gen.unit || "kg/ha")}</small>
+            <h3>Fertilizer Plan</h3>
+            <p>Total guide: N ${paEsc(gen.N || 0)} · P ${paEsc(gen.P || 0)} · K ${paEsc(gen.K || 0)} ${paEsc(gen.unit || "kg/ha")}</p>
           </div>
         </div>
-        
         <div class="pa-fert-grid">${stages}</div>
-        
-        <div style="background:#f8fafc;border-radius:10px;padding:12px;margin-top:10px;font-size:.83rem;color:#334155;display:grid;gap:6px">
-          <div><b>Organic Alternatives:</b> ${paEsc(fert.organic_alternatives || "FYM / Biofertilizers as per GAP.")}</div>
-          ${fert.notes ? `<div><b>Agronomic Notes:</b> ${paEsc(fert.notes)}</div>` : ""}
-          ${fert.caution ? `<div style="color:#b45309"><b>Caution:</b> ${paEsc(fert.caution)}</div>` : ""}
-          <div style="color:#64748b;font-size:.76rem;margin-top:4px"><b>Source:</b> ${paEsc(fert.source)}</div>
+        <div class="pa-v3-tip-box green" style="margin-top:10px">
+          <div><b>Natural option:</b> ${paEsc(fert.organic_alternatives || "Farmyard manure / compost")}</div>
+          ${fert.caution ? `<div style="color:#b45309;margin-top:4px"><b>Tip:</b> ${paEsc(fert.caution)}</div>` : ""}
         </div>
       </div>`;
   }
 
-  // 4. Preventive Disease & Pest Risk Monitoring Panel
+  // 4. Pest & Disease Check Panel (Rose/Red)
   function diseaseRiskPanel(alerts, cropName) {
     const diseaseAlerts = (alerts || []).filter((a) => a.category === "disease_monitoring" || a.event_type === "disease_monitoring");
     const head = `
-      <div class="fd-panel-h">
-        <div class="ic" style="background:#fee2e2;color:#b91c1c"><i class="fa-solid fa-shield-virus"></i></div>
+      <div class="pa-v3-card-h">
+        <span class="pa-v3-ic rose"><i class="fa-solid fa-shield-virus"></i></span>
         <div>
-          <h3>Preventive Crop Health &amp; Pest Monitoring</h3>
-          <small style="color:#64748b">Verified agro-meteorological risk signals (No fabricated diagnoses)</small>
+          <h3>Pest &amp; Disease Check</h3>
+          <p>Quick warning based on weather</p>
         </div>
-        <a href="#disease" onclick="navigate('disease')" class="fd-btn ghost sm" style="margin-left:auto"><i class="fa-solid fa-camera"></i> Open Disease Detection</a>
+        <a href="#disease" onclick="navigate('disease')" class="fd-btn ghost sm" style="margin-left:auto"><i class="fa-solid fa-camera"></i> Scan Leaf</a>
       </div>`;
 
     if (!diseaseAlerts.length) {
       return `
-        <div class="fd-panel" style="margin-top:14px">${head}
-          <p style="color:#15803d;margin:8px 0"><i class="fa-solid fa-circle-check"></i> Current environmental parameters (humidity and canopy temperature) do not meet epidemic thresholds for major monitored foliar pathogens in ${paEsc(cropName)}. Continue routine weekly field scouting.</p>
+        <div class="pa-v3-card pa-v3-sec-rose">${head}
+          <p class="pa-v3-ok-line"><i class="fa-solid fa-circle-check"></i> Low disease risk for ${paEsc(cropName)} right now. Keep checking leaves once a week.</p>
         </div>`;
     }
 
@@ -1210,22 +1408,20 @@
       const ev = d.source_evidence || d.evidence || {};
       const t = ev.treatment_info || {};
       return `
-        <div class="pa-guidance" style="border-left:4px solid #ef4444;background:#fffafa;margin-top:10px">
+        <div class="pa-v3-risk-box">
           <div class="pa-guidance-h">
-            <b style="color:#991b1b">${paEsc(d.title)}</b>
-            <span class="fd-chip red">Risk Signal</span>
+            <b>${paEsc(d.title)}</b>
+            <span class="fd-chip red">Watch Out</span>
           </div>
-          <p style="margin:6px 0;font-size:.85rem;color:#334155">${paEsc(d.message)}</p>
-          <div style="background:#ffffff;border:1px solid #fed7aa;border-radius:8px;padding:10px;margin-top:6px;font-size:.82rem">
-            <b>Verified Agronomic Measures:</b>
-            <p style="margin:4px 0">${paEsc(t.product_name ? `Approved Protectant Option: ${t.product_name}` : "Cultural management and drainage clearing.")}</p>
-            ${t.cultural_measures ? `<ul style="margin:4px 0;padding-left:18px">${t.cultural_measures.map((m) => `<li>${paEsc(m)}</li>`).join("")}</ul>` : ""}
-            <small style="color:#64748b;display:block;margin-top:4px"><b>Reference:</b> ${paEsc(t.source || "ICAR Approved Package of Practices")} · <i>Notice: Preventive signal only. For actual foliar spots, take a photograph and scan with Crop Disease Detection.</i></small>
+          <p>${paEsc(d.message)}</p>
+          <div class="pa-v3-risk-tip">
+            <b>What helps:</b> ${paEsc(t.product_name ? t.product_name : "Keep field clean and avoid standing water.")}
+            ${t.cultural_measures ? `<ul>${t.cultural_measures.map((m) => `<li>${paEsc(m)}</li>`).join("")}</ul>` : ""}
           </div>
         </div>`;
     }).join("");
 
-    return `<div class="fd-panel" style="margin-top:14px;border-left:4px solid #ef4444">${head}${items}</div>`;
+    return `<div class="pa-v3-card pa-v3-sec-rose">${head}${items}</div>`;
   }
 
   // 5. Interactive Date Navigation Tabs Panel (Today, 3-Days, 7-Days, Lifecycle)
@@ -1384,27 +1580,27 @@
       </div>`;
 
     return `
-      <div class="fd-panel" style="margin-top:14px">
-        <div class="fd-panel-h">
-          <div class="ic" style="background:#e0e7ff;color:#4338ca"><i class="fa-solid fa-calendar-days"></i></div>
+      <div class="pa-v3-card pa-v3-sec-indigo">
+        <div class="pa-v3-card-h">
+          <span class="pa-v3-ic indigo"><i class="fa-solid fa-calendar-days"></i></span>
           <div>
-            <h3>Interactive Schedule &amp; Activity Outlook</h3>
-            <small style="color:#64748b">Switch perspectives between today, upcoming week, and the complete crop cycle</small>
+            <h3>Your Farm Schedule</h3>
+            <p>See today's work, next week, or the full crop plan</p>
           </div>
         </div>
 
         <div class="pa-nav-tabs">
           <button type="button" class="pa-nav-tab ${window.__paDetailTab === "today" ? "active" : ""}" data-tab="today" onclick="personalAdvisorySetDateTab('today')">
-            <i class="fa-solid fa-calendar-day"></i> Today <span class="pa-nav-tab-badge">Focus</span>
+            <i class="fa-solid fa-calendar-day"></i> Today
           </button>
           <button type="button" class="pa-nav-tab ${window.__paDetailTab === "upcoming3" ? "active" : ""}" data-tab="upcoming3" onclick="personalAdvisorySetDateTab('upcoming3')">
-            <i class="fa-solid fa-clock"></i> Upcoming 3 Days <span class="pa-nav-tab-badge">Weather sensitive</span>
+            <i class="fa-solid fa-clock"></i> Next 3 Days
           </button>
           <button type="button" class="pa-nav-tab ${window.__paDetailTab === "upcoming7" ? "active" : ""}" data-tab="upcoming7" onclick="personalAdvisorySetDateTab('upcoming7')">
-            <i class="fa-solid fa-calendar-week"></i> Upcoming 7 Days <span class="pa-nav-tab-badge">7-Day Lookahead</span>
+            <i class="fa-solid fa-calendar-week"></i> Next 7 Days
           </button>
           <button type="button" class="pa-nav-tab ${window.__paDetailTab === "lifecycle" ? "active" : ""}" data-tab="lifecycle" onclick="personalAdvisorySetDateTab('lifecycle')">
-            <i class="fa-solid fa-timeline"></i> Full Crop Lifecycle <span class="pa-nav-tab-badge">${timelineData.length} Stages</span>
+            <i class="fa-solid fa-timeline"></i> Full Plan (${timelineData.length})
           </button>
         </div>
 
@@ -1412,11 +1608,9 @@
           ${todayContent}
         </div>
         <div class="pa-tab-pane" data-tab="upcoming3" style="${window.__paDetailTab === "upcoming3" ? "display:block" : "display:none"}">
-          <p style="font-size:.84rem;color:#475569;margin-bottom:6px">High-resolution 3-day weather and activity coordination for your field:</p>
           ${renderWxTable(3)}
         </div>
         <div class="pa-tab-pane" data-tab="upcoming7" style="${window.__paDetailTab === "upcoming7" ? "display:block" : "display:none"}">
-          <p style="font-size:.84rem;color:#475569;margin-bottom:6px">7-day server-verified weather outlook aligned with scheduled farm operations:</p>
           ${renderWxTable(7)}
         </div>
         <div class="pa-tab-pane" data-tab="lifecycle" style="${window.__paDetailTab === "lifecycle" ? "display:block" : "display:none"}">
@@ -1723,113 +1917,87 @@
       : (lc.current_stage ? paEsc(lc.current_stage) : "Pre-sowing / Planning");
 
     detail.innerHTML = `
-      <div class="fd-ph">
-        <div class="ic" style="background:#0f766e"><i class="fa-solid fa-file-lines"></i></div>
-        <div>
-          <h2>Personal Farmer Advisory Details</h2>
-          <p>Advisory request #${a.id} · ${paEsc(window.__paModeLabel(a.advisory_type))}</p>
+      <div class="pa-v3-hero detail">
+        <div class="pa-v3-hero-left">
+          <div class="pa-v3-hero-ic"><i class="fa-solid fa-seedling"></i></div>
+          <div>
+            <h2>${paEsc(a.crop_name)} — ${paEsc(a.location_name)}</h2>
+            <p>${paEsc(window.__paModeLabel(a.advisory_type))} · Plan #${a.id}</p>
+          </div>
         </div>
+        <span class="fd-chip ${window.__paWorkflowChip(a.workflow_status)}" style="background:#fff;color:#0f172a;font-weight:800">${paEsc(window.__paWorkflowLabel(a.workflow_status))}</span>
       </div>
 
-      <div class="pa-detail-bar">
-        <button class="fd-btn ghost sm" onclick="personalAdvisoryCloseDetail()"><i class="fa-solid fa-arrow-left"></i> Back to advisory history</button>
-        <button class="fd-btn primary sm" onclick="personalAdvisoryRefreshWeather(${a.id})"><i class="fa-solid fa-rotate"></i> Refresh Weather Evidence</button>
-        <button type="button" class="fd-btn ghost sm danger" style="margin-left:auto" onclick="personalAdvisoryConfirmDelete(${a.id}, '${paEsc(a.crop_name).replace(/'/g, "\\'")}')"><i class="fa-solid fa-trash"></i> Delete Advisory</button>
+      <div class="pa-detail-bar pa-v3-action-bar">
+        <button class="fd-btn ghost sm" onclick="personalAdvisoryCloseDetail()"><i class="fa-solid fa-arrow-left"></i> Back to My Plans</button>
+        <button class="fd-btn primary sm" onclick="personalAdvisoryRefreshWeather(${a.id})"><i class="fa-solid fa-rotate"></i> Update Weather</button>
+        <button type="button" class="fd-btn ghost sm danger" style="margin-left:auto" onclick="personalAdvisoryConfirmDelete(${a.id}, '${paEsc(a.crop_name).replace(/'/g, "\\'")}')"><i class="fa-solid fa-trash"></i> Delete Plan</button>
         <small id="paRefreshNote" style="color:#64748b"></small>
       </div>
 
       ${topAlerts ? `<div class="pa-alert-strip">${topAlerts}</div>` : ""}
 
       ${latestOfficerAlert ? `
-        <div style="background:#fff5f5;border:2px solid #ef4444;border-left:6px solid #dc2626;border-radius:12px;padding:16px 20px;margin-top:14px;box-shadow:0 4px 14px rgba(239,68,68,0.12)">
+        <div style="background:#fff5f5;border:2px solid #ef4444;border-left:6px solid #dc2626;border-radius:14px;padding:16px 20px;margin-top:14px;box-shadow:0 4px 14px rgba(239,68,68,0.12)">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:10px">
               <div style="width:38px;height:38px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0">
                 <i class="fa-solid fa-bullhorn"></i>
               </div>
               <div>
-                <h4 style="margin:0;color:#991b1b;font-size:1.02rem;font-weight:800">Official Agriculture Officer Alert</h4>
-                <small style="color:#b91c1c;font-weight:600">Priority Field Directive &bull; Action Required</small>
+                <h4 style="margin:0;color:#991b1b;font-size:1.02rem;font-weight:800">Officer Alert</h4>
+                <small style="color:#b91c1c;font-weight:600">Important message from your agriculture officer</small>
               </div>
             </div>
             <span class="fd-chip red sm" style="text-transform:uppercase"><i class="fa-solid fa-triangle-exclamation"></i> ${paEsc(latestOfficerAlert.severity || "urgent")}</span>
           </div>
-          <div style="margin-top:10px;background:#ffffff;border:1px solid #fecaca;border-radius:8px;padding:12px 14px">
-            <b style="color:#7f1d1d;font-size:0.92rem">${paEsc(latestOfficerAlert.title || latestOfficerAlert.guidance_type || "Officer Directive")}</b>
+          <div style="margin-top:10px;background:#ffffff;border:1px solid #fecaca;border-radius:10px;padding:12px 14px">
+            <b style="color:#7f1d1d;font-size:0.92rem">${paEsc(latestOfficerAlert.title || latestOfficerAlert.guidance_type || "Officer Note")}</b>
             <p style="margin:6px 0 0;color:#334155;font-size:0.88rem;line-height:1.4">${paEsc(latestOfficerAlert.message || latestOfficerAlert.content || "")}</p>
             <div style="margin-top:8px;font-size:0.78rem;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;border-top:1px dashed #fca5a5;padding-top:6px">
-              <span><i class="fa-solid fa-user-shield" style="color:#dc2626"></i> Issued by: <b>${paEsc(latestOfficerAlert.officer_name || "Department Agriculture Officer")}</b></span>
+              <span><i class="fa-solid fa-user-shield" style="color:#dc2626"></i> ${paEsc(latestOfficerAlert.officer_name || "Agriculture Officer")}</span>
               <span>${paEsc(paFmt(latestOfficerAlert.created_at))}</span>
             </div>
           </div>
         </div>
       ` : ""}
 
-      <!-- 1. Advisory Overview Card -->
-      <div class="fd-panel" style="margin-top:14px">
-        <div class="fd-panel-h">
-          <div class="ic" style="background:#dcfce7;color:#15803d"><i class="fa-solid fa-seedling"></i></div>
-          <div>
-            <h3>${paEsc(a.crop_name)} · ${paEsc(a.location_name)}</h3>
-            <small style="color:#64748b">${paEsc(a.location_detail || "")}${a.latitude != null ? ` (coordinates: ${a.latitude}, ${a.longitude})` : ""}</small>
-          </div>
-          <div style="margin-left:auto"><span class="fd-chip ${window.__paWorkflowChip(a.workflow_status)}">${paEsc(window.__paWorkflowLabel(a.workflow_status))}</span></div>
+      <!-- Plan Overview (Teal) -->
+      <div class="pa-v3-card pa-v3-sec-teal">
+        <div class="pa-v3-card-h">
+          <span class="pa-v3-ic teal"><i class="fa-solid fa-circle-info"></i></span>
+          <div><h3>Plan Summary</h3><p>${paEsc(a.location_detail || a.location_name || "")}</p></div>
         </div>
-
-        <div class="pa-metrics">
-          <div class="pa-metric"><span>Advisory Type</span><b>${paEsc(window.__paModeLabel(a.advisory_type))}</b></div>
-          <div class="pa-metric"><span>Soil Type</span><b>${paEsc(a.soil_type || "Not supplied")}</b></div>
-          <div class="pa-metric"><span>Water Supply</span><b>${paEsc(a.water_supply || "Not supplied")}</b></div>
-          <div class="pa-metric"><span>Crop Start Date</span><b>${cropStartDateDisplay}</b></div>
-          <div class="pa-metric"><span>Crop Age</span><b>${cropAgeDisplay}</b></div>
-          <div class="pa-metric"><span>Current Stage</span><b>${currentStageDisplay}</b></div>
-          <div class="pa-metric"><span>Requested On</span><b>${paEsc(paFmt(a.created_at))}</b></div>
-          <div class="pa-metric"><span>Land Area</span><b>${a.land_area != null ? `${paEsc(a.land_area)} ${paEsc(a.land_area_unit || "")}` : "Not supplied"}</b></div>
+        <div class="pa-v3-metrics teal">
+          <div class="pa-v3-metric"><span>Type</span><b>${paEsc(window.__paModeLabel(a.advisory_type))}</b></div>
+          <div class="pa-v3-metric"><span>Soil</span><b>${paEsc(a.soil_type || "—")}</b></div>
+          <div class="pa-v3-metric"><span>Water</span><b>${paEsc(a.water_supply || "—")}</b></div>
+          <div class="pa-v3-metric"><span>Start Date</span><b>${cropStartDateDisplay}</b></div>
+          <div class="pa-v3-metric"><span>Crop Age</span><b>${cropAgeDisplay}</b></div>
+          <div class="pa-v3-metric"><span>Stage</span><b>${currentStageDisplay}</b></div>
+          <div class="pa-v3-metric"><span>Farm Size</span><b>${a.land_area != null ? `${paEsc(a.land_area)} ${paEsc(a.land_area_unit || "")}` : "—"}</b></div>
+          <div class="pa-v3-metric"><span>Saved On</span><b>${paEsc(paFmt(a.created_at))}</b></div>
         </div>
-
-        <div style="margin-top:10px;font-size:.85rem;color:#475569;display:grid;gap:4px">
-          ${a.plant_variety ? `<p style="margin:0"><b>Variety:</b> ${paEsc(a.plant_variety)}</p>` : ""}
-          ${a.farmer_question ? `<p style="margin:0"><b>Question recorded:</b> ${paEsc(a.farmer_question)}</p>` : ""}
-          ${a.input_notes ? `<p style="margin:0"><b>Field context:</b> ${paEsc(a.input_notes)}</p>` : ""}
-        </div>
+        ${(a.plant_variety || a.farmer_question || a.input_notes) ? `
+          <div class="pa-v3-notes-strip">
+            ${a.plant_variety ? `<div><b>Variety:</b> ${paEsc(a.plant_variety)}</div>` : ""}
+            ${a.farmer_question ? `<div><b>Your question:</b> ${paEsc(a.farmer_question)}</div>` : ""}
+            ${a.input_notes ? `<div><b>Notes:</b> ${paEsc(a.input_notes)}</div>` : ""}
+          </div>` : ""}
       </div>
 
-      <!-- 2. Recommended Sowing Window for Start New Crop -->
       ${isNewCrop ? recommendedStartWindowPanel(a, lc) : ""}
-
-      <!-- 3. Interactive Date Navigation Tabs (Today, 3-Days, 7-Days, Lifecycle) -->
       ${interactiveDateNavigationPanel(lc, weather, isNewCrop, a)}
-
-      <!-- 4. Weather Impact on Field Activities -->
       ${weatherImpactsPanel(report.weather_impacts)}
-
-      <!-- 5. Fertilizer & Nutrient Management Schedule -->
       ${nutrientSchedulePanel(report.nutrient_schedule)}
-
-      <!-- 6. Preventive Crop Health & Pest Risk Monitoring -->
       ${diseaseRiskPanel(allAlerts, a.crop_name)}
-
-      <!-- 7. Persistent Alert History & Feedback -->
       ${persistentAlertHistoryPanel(a.id, allAlerts)}
+      <div class="pa-v3-sec-sky">${weatherPanel("7-Day Weather Forecast", weather, a)}</div>
+      <div class="pa-v3-sec-brown">${soilPanel(a, report)}</div>
+      <div class="pa-v3-sec-teal-wrap">${guidancePanel(a)}${conversationPanel(a)}</div>
 
-      <!-- 8. Verified Weather Snapshot -->
-      ${weatherPanel("Latest Verified Weather Forecast Snapshot", weather, a)}
-
-      <!-- 9. MOSDAC Satellite Environmental Evidence -->
-      ${satellitePanel(satellite)}
-
-      <!-- 10. Soil Photographs & Information -->
-      ${soilPanel(a, report)}
-
-      <!-- 11. Officer Guidance & Farmer Follow-up -->
-      ${guidancePanel(a)}
-      ${conversationPanel(a)}
-
-      <!-- 12. Evidence & Traceability -->
-      ${tracePanel(report, a)}
-
-      <p style="color:#64748b;font-size:.8rem;margin-top:16px;text-align:center">
-        Report generated ${paEsc(paFmt(lc.generated_at))} from verified server sources. Dates and weather conflicts calculate on each request.
+      <p style="color:#64748b;font-size:.78rem;margin-top:14px;text-align:center">
+        Updated ${paEsc(paFmt(lc.generated_at))}
       </p>
     `;
 
@@ -1953,7 +2121,9 @@
   window.personalAdvisoryCloseDetail = function () {
     window.__paState.detailId = null;
     const main = document.getElementById("paMain"), detail = document.getElementById("paDetail");
+    if (detail) detail.style.display = "none";
     if (main) main.style.display = "block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
     if (typeof window.personalAdvisoryFetchHistory === "function") {
       window.personalAdvisoryFetchHistory();
     } else {
