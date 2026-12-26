@@ -117,6 +117,22 @@ def _get_db_connection():
     return conn
 
 
+def _ensure_places_table_seeded():
+    """Auto-create and seed karnataka_places once if missing from smart_agri.db."""
+    try:
+        conn = _get_db_connection()
+        exists = conn.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='karnataka_places'"
+        ).fetchone()[0]
+        cnt = conn.execute("SELECT COUNT(*) FROM karnataka_places").fetchone()[0] if exists else 0
+        conn.close()
+        if not exists or cnt == 0:
+            from seed_karnataka_places import seed
+            seed()
+    except Exception:
+        pass
+
+
 def _format_karnataka_hierarchy(name: str, taluk: str, district: str) -> str:
     """Format matching Karnataka places strictly as Place → Taluk → District → Karnataka."""
     clean_name = name.strip()
@@ -176,8 +192,8 @@ def _generate_query_candidates(q: str) -> List[str]:
     if "raibag" in q_low: cands.append("Raybag")
     if "belgaum" in q_low: cands.append("Belagavi")
     if "belagavi" in q_low: cands.append("Belgaum")
-    if "bagalkot" in q_low: cands.append("Bagalkote")
-    if "bagalkote" in q_low: cands.append("Bagalkot")
+    if "bagalkot" in q_low or "bagalakot" in q_low:
+        cands.extend(["Bagalkot", "Bagalkote", "Bagalakote", "Bagalakot"])
     if "bellary" in q_low: cands.append("Ballari")
     if "ballari" in q_low: cands.append("Bellary")
     if "mysore" in q_low: cands.append("Mysuru")
@@ -214,13 +230,21 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
     if len(raw_query) < 2:
         return []
 
-    q_candidates = _generate_query_candidates(raw_query)
-    q_low = raw_query.lower()
+    _ensure_places_table_seeded()
+
+    # Split comma-separated queries like "vidyagiri, bagalakote" or "handigund, raibag"
+    parts = [p.strip() for p in raw_query.split(",") if len(p.strip()) >= 2]
+    primary_q = parts[0] if parts else raw_query
+    secondary_q = parts[1] if len(parts) > 1 else ""
+    sec_cands = [c.lower() for c in _generate_query_candidates(secondary_q)] if secondary_q else []
+
+    q_candidates = _generate_query_candidates(primary_q)
+    q_low = primary_q.lower()
     results = []
     seen = set()
 
     # -------------------------------------------------------------
-    # Step 1: Search Karnataka Places in Database
+    # Step 1: Search Karnataka Places in Database (<5ms indexed!)
     # -------------------------------------------------------------
     try:
         conn = _get_db_connection()
@@ -244,13 +268,17 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
                 rows.extend(cur.fetchall())
 
             for r in rows:
-                key = (round(float(r["latitude"]), 3), round(float(r["longitude"]), 3))
+                if sec_cands:
+                    blob = f"{r['name']} {r['taluk']} {r['district']} {r['location_detail']}".lower()
+                    if not any(sc in blob for sc in sec_cands):
+                        continue
+                key = (str(r["name"]).lower(), str(r["district"]).lower())
                 if key not in seen:
                     seen.add(key)
                     hierarchy = _format_karnataka_hierarchy(r["name"], r["taluk"], r["district"])
                     results.append({
                         "name": r["name"],
-                        "village": r["name"] if r["place_type"] == "village" else "",
+                        "village": r["name"] if r["place_type"] in ("village", "locality") else "",
                         "taluk": r["taluk"],
                         "district": r["district"],
                         "state": "Karnataka",
@@ -264,10 +292,24 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
     except Exception as e:
         print("[karnataka_places] DB search error:", e)
 
+    # Fast-path: if local Karnataka DB already found a confident match, skip slow external APIs.
+    # External discovery (India Post / Open-Meteo / Nominatim / Google Maps) still runs whenever
+    # the place is missing from DB (or only weak substring matches exist) and caches new places.
+    has_strong_db_match = bool(results) and (
+        bool(secondary_q)
+        or len(results) >= 3
+        or any(
+            (r.get("name") or "").lower().startswith(c.lower())
+            for r in results
+            for c in q_candidates
+        )
+    )
+    need_external = not has_strong_db_match
+
     # -------------------------------------------------------------
     # Step 2: Live India Post Postal Directory API (All Karnataka villages)
     # -------------------------------------------------------------
-    if len(results) < 5:
+    if need_external and len(results) < 5:
         for cand in q_candidates[:2]:
             try:
                 postal_url = f"https://api.postalpincode.in/postoffice/{urllib.parse.quote(cand)}"
@@ -309,7 +351,7 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
     # -------------------------------------------------------------
     # Step 3: Live Open-Meteo Geocoding API (Restricted to Karnataka)
     # -------------------------------------------------------------
-    if len(results) < 5:
+    if need_external and len(results) < 5:
         try:
             om_url = f"https://geocoding-api.open-meteo.com/v1/search?name={urllib.parse.quote(raw_query)}&count=10&language=en&format=json"
             req = urllib.request.Request(om_url, headers={"User-Agent": "SmartAgriKarnataka/2.0"})
@@ -357,7 +399,7 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
     # -------------------------------------------------------------
     # Step 4: Live OpenStreetMap / Nominatim Geocoding API
     # -------------------------------------------------------------
-    if len(results) < 5:
+    if need_external and len(results) < 5:
         try:
             osm_url = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(raw_query)}&countrycodes=in&format=json&addressdetails=1&limit=8"
             req = urllib.request.Request(osm_url, headers={"User-Agent": "SmartAgriKarnataka/2.0 (contact@smartagri.org)"})
@@ -404,7 +446,7 @@ def search_karnataka_places(query: str, limit: int = 15) -> List[Dict[str, Any]]
     # Step 5: Live Google Maps Geocoding API (if key is configured)
     # -------------------------------------------------------------
     google_maps_key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip() or os.getenv("GOOGLE_GEOCODING_API_KEY", "").strip()
-    if google_maps_key and len(results) < 5:
+    if google_maps_key and need_external and len(results) < 5:
         try:
             g_url = f"https://maps.googleapis.com/maps/api/geocode/json?address={urllib.parse.quote(raw_query + ', Karnataka, India')}&key={google_maps_key}&region=in"
             req = urllib.request.Request(g_url, headers={"User-Agent": "SmartAgriKarnataka/2.0"})

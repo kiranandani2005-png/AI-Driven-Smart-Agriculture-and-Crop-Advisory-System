@@ -1,28 +1,29 @@
 /* ============================================================
-   SMART AGRICULTURE - AGROMET WEATHER & ADVISORY ENGINE
-   ================================================------------
-   - Real-time Open-Meteo weather API integration
-   - 7-Day location weather forecast with full-day expansion
-   - 24-Hour trend visualizer (Temperature, Rainfall & Prob, Wind Speed)
-   - Dynamic Agricultural Interpretation & Field Work Windows
-   - 3 Time Period cards (Morning, Afternoon, Evening)
-   - 24 Hourly Cards strip & structured data table
-   - GPS Current Location + Karnataka Quick Location Chips
-   - Shared module between Farmer and Officer dashboards
+   SMART AGRICULTURE - REAL-TIME OPEN-METEO WEATHER & ADVISORY ENGINE
+   ------------------------------------------------------------
+   - Fetches live weather & 7-day hourly/daily forecasts directly
+     from Open-Meteo via the backend (/api/weather/forecast & /api/weather/geocode)
+   - No API key required; zero dummy, mock, or hardcoded weather data
+   - Supports Farmer GPS current location, search, and quick locations
+   - Auto-refreshes every 5 minutes while viewing the Weather section
+   - Shared module between Farmer, Officer, and Admin dashboards
    ============================================================ */
 
+const WX_AUTO_REFRESH_MS = 5 * 60 * 1000; // 5 minutes
+
 const WX_STATE = {
-  loc: {
-    name: "Bagalkote",
-    sub: "Bagalkote District, Karnataka, India",
-    lat: 16.1817,
-    lon: 75.6961
-  },
+  loc: null, // { name, sub, lat, lon, fromGps }
   selectedDayIndex: 0,
   activeChart: "temp", // 'temp' | 'rain' | 'wind'
   data: null,
+  meta: null,
+  error: null,
   isFetching: false,
-  chartInstance: null
+  lastFetchedAt: 0,
+  reqSeq: 0,
+  lastDayHours: null,
+  refreshTimer: null,
+  listenersBound: false
 };
 
 const WX_QUICK_LOCS = [
@@ -35,166 +36,61 @@ const WX_QUICK_LOCS = [
   { key: "mangaluru", label: "Mangaluru (Coastal)", name: "Mangaluru", sub: "Dakshina Kannada, Karnataka", lat: 12.9141, lon: 74.8560 }
 ];
 
-/* Comprehensive Karnataka Places Database for Instant Local Auto-Suggestion */
-const WX_PLACES_DB = [
-  { name: "Bagalkote", sub: "Bagalkote District, Karnataka, India", lat: 16.1817, lon: 75.6961 },
-  { name: "Handigund", sub: "Raybag Taluk, Belagavi, Karnataka", lat: 16.5186, lon: 74.7788 },
-  { name: "Raybag", sub: "Belagavi District, Karnataka", lat: 16.4851, lon: 74.7785 },
-  { name: "Durgadevinagar", sub: "Bengaluru Urban, Karnataka", lat: 13.0358, lon: 77.5970 },
-  { name: "Bengaluru", sub: "State Capital, Karnataka, India", lat: 12.9716, lon: 77.5946 },
-  { name: "Belagavi (Belgaum)", sub: "District HQ, Karnataka", lat: 15.8497, lon: 74.4977 },
-  { name: "Mandya", sub: "Sugar City, Karnataka", lat: 12.5223, lon: 76.8975 },
-  { name: "Mysuru (Mysore)", sub: "Heritage City, Karnataka", lat: 12.2958, lon: 76.6394 },
-  { name: "Vijayapura (Bijapur)", sub: "Northern Dry Zone, Karnataka", lat: 16.8302, lon: 75.7100 },
-  { name: "Shivamogga (Shimoga)", sub: "Malnad Gateway, Karnataka", lat: 13.9299, lon: 75.5681 },
-  { name: "Mangaluru (Mangalore)", sub: "Dakshina Kannada, Coastal Karnataka", lat: 12.9141, lon: 74.8560 },
-  { name: "Udupi", sub: "Coastal Karnataka", lat: 13.3409, lon: 74.7421 },
-  { name: "Davanagere", sub: "Central Karnataka", lat: 14.4644, lon: 75.9218 },
-  { name: "Hubballi-Dharwad", sub: "Commercial Hub, Karnataka", lat: 15.3647, lon: 75.1240 },
-  { name: "Dharwad", sub: "District HQ, Karnataka", lat: 15.4589, lon: 75.0078 },
-  { name: "Ballari (Bellary)", sub: "District HQ, Karnataka", lat: 15.1394, lon: 76.9214 },
-  { name: "Kalaburagi (Gulbarga)", sub: "Kalyana Karnataka", lat: 17.3297, lon: 76.8343 },
-  { name: "Bidar", sub: "District HQ, Karnataka", lat: 17.9104, lon: 77.5199 },
-  { name: "Raichur", sub: "Doab Region, Karnataka", lat: 16.2120, lon: 77.3439 },
-  { name: "Koppal", sub: "District HQ, Karnataka", lat: 15.3547, lon: 76.1558 },
-  { name: "Gadag", sub: "District HQ, Karnataka", lat: 15.4167, lon: 75.6333 },
-  { name: "Haveri", sub: "Cardamom & Chili Hub, Karnataka", lat: 14.7954, lon: 75.3991 },
-  { name: "Byadgi", sub: "Chili Market Yard, Haveri, Karnataka", lat: 14.6780, lon: 75.4870 },
-  { name: "Chitradurga", sub: "Fort City, Karnataka", lat: 14.2251, lon: 76.3980 },
-  { name: "Tumakuru (Tumkur)", sub: "District HQ, Karnataka", lat: 13.3379, lon: 77.1010 },
-  { name: "Kolar", sub: "District HQ, Karnataka", lat: 13.1367, lon: 78.1291 },
-  { name: "Chikkaballapur", sub: "District HQ, Karnataka", lat: 13.4355, lon: 77.7275 },
-  { name: "Ramanagara", sub: "Silk City, Karnataka", lat: 12.7209, lon: 77.2799 },
-  { name: "Hassan", sub: "District HQ, Karnataka", lat: 13.0072, lon: 76.1030 },
-  { name: "Chikkamagaluru", sub: "Coffee Land, Karnataka", lat: 13.3161, lon: 75.7720 },
-  { name: "Madikeri (Coorg)", sub: "Kodagu District, Karnataka", lat: 12.4244, lon: 75.7382 },
-  { name: "Chamarajanagar", sub: "District HQ, Karnataka", lat: 11.9261, lon: 76.9437 },
-  { name: "Yadgir", sub: "District HQ, Karnataka", lat: 16.7700, lon: 77.1300 },
-  { name: "Hosapete (Hampi)", sub: "Vijayanagara District, Karnataka", lat: 15.2719, lon: 76.3879 },
-  { name: "Karwar", sub: "Uttara Kannada HQ, Karnataka", lat: 14.8136, lon: 74.1298 },
-  { name: "Sirsi", sub: "Arecanut Hub, Uttara Kannada", lat: 14.6195, lon: 74.8354 },
-  { name: "Jamkhandi", sub: "Bagalkote District, Karnataka", lat: 16.5050, lon: 75.2936 },
-  { name: "Mudhol", sub: "Bagalkote District, Karnataka", lat: 16.3403, lon: 75.2831 },
-  { name: "Badami", sub: "Bagalkote District, Karnataka", lat: 15.9189, lon: 75.6766 },
-  { name: "Bilgi", sub: "Bagalkote District, Karnataka", lat: 16.3430, lon: 75.6174 },
-  { name: "Hungund", sub: "Bagalkote District, Karnataka", lat: 16.0601, lon: 76.0560 },
-  { name: "Ilkal", sub: "Bagalkote District, Karnataka", lat: 15.9592, lon: 76.1189 },
-  { name: "Guledgudda", sub: "Bagalkote District, Karnataka", lat: 16.0504, lon: 75.7925 },
-  { name: "Nipani", sub: "Belagavi District, Karnataka", lat: 16.4022, lon: 74.3792 },
-  { name: "Gokak", sub: "Belagavi District, Karnataka", lat: 16.1685, lon: 74.8252 },
-  { name: "Chikodi", sub: "Belagavi District, Karnataka", lat: 16.4316, lon: 74.5954 },
-  { name: "Athani", sub: "Belagavi District, Karnataka", lat: 16.7335, lon: 75.0594 },
-  { name: "Bailhongal", sub: "Belagavi District, Karnataka", lat: 15.8115, lon: 74.8569 },
-  { name: "Saundatti", sub: "Belagavi District, Karnataka", lat: 15.7681, lon: 75.1189 },
-  { name: "Ramdurg", sub: "Belagavi District, Karnataka", lat: 15.9458, lon: 75.2982 },
-  { name: "Ranebennur", sub: "Haveri District, Karnataka", lat: 14.6225, lon: 75.6231 },
-  { name: "Sagar", sub: "Shivamogga District, Karnataka", lat: 14.1670, lon: 75.0333 },
-  { name: "Bhadravati", sub: "Shivamogga District, Karnataka", lat: 13.8433, lon: 75.7033 },
-  { name: "Shikaripura", sub: "Shivamogga District, Karnataka", lat: 14.2700, lon: 75.3500 },
-  { name: "Sringeri", sub: "Chikkamagaluru District, Karnataka", lat: 13.4180, lon: 75.2570 },
-  { name: "Arsikere", sub: "Hassan District, Karnataka", lat: 13.3130, lon: 76.2570 },
-  { name: "Sakleshpur", sub: "Hassan District, Karnataka", lat: 12.9730, lon: 75.7850 },
-  { name: "Maddur", sub: "Mandya District, Karnataka", lat: 12.5840, lon: 77.0450 },
-  { name: "Srirangapatna", sub: "Mandya District, Karnataka", lat: 12.4230, lon: 76.6950 },
-  { name: "Nanjangud", sub: "Mysuru District, Karnataka", lat: 12.1190, lon: 76.6810 },
-  { name: "Hunsur", sub: "Mysuru District, Karnataka", lat: 12.3080, lon: 76.2910 },
-  { name: "Kollegal", sub: "Chamarajanagar District, Karnataka", lat: 12.1580, lon: 77.1140 },
-  { name: "Gundlupet", sub: "Chamarajanagar District, Karnataka", lat: 11.8080, lon: 76.6910 },
-  { name: "Channapatna", sub: "Ramanagara District, Karnataka", lat: 12.6510, lon: 77.2060 },
-  { name: "Kanakapura", sub: "Ramanagara District, Karnataka", lat: 12.5460, lon: 77.4190 },
-  { name: "Doddaballapura", sub: "Bengaluru Rural, Karnataka", lat: 13.2930, lon: 77.5430 },
-  { name: "Chintamani", sub: "Chikkaballapur District, Karnataka", lat: 13.4010, lon: 78.0580 },
-  { name: "Gauribidanur", sub: "Chikkaballapur District, Karnataka", lat: 13.6130, lon: 77.5180 },
-  { name: "Mulbagal", sub: "Kolar District, Karnataka", lat: 13.1630, lon: 78.3970 },
-  { name: "Tiptur", sub: "Tumakuru District, Karnataka", lat: 13.2620, lon: 76.4780 },
-  { name: "Sira", sub: "Tumakuru District, Karnataka", lat: 13.7430, lon: 76.9080 },
-  { name: "Harihar", sub: "Davanagere District, Karnataka", lat: 14.5150, lon: 75.8030 },
-  { name: "Challakere", sub: "Chitradurga District, Karnataka", lat: 14.3120, lon: 76.6500 },
-  { name: "Hiriyur", sub: "Chitradurga District, Karnataka", lat: 13.9480, lon: 76.6180 },
-  { name: "Gangavathi", sub: "Koppal District, Karnataka", lat: 15.4310, lon: 76.5290 },
-  { name: "Sindhanoor", sub: "Raichur District, Karnataka", lat: 15.7740, lon: 76.7620 },
-  { name: "Manvi", sub: "Raichur District, Karnataka", lat: 15.9910, lon: 77.0510 },
-  { name: "Shorapur", sub: "Yadgir District, Karnataka", lat: 16.5180, lon: 76.7580 },
-  { name: "Shahapur", sub: "Yadgir District, Karnataka", lat: 16.6970, lon: 76.8370 },
-  { name: "Basavakalyan", sub: "Bidar District, Karnataka", lat: 17.8720, lon: 76.9530 },
-  { name: "Humnabad", sub: "Bidar District, Karnataka", lat: 17.7680, lon: 77.1330 },
-  { name: "Kundapura", sub: "Udupi District, Karnataka", lat: 13.6270, lon: 74.6920 },
-  { name: "Karkala", sub: "Udupi District, Karnataka", lat: 13.2130, lon: 74.9960 },
-  { name: "Puttur", sub: "Dakshina Kannada, Karnataka", lat: 12.7660, lon: 75.2030 },
-  { name: "Bantwal", sub: "Dakshina Kannada, Karnataka", lat: 12.8940, lon: 75.0340 },
-  { name: "Kumta", sub: "Uttara Kannada, Karnataka", lat: 14.4280, lon: 74.4090 },
-  { name: "Bhatkal", sub: "Uttara Kannada, Karnataka", lat: 13.9840, lon: 74.5510 },
-  { name: "Indi", sub: "Vijayapura District, Karnataka", lat: 17.1770, lon: 75.9580 },
-  { name: "Sindgi", sub: "Vijayapura District, Karnataka", lat: 16.9160, lon: 76.2340 },
-  { name: "Muddebihal", sub: "Vijayapura District, Karnataka", lat: 16.3350, lon: 76.1360 },
-  { name: "Basavana Bagewadi", sub: "Vijayapura District, Karnataka", lat: 16.5770, lon: 75.9680 },
-  { name: "Ron", sub: "Gadag District, Karnataka", lat: 15.6980, lon: 75.7330 },
-  { name: "Nargund", sub: "Gadag District, Karnataka", lat: 15.7190, lon: 75.3900 }
-];
-
-/* ---------- WMO Weather Code Translator ---------- */
-function wxGetCondition(code) {
-  code = Number(code);
-  switch (code) {
-    case 0:
-      return { text: "Clear Sky", icon: "fa-sun", color: "#f59e0b" };
-    case 1:
-      return { text: "Mainly Clear", icon: "fa-cloud-sun", color: "#eab308" };
-    case 2:
-      return { text: "Partly Cloudy", icon: "fa-cloud-sun", color: "#0284c7" };
-    case 3:
-      return { text: "Overcast", icon: "fa-cloud", color: "#64748b" };
-    case 45:
-    case 48:
-      return { text: "Foggy", icon: "fa-smog", color: "#94a3b8" };
-    case 51:
-      return { text: "Light Drizzle", icon: "fa-cloud-rain", color: "#38bdf8" };
-    case 53:
-      return { text: "Moderate Drizzle", icon: "fa-cloud-rain", color: "#0284c7" };
-    case 55:
-      return { text: "Dense Drizzle", icon: "fa-cloud-rain", color: "#0369a1" };
-    case 61:
-      return { text: "Slight Rain", icon: "fa-cloud-rain", color: "#0284c7" };
-    case 63:
-      return { text: "Moderate Rain", icon: "fa-cloud-showers-heavy", color: "#0284c7" };
-    case 65:
-      return { text: "Heavy Rain", icon: "fa-cloud-showers-heavy", color: "#1d4ed8" };
-    case 80:
-      return { text: "Light Rain Showers", icon: "fa-cloud-rain", color: "#0284c7" };
-    case 81:
-      return { text: "Moderate Rain Showers", icon: "fa-cloud-rain", color: "#0369a1" };
-    case 82:
-      return { text: "Violent Rain Showers", icon: "fa-cloud-showers-heavy", color: "#1e3a8a" };
-    case 95:
-      return { text: "Thunderstorm", icon: "fa-bolt-lightning", color: "#7c3aed" };
-    case 96:
-    case 99:
-      return { text: "Thunderstorm with Hail", icon: "fa-cloud-bolt", color: "#6d28d9" };
-    default:
-      return { text: "Partly Cloudy", icon: "fa-cloud-sun", color: "#0284c7" };
-  }
+/* ---------- Value & Formatting Helpers ---------- */
+function wxIsNum(v) {
+  return typeof v === "number" && Number.isFinite(v);
 }
 
-/* ---------- Wind Degree to Direction ---------- */
+function wxRound1(v) {
+  return wxIsNum(v) ? Math.round(v * 10) / 10 : null;
+}
+
+function wxFmtNum(v, suffix, digits) {
+  if (!wxIsNum(v)) return "—";
+  const rounded = digits === 0 ? Math.round(v) : Math.round(v * 10) / 10;
+  return `${rounded}${suffix || ""}`;
+}
+
+function wxGetConditionObj(item) {
+  if (item && typeof item === "object") {
+    return {
+      text: item.condition || "Unavailable",
+      icon: item.icon || "fa-cloud-sun",
+      color: item.color || "#64748b"
+    };
+  }
+  return { text: "Unavailable", icon: "fa-cloud-sun", color: "#64748b" };
+}
+
 function wxDegToCompass(deg) {
-  if (deg == null) return "N";
+  if (!wxIsNum(deg)) return "—";
   const val = Math.floor((deg / 22.5) + 0.5);
   const arr = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-  const dir = arr[(val % 16)];
+  const dir = arr[(val % 16 + 16) % 16];
   return `${dir} (${Math.round(deg)}°)`;
 }
 
-/* ---------- Format Time (e.g. 2026-09-22T08:00 -> 8:00 AM) ---------- */
 function wxFmtHour(isoStr) {
-  const d = new Date(isoStr);
-  let h = d.getHours();
+  if (!isoStr || typeof isoStr !== "string") return "—";
+  const parts = isoStr.split("T");
+  if (parts.length < 2) return isoStr;
+  const hhmm = parts[1].split(":");
+  let h = parseInt(hhmm[0], 10);
+  const m = (hhmm[1] || "00").slice(0, 2);
+  if (Number.isNaN(h)) return isoStr;
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12;
   h = h ? h : 12;
-  return `${h}:00 ${ampm}`;
+  return m === "00" ? `${h}:00 ${ampm}` : `${h}:${m} ${ampm}`;
 }
 
-/* ---------- Format Day Label (e.g. 2026-09-22 -> Sat, Sep 19) ---------- */
+function wxFmtTime24(isoStr) {
+  if (!isoStr || typeof isoStr !== "string") return "—";
+  const parts = isoStr.split("T");
+  if (parts.length < 2) return "—";
+  return parts[1].slice(0, 5);
+}
+
 function wxFmtDayShort(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -202,7 +98,6 @@ function wxFmtDayShort(dateStr) {
   return `${days[d.getDay()]}, ${months[d.getMonth()]} ${d.getDate()}`;
 }
 
-/* ---------- Format Full Day Title (e.g. Saturday, Sep 19) ---------- */
 function wxFmtDayFull(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -210,41 +105,119 @@ function wxFmtDayFull(dateStr) {
   return `${days[d.getDay()]}, ${months[d.getMonth()]} ${d.getDate()}`;
 }
 
+function wxHideForecastPanels() {
+  ["wx7DayCardWrap", "wxActiveBanner", "wxVisualizerCard", "wxAgriCard", "wxPeriodsGrid", "wxHourlyCard"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+}
+
+function wxExtractDefaultProfileLocation() {
+  try {
+    if (typeof ME === "object" && ME && ME.location && ME.location !== "-") {
+      const raw = String(ME.location).trim();
+      const firstPart = raw.split(/\s*(?:\u2014|\u2013|\u2192|,|\|)\s*/).map((p) => p.trim()).filter(Boolean)[0];
+      if (firstPart && firstPart.length >= 2) {
+        return {
+          name: firstPart,
+          sub: raw.replace(/\s*\u2192\s*/g, ", ").replace(/\s*\u2014\s*/g, " · "),
+          lat: null,
+          lon: null,
+          fromGps: false
+        };
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+function wxIsWeatherPageVisible() {
+  const hash = (window.location.hash || "#home").replace(/^#/, "").split("?")[0];
+  return hash === "weather" && Boolean(document.getElementById("wxLiveRowWrap"));
+}
+
+function wxStartAutoRefresh() {
+  wxStopAutoRefresh();
+  WX_STATE.refreshTimer = setInterval(() => {
+    if (document.visibilityState === "visible" && wxIsWeatherPageVisible() && WX_STATE.loc && !WX_STATE.isFetching) {
+      wxFetchData(true);
+    }
+  }, WX_AUTO_REFRESH_MS);
+
+  if (!WX_STATE.listenersBound) {
+    WX_STATE.listenersBound = true;
+    window.addEventListener("hashchange", () => {
+      if (!wxIsWeatherPageVisible()) {
+        wxStopAutoRefresh();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        wxIsWeatherPageVisible() &&
+        WX_STATE.loc &&
+        !WX_STATE.isFetching &&
+        (Date.now() - WX_STATE.lastFetchedAt >= WX_AUTO_REFRESH_MS)
+      ) {
+        wxFetchData(true);
+      }
+    });
+  }
+}
+
+function wxStopAutoRefresh() {
+  if (WX_STATE.refreshTimer) {
+    clearInterval(WX_STATE.refreshTimer);
+    WX_STATE.refreshTimer = null;
+  }
+}
+
 /* ============================================================
-   WEATHER PAGE SKELETON
+   WEATHER PAGE SKELETON (Farmer-Friendly Color-Coded Layout)
+   All element IDs & /api/weather/* backend connections preserved.
    ============================================================ */
 function weatherPage(f) {
+  const loc = WX_STATE.loc;
+  const locTitle = loc ? loc.name : "Choose Your Place";
+  const locSub = loc ? (loc.sub || "Live weather") : "Search your village or tap GPS";
+  const locCoords = (loc && wxIsNum(loc.lat) && wxIsNum(loc.lon))
+    ? `${loc.lat.toFixed(2)}, ${loc.lon.toFixed(2)}`
+    : "";
+
   return `
-    <div class="wx-wrap" id="weatherMainWrap">
+    <div class="wx-wrap wx-v2-root" id="weatherMainWrap">
       
-      <!-- Top Hero Banner -->
-      <div class="wx-hero-card">
+      <!-- Top Hero Banner (Sky Blue -> Deep Teal) -->
+      <div class="wx-hero-card wx-v2-hero">
         <div class="wx-hero-top-row">
           <div>
-            <span class="wx-hero-badge">
-              <i class="fa-solid fa-cloud-sun"></i> Karnataka AgroMet Weather &amp; Advisory Engine
+            <span class="wx-hero-badge wx-v2-badge">
+              <i class="fa-solid fa-cloud-sun"></i> Live Farm Weather
             </span>
             <h1 class="wx-hero-title">
-              <i class="fa-solid fa-location-dot" style="color:#4ade80"></i> Location-Based AgroMet Forecast
+              <i class="fa-solid fa-location-dot" style="color:#86efac"></i> Weather
             </h1>
             <p class="wx-hero-desc">
-              Real-time Open-Meteo weather, interactive 7-day full-day hourly trends, ISRIC SoilGrids 250m properties, 0–100 transparent crop suitability scores, APMC market prices, and farming advisories.
+              See today's heat, rain, wind, and simple farming tips for your village.
             </p>
           </div>
-          <div class="wx-loc-box" id="wxLocBox">
-            <div class="loc-title" id="wxHeroLocName">${esc(WX_STATE.loc.name)}</div>
-            <div class="loc-sub" id="wxHeroLocSub">${esc(WX_STATE.loc.sub)}</div>
-            <div class="loc-coords" id="wxHeroLocCoords">Lat: ${WX_STATE.loc.lat.toFixed(4)} | Lon: ${WX_STATE.loc.lon.toFixed(4)}</div>
+          <div class="wx-loc-box wx-v2-loc-box" id="wxLocBox">
+            <div class="loc-title" id="wxHeroLocName">${esc(locTitle)}</div>
+            <div class="loc-sub" id="wxHeroLocSub">${esc(locSub)}</div>
+            <div class="loc-coords" id="wxHeroLocCoords" style="display:none">${esc(locCoords)}</div>
           </div>
         </div>
 
-        <!-- Search Bar & Controls -->
+      <!-- Officer Weather Alerts Banner (Live Synced from Officer Weather Desk) -->
+      <div id="wxOfficerAlertsSlot" style="display:none;margin:16px 0;"></div>
+
+      <!-- Search Bar & Controls -->
         <div class="wx-search-row">
           <div class="wx-search-wrap" id="wxSearchWrap">
             <i class="fa-solid fa-magnifying-glass search-ic"></i>
             <input type="text" id="wxSearchInput" class="wx-search-input" 
-                   placeholder="Search Village, Gram Panchayat, Taluk, City, District (e.g. Handigund, Raybag, Belagavi, Mandya)..." 
-                   value="${esc(WX_STATE.loc.name)}"
+                   placeholder="Search your village, taluk or city (e.g. Gokak, Belagavi)…" 
+                   value="${esc(loc ? loc.name : "")}"
                    autocomplete="off"
                    oninput="wxOnSearchInput(this.value)"
                    onfocus="wxOnSearchInput(this.value)"
@@ -255,151 +228,148 @@ function weatherPage(f) {
             <div id="wxSearchDropdown" class="wx-search-dropdown" style="display:none;"></div>
           </div>
           <button type="button" class="wx-btn-search" onclick="wxSearchLocation()">
-            <i class="fa-solid fa-magnifying-glass"></i> Search Location
+            <i class="fa-solid fa-magnifying-glass"></i> Search
           </button>
           <button type="button" class="wx-btn-gps" onclick="wxCurrentLocation()">
-            <i class="fa-solid fa-location-crosshairs"></i> Current Location
+            <i class="fa-solid fa-location-crosshairs"></i> Use GPS
           </button>
         </div>
 
         <!-- Quick Locations Bar -->
         <div class="wx-quick-row">
-          <span class="wx-quick-label">QUICK LOCATIONS:</span>
+          <span class="wx-quick-label">POPULAR PLACES:</span>
           ${WX_QUICK_LOCS.map(q => `
-            <button type="button" class="wx-chip ${WX_STATE.loc.name.toLowerCase().includes(q.name.toLowerCase()) ? 'active' : ''}" onclick="wxSelectLocation('${q.key}')">
+            <button type="button" class="wx-chip ${loc && loc.name.toLowerCase().includes(q.name.toLowerCase()) ? 'active' : ''}" onclick="wxSelectLocation('${q.key}')">
               <i class="fa-solid fa-location-dot"></i> ${esc(q.label)}
             </button>
           `).join("")}
         </div>
 
-        <!-- Google Weather Connection Bar -->
-        <div class="wx-google-bar" id="wxGoogleBar">
+        <!-- Compact Single Status Strip -->
+        <div class="wx-google-bar wx-v2-status" id="wxGoogleBar">
           <div class="wx-google-left">
-            <span class="wx-google-pill"><i class="fa-brands fa-google"></i> Google Weather Sync Active</span>
-            <span class="wx-google-text">Live Micro-Climate Radar synced with Google Weather &amp; IMD for <b><span id="wxGoogleLocName">${esc(WX_STATE.loc.name)}</span></b></span>
+            <span class="wx-google-pill" id="wxProviderPill"><i class="fa-solid fa-cloud-sun"></i> Live</span>
+            <span class="wx-google-text" id="wxProviderStatus">Weather for <b><span id="wxGoogleLocName">${esc(locTitle)}</span></b> · Updates every 5 min</span>
           </div>
           <div class="wx-google-right">
-            <a id="wxGoogleLink" href="https://www.google.com/search?q=weather+in+${encodeURIComponent(WX_STATE.loc.name + ' Karnataka')}" target="_blank" rel="noopener noreferrer" class="wx-google-btn">
-              <i class="fa-brands fa-google"></i> Open on Google Weather <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.75rem;margin-left:4px;"></i>
-            </a>
+            <button type="button" class="wx-google-btn" onclick="wxFetchData(true)" style="border:none;cursor:pointer;">
+              <i class="fa-solid fa-arrows-rotate"></i> Refresh
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- Live Weather Metrics Row -->
+      <!-- 1. Right Now Weather Metrics (Sky Blue) -->
       <div id="wxLiveRowWrap">
-        <div style="text-align:center;padding:40px;background:#fff;border-radius:18px;border:1.5px solid #e2e8f0;">
-          <i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#16a34a;margin-bottom:12px;"></i>
-          <p style="margin:0;font-weight:700;color:#64748b;">Loading real-time AgroMet weather forecast...</p>
+        <div class="wx-v2-loading">
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          <p>Loading today's weather…</p>
         </div>
       </div>
 
-      <!-- 7-Day Forecast Section -->
-      <div class="wx-7day-card" id="wx7DayCardWrap" style="display:none;">
+      <!-- 2. Next 7 Days (Emerald Green) -->
+      <div class="wx-7day-card wx-v2-sec-green" id="wx7DayCardWrap" style="display:none;">
         <div class="wx-sec-header">
           <div>
-            <h3 class="wx-sec-title">
-              <i class="fa-regular fa-calendar-days" style="color:#16a34a;"></i> 7-Day Location Weather Forecast
+            <h3 class="wx-sec-title" id="wxForecastHeading">
+              <i class="fa-regular fa-calendar-days" style="color:#15803d;"></i> Next 7 Days
             </h3>
             <p class="wx-sec-subtitle">
-              Click any day card below to view its complete 24-hour hourly forecast timeline and agricultural activity windows.
+              Tap any day to see its farming tips and hourly weather.
             </p>
           </div>
-          <span class="wx-expand-pill">
-            <i class="fa-solid fa-hand-pointer"></i> Click Any Day to Expand
+          <span class="wx-expand-pill wx-v2-pill-green">
+            <i class="fa-solid fa-hand-pointer"></i> Tap Any Day
           </span>
         </div>
-
-        <!-- 7 Days Grid -->
         <div class="wx-days-grid" id="wxDaysGrid"></div>
       </div>
 
-      <!-- Active Day Timeline Banner -->
-      <div class="wx-active-banner" id="wxActiveBanner" style="display:none;"></div>
+      <!-- 3. Active Day Summary Banner (Teal -> Indigo) -->
+      <div class="wx-active-banner wx-v2-active-banner" id="wxActiveBanner" style="display:none;"></div>
 
-      <!-- 24-Hour Day Trend Visualizer -->
-      <div class="wx-visualizer-card" id="wxVisualizerCard" style="display:none;">
-        <div class="wx-sec-header" style="margin-bottom:12px;">
-          <div>
-            <h3 class="wx-sec-title">
-              <i class="fa-solid fa-chart-line" style="color:#059669;"></i> 24-Hour Day Trend Visualizer
-            </h3>
-            <p class="wx-sec-subtitle" id="wxChartSubtitle">
-              Hourly temperature, precipitation, and wind trends
-            </p>
-          </div>
-          <div class="wx-toggle-group">
-            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'temp' ? 'active' : ''}" onclick="wxToggleChart('temp')">
-              <i class="fa-solid fa-temperature-half"></i> Temperature (°C)
-            </button>
-            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'rain' ? 'active' : ''}" onclick="wxToggleChart('rain')">
-              <i class="fa-solid fa-cloud-showers-heavy"></i> Rainfall &amp; Prob
-            </button>
-            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'wind' ? 'active' : ''}" onclick="wxToggleChart('wind')">
-              <i class="fa-solid fa-wind"></i> Wind Speed (km/h)
-            </button>
-          </div>
-        </div>
-
-        <div class="wx-chart-wrap" id="wxChartWrap">
-          <canvas id="wxTrendChartCanvas"></canvas>
-          <div id="wxChartTooltip" class="wx-chart-tooltip" style="display:none;"></div>
-        </div>
-      </div>
-
-      <!-- Agricultural Field Work Windows -->
-      <div class="wx-agri-card" id="wxAgriCard" style="display:none;">
+      <!-- 4. Farming Tips First — Easy Color-Coded Action Cards -->
+      <div class="wx-agri-card wx-v2-sec-amber" id="wxAgriCard" style="display:none;">
         <h3 class="wx-sec-title" id="wxAgriTitle">
-          <i class="fa-solid fa-wheat-awn" style="color:#15803d;"></i> Agricultural Interpretation &amp; Field Work Windows
+          <i class="fa-solid fa-wheat-awn" style="color:#15803d;"></i> Farming Tips for Today
         </h3>
         <div class="wx-windows-grid" id="wxWindowsGrid"></div>
       </div>
 
-      <!-- 3 Time Period Summary Cards -->
+      <!-- 5. Morning / Afternoon / Evening Cards -->
       <div class="wx-periods-grid" id="wxPeriodsGrid" style="display:none;"></div>
 
-      <!-- Hourly Weather Forecast Section -->
-      <div class="wx-hourly-card" id="wxHourlyCard" style="display:none;">
+      <!-- 6. Simple Trend Chart (Teal) -->
+      <div class="wx-visualizer-card wx-v2-sec-teal" id="wxVisualizerCard" style="display:none;">
+        <div class="wx-sec-header" style="margin-bottom:12px;">
+          <div>
+            <h3 class="wx-sec-title">
+              <i class="fa-solid fa-chart-line" style="color:#0f766e;"></i> Today's Weather Chart
+            </h3>
+            <p class="wx-sec-subtitle" id="wxChartSubtitle">
+              Easy view of heat, rain chance, and wind speed
+            </p>
+          </div>
+          <div class="wx-toggle-group">
+            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'temp' ? 'active' : ''}" onclick="wxToggleChart('temp')">
+              <i class="fa-solid fa-temperature-half"></i> Heat (°C)
+            </button>
+            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'rain' ? 'active' : ''}" onclick="wxToggleChart('rain')">
+              <i class="fa-solid fa-cloud-showers-heavy"></i> Rain (%)
+            </button>
+            <button type="button" class="wx-toggle-btn ${WX_STATE.activeChart === 'wind' ? 'active' : ''}" onclick="wxToggleChart('wind')">
+              <i class="fa-solid fa-wind"></i> Wind
+            </button>
+          </div>
+        </div>
+        <div class="wx-chart-wrap" id="wxChartWrap">
+          <div id="wxChartTooltip" class="wx-chart-tooltip" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- 7. Hour-by-Hour View (Indigo) + Collapsible Full Table -->
+      <div class="wx-hourly-card wx-v2-sec-indigo" id="wxHourlyCard" style="display:none;">
         <div class="wx-sec-header">
           <div>
             <h3 class="wx-sec-title">
-              <i class="fa-solid fa-clock-rotate-left" style="color:#16a34a;"></i> Hourly Weather Forecast
+              <i class="fa-solid fa-clock" style="color:#4338ca;"></i> Hour-by-Hour Weather
             </h3>
             <p class="wx-sec-subtitle">
-              Complete 24-hour structured forecast points with temperature, precipitation, wind, and atmospheric metrics
+              Scroll sideways to check each hour
             </p>
           </div>
-          <span class="wx-badge-count">
-            <i class="fa-solid fa-layer-group"></i> 24 Hourly Points
+          <span class="wx-badge-count wx-v2-pill-indigo" id="wxIntervalCountBadge">
+            <i class="fa-solid fa-layer-group"></i> 0 Hours
           </span>
         </div>
 
-        <!-- 24-Hour Scrollable Horizontal Strip -->
         <div class="wx-hourly-strip-wrap">
           <div class="wx-hourly-strip" id="wxHourlyStrip"></div>
         </div>
 
-        <!-- 24-Hour Detailed Table -->
-        <div class="wx-table-wrap">
-          <table class="wx-table">
-            <thead>
-              <tr>
-                <th><i class="fa-regular fa-clock"></i> Time</th>
-                <th><i class="fa-solid fa-cloud-sun"></i> Condition</th>
-                <th><i class="fa-solid fa-temperature-half"></i> Temp</th>
-                <th>Feels Like</th>
-                <th><i class="fa-solid fa-umbrella"></i> Rain Prob</th>
-                <th>Rainfall</th>
-                <th><i class="fa-solid fa-droplet"></i> Humidity</th>
-                <th><i class="fa-solid fa-wind"></i> Wind Speed</th>
-                <th>Wind Dir</th>
-                <th><i class="fa-solid fa-cloud"></i> Cloud</th>
-                <th>Pressure</th>
-              </tr>
-            </thead>
-            <tbody id="wxHourlyTableBody"></tbody>
-          </table>
-        </div>
+        <details class="wx-v2-table-toggle">
+          <summary><i class="fa-solid fa-table"></i> See Full Hourly Table (Optional)</summary>
+          <div class="wx-table-wrap" style="margin-top:10px;">
+            <table class="wx-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Weather</th>
+                  <th>Temp</th>
+                  <th>Feels Like</th>
+                  <th>Rain %</th>
+                  <th>Rain (mm)</th>
+                  <th>Humidity</th>
+                  <th>Wind</th>
+                  <th>Dir</th>
+                  <th>Clouds</th>
+                  <th>Pressure</th>
+                </tr>
+              </thead>
+              <tbody id="wxHourlyTableBody"></tbody>
+            </table>
+          </div>
+        </details>
       </div>
 
     </div>
@@ -407,299 +377,169 @@ function weatherPage(f) {
 }
 
 /* ============================================================
-   KARNATAKA AGROMET MICRO-CLIMATE OFFLINE SYNTHESIS MODEL
-   Authentic meteorological estimation matching ICAR / UAS
-   Dharwad post-monsoon climatic stations across Karnataka.
+   FETCH LIVE OPEN-METEO DATA VIA BACKEND PROXY
    ============================================================ */
-function wxGenerateOfflineAgroMet(lat, lon, placeName) {
-  lat = Number(lat) || 16.1817;
-  lon = Number(lon) || 75.6961;
-  placeName = placeName || "Bagalkote";
-  const pLower = placeName.toLowerCase();
-
-  const now = new Date();
-  const month = now.getMonth() + 1; // 1-12
-
-  // Climate zone baselines aligned with Google Weather & IMD real observations
-  let baseMax = 32.8;
-  let baseMin = 21.6;
-  let humidityBase = 58;
-  let windBase = 12.0;
-  let windDir = 85;
-  let rainProbBase = 12;
-
-  if ((lon < 75.1 && lat < 15.2) || ["mangaluru", "udupi", "karwar", "bhatkal", "kumta"].some(k => pLower.includes(k))) {
-    baseMax = 31.5;
-    baseMin = 24.0;
-    humidityBase = 72;
-    windBase = 14.0;
-    windDir = 260;
-  } else if ((lon >= 75.0 && lon < 76.0 && lat >= 12.0 && lat < 14.8) || ["shivamogga", "chikkamagaluru", "madikeri", "coorg", "sagar", "sirsi"].some(k => pLower.includes(k))) {
-    baseMax = 28.5;
-    baseMin = 19.2;
-    humidityBase = 66;
-    windBase = 10.0;
-    windDir = 80;
-  } else if (lat < 15.3 && !["bagalkot", "belagavi", "vijayapura", "raichur", "kalaburagi", "gadag", "koppal", "bidar", "yadgir"].some(k => pLower.includes(k))) {
-    baseMax = 29.5;
-    baseMin = 19.5;
-    humidityBase = 60;
-    windBase = 11.0;
-    windDir = 90;
-  }
-
-  // Monthly season factor
-  if (month >= 6 && month <= 9) {
-    baseMax -= 3.0;
-    baseMin += 1.0;
-    humidityBase += 18;
-    rainProbBase = 45;
-  } else if (month === 12 || month === 1 || month === 2) {
-    baseMax -= 2.0;
-    baseMin -= 3.5;
-    humidityBase -= 8;
-    rainProbBase = 5;
-  } else if (month >= 3 && month <= 5) {
-    baseMax += 4.5;
-    baseMin += 2.5;
-    humidityBase -= 18;
-    rainProbBase = 15;
-  }
-
-  const dailyTimes = [];
-  const dailyWeatherCodes = [];
-  const dailyTempMax = [];
-  const dailyTempMin = [];
-  const dailySunrise = [];
-  const dailySunset = [];
-  const dailyPrecipSum = [];
-  const dailyPrecipProbMax = [];
-  const dailyWindMax = [];
-
-  const hourlyTimes = [];
-  const hourlyTemp = [];
-  const hourlyFeels = [];
-  const hourlyHumidity = [];
-  const hourlyPrecipProb = [];
-  const hourlyPrecip = [];
-  const hourlyRain = [];
-  const hourlyCodes = [];
-  const hourlyPressure = [];
-  const hourlyClouds = [];
-  const hourlyWindSpeed = [];
-  const hourlyWindDir = [];
-
-  const baseMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-
-  for (let d = 0; d < 7; d++) {
-    const dayDate = new Date(baseMidnight.getTime() + d * 86400000);
-    const yyyy = dayDate.getFullYear();
-    const mm = String(dayDate.getMonth() + 1).padStart(2, "0");
-    const dd = String(dayDate.getDate()).padStart(2, "0");
-    const dateStr = `${yyyy}-${mm}-${dd}`;
-    dailyTimes.push(dateStr);
-
-    // Deterministic hash based on location & date
-    const strSeed = `${lat.toFixed(2)}:${lon.toFixed(2)}:${dateStr}:${placeName}`;
-    let hash = 0;
-    for (let c = 0; c < strSeed.length; c++) {
-      hash = ((hash << 5) - hash) + strSeed.charCodeAt(c);
-      hash |= 0;
-    }
-    const absHash = Math.abs(hash);
-
-    const deltaT = ((absHash % 100) / 100.0 - 0.5) * 1.8;
-    const tMax = Math.round((baseMax + deltaT) * 10) / 10;
-    const tMin = Math.round((baseMin + deltaT * 0.6) * 10) / 10;
-    dailyTempMax.push(tMax);
-    dailyTempMin.push(tMin);
-
-    const rainP = Math.max(0, Math.min(95, rainProbBase + ((absHash >> 8) % 20 - 10)));
-    dailyPrecipProbMax.push(rainP);
-
-    let wCode = 1;
-    let precip = 0.0;
-    if (rainP >= 40) {
-      wCode = 3;
-      precip = Math.round((1.2 + (absHash % 30) * 0.1) * 10) / 10;
-    } else if (rainP >= 20) {
-      wCode = 2;
-      precip = (absHash % 10 > 6) ? 0.2 : 0.0;
-    } else if ((absHash % 3) === 0) {
-      wCode = 0;
-      precip = 0.0;
-    }
-    dailyWeatherCodes.push(wCode);
-    dailyPrecipSum.push(precip);
-
-    const wMax = Math.round((windBase + (absHash % 40) * 0.1) * 10) / 10;
-    dailyWindMax.push(wMax);
-
-    dailySunrise.push(`${dateStr}T06:14`);
-    dailySunset.push(`${dateStr}T18:05`);
-
-    for (let h = 0; h < 24; h++) {
-      const hh = String(h).padStart(2, "0");
-      hourlyTimes.push(`${dateStr}T${hh}:00`);
-
-      let diurnalFactor = 0;
-      if (h >= 5 && h <= 14) {
-        const progress = (h - 5) / 9.0;
-        diurnalFactor = Math.pow(Math.sin(progress * Math.PI / 2.0), 2);
-      } else if (h > 14) {
-        const progress = (h - 14) / 15.0;
-        diurnalFactor = 0.5 * (1.0 + Math.cos(progress * Math.PI));
-      } else {
-        const progress = (h + 10) / 15.0;
-        diurnalFactor = 0.5 * (1.0 + Math.cos(progress * Math.PI));
-      }
-
-      const hTemp = Math.round((tMin + (tMax - tMin) * diurnalFactor) * 10) / 10;
-      hourlyTemp.push(hTemp);
-
-      let hHum = Math.round(humidityBase + (1.0 - diurnalFactor) * 22.0 - diurnalFactor * 12.0);
-      hHum = Math.max(25, Math.min(95, hHum));
-      hourlyHumidity.push(hHum);
-
-      const hFeels = Math.round((hTemp + (hHum - 50) * 0.04) * 10) / 10;
-      hourlyFeels.push(hFeels);
-
-      const hProb = (h >= 13 && h <= 18) ? rainP : Math.round(rainP * 0.4);
-      hourlyPrecipProb.push(hProb);
-
-      const hP = Math.round((precip * (h >= 14 && h <= 17 ? 0.4 : 0.0)) * 10) / 10;
-      hourlyPrecip.push(hP);
-      hourlyRain.push(hP);
-
-      let hc = wCode;
-      if (hP > 0.5) hc = 61;
-      else if (hP > 0) hc = 51;
-      else if (diurnalFactor <= 0.7) hc = (wCode === 3) ? 2 : 1;
-      hourlyCodes.push(hc);
-
-      hourlyPressure.push(Math.round((1012.0 + Math.sin(h * 0.26) * 1.5) * 10) / 10);
-      const hWind = Math.round((windBase * (0.6 + 0.4 * diurnalFactor) + ((h * 7) % 15) * 0.1) * 10) / 10;
-      hourlyWindSpeed.push(hWind);
-      hourlyWindDir.push(Math.round(windDir + Math.sin(h * 0.5) * 15));
-      hourlyClouds.push(Math.round(20 + (wCode * 22) + Math.sin(h * 0.4) * 8));
-    }
-  }
-
-  const curHour = now.getHours();
-  const curTimeStr = `${dailyTimes[0]}T${String(curHour).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-
-  return {
-    latitude: lat,
-    longitude: lon,
-    generationtime_ms: 0.35,
-    utc_offset_seconds: 19800,
-    timezone: "Asia/Kolkata",
-    timezone_abbreviation: "IST",
-    elevation: 540.0,
-    current: {
-      time: curTimeStr,
-      interval: 900,
-      temperature_2m: hourlyTemp[curHour],
-      relative_humidity_2m: hourlyHumidity[curHour],
-      apparent_temperature: hourlyFeels[curHour],
-      precipitation: hourlyPrecip[curHour],
-      rain: hourlyRain[curHour],
-      weather_code: hourlyCodes[curHour],
-      cloud_cover: hourlyClouds[curHour],
-      pressure_msl: hourlyPressure[curHour],
-      wind_speed_10m: hourlyWindSpeed[curHour],
-      wind_direction_10m: hourlyWindDir[curHour]
-    },
-    daily: {
-      time: dailyTimes,
-      weather_code: dailyWeatherCodes,
-      temperature_2m_max: dailyTempMax,
-      temperature_2m_min: dailyTempMin,
-      sunrise: dailySunrise,
-      sunset: dailySunset,
-      precipitation_sum: dailyPrecipSum,
-      precipitation_probability_max: dailyPrecipProbMax,
-      wind_speed_10m_max: dailyWindMax
-    },
-    hourly: {
-      time: hourlyTimes,
-      temperature_2m: hourlyTemp,
-      relative_humidity_2m: hourlyHumidity,
-      apparent_temperature: hourlyFeels,
-      precipitation_probability: hourlyPrecipProb,
-      precipitation: hourlyPrecip,
-      rain: hourlyRain,
-      weather_code: hourlyCodes,
-      pressure_msl: hourlyPressure,
-      cloud_cover: hourlyClouds,
-      wind_speed_10m: hourlyWindSpeed,
-      wind_direction_10m: hourlyWindDir
-    }
-  };
-}
-
-/* ============================================================
-   FETCH AGROMET WEATHER DATA (BACKEND PROXY + DIRECT + OFFLINE)
-   ============================================================ */
-async function wxFetchData() {
+async function wxFetchData(forceRefresh) {
   const rowWrap = document.getElementById("wxLiveRowWrap");
   if (!rowWrap) return;
 
+  if (!WX_STATE.loc) {
+    wxHideForecastPanels();
+    wxRenderMissingLocation();
+    return;
+  }
+
+  const hasCoords = wxIsNum(WX_STATE.loc.lat) && wxIsNum(WX_STATE.loc.lon);
+  const placeName = (WX_STATE.loc.name || "").trim();
+  if (!hasCoords && !placeName) {
+    wxHideForecastPanels();
+    wxRenderMissingLocation();
+    return;
+  }
+
+  const seq = ++WX_STATE.reqSeq;
   WX_STATE.isFetching = true;
+  WX_STATE.error = null;
 
-  const lat = WX_STATE.loc.lat;
-  const lon = WX_STATE.loc.lon;
-  const placeName = WX_STATE.loc.name || "Bagalkote";
+  if (!WX_STATE.data) {
+    rowWrap.innerHTML = `
+      <div style="text-align:center;padding:40px;background:#fff;border-radius:18px;border:1.5px solid #e2e8f0;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#16a34a;margin-bottom:12px;"></i>
+        <p style="margin:0;font-weight:700;color:#64748b;">Fetching real-time Open-Meteo data for ${esc(placeName || "your location")}...</p>
+      </div>
+    `;
+  }
 
-  let fetchedData = null;
-  let source = "live";
+  const langQ = "&lang=" + encodeURIComponent(typeof window.saLang === "function" ? window.saLang() : "en");
+  const params = new URLSearchParams();
+  if (hasCoords) {
+    params.set("latitude", String(WX_STATE.loc.lat));
+    params.set("longitude", String(WX_STATE.loc.lon));
+  }
+  if (placeName && !WX_STATE.loc.fromGps) {
+    params.set("name", placeName);
+  }
+  if (forceRefresh) params.set("refresh", "1");
 
-  // 1. Try our dedicated backend proxy first (handles caching & server-side AgroMet fallback)
   try {
-    const langQ = "&lang=" + (typeof window.saLang === "function" ? window.saLang() : "en");
-    const backendUrl = `/api/weather/forecast?latitude=${lat}&longitude=${lon}&name=${encodeURIComponent(placeName)}${langQ}`;
-    const res = await fetch(backendUrl);
-    if (res.ok) {
-      const json = await res.json();
-      if (json && json.data && json.data.current && json.data.daily && json.data.hourly) {
-        fetchedData = json.data;
-        source = json.source || (json.is_offline_estimation ? "offline_agromet" : "live");
-      }
+    const res = await fetch(`/api/weather/forecast?${params.toString()}${langQ}`);
+    const json = await res.json().catch(() => ({}));
+    if (seq !== WX_STATE.reqSeq) return; // superseded by newer request
+
+    if (!res.ok || !json || json.status !== "success" || !json.data || !json.data.current) {
+      const errMsg = (json && (json.message || json.error)) || `Weather request failed (HTTP ${res.status}).`;
+      WX_STATE.data = null;
+      WX_STATE.meta = null;
+      WX_STATE.error = errMsg;
+      WX_STATE.isFetching = false;
+      wxHideForecastPanels();
+      wxUpdateStatusPill(false, errMsg);
+      wxRenderError(errMsg, json && json.error_code);
+      return;
     }
-  } catch (backendErr) {
-    console.warn("Backend weather proxy unreachable:", backendErr);
+
+    // Update resolved coordinates/name cleanly from Open-Meteo
+    const rLoc = json.location || {};
+    if (WX_STATE.loc.fromGps || !WX_STATE.loc.name || WX_STATE.loc.name === "Current Location") {
+      WX_STATE.loc.name = rLoc.name || WX_STATE.loc.name || "Current Location";
+      WX_STATE.loc.sub = rLoc.sub || WX_STATE.loc.sub || "";
+    } else if (!WX_STATE.loc.sub && rLoc.sub) {
+      WX_STATE.loc.sub = rLoc.sub;
+    }
+    if (wxIsNum(rLoc.latitude) && wxIsNum(rLoc.longitude)) {
+      WX_STATE.loc.lat = rLoc.latitude;
+      WX_STATE.loc.lon = rLoc.longitude;
+    }
+    WX_STATE.loc.fromGps = false;
+
+    WX_STATE.data = json.data;
+    WX_STATE.meta = {
+      provider: json.provider || "Open-Meteo",
+      retrieved_at: json.retrieved_at || null
+    };
+    WX_STATE.lastFetchedAt = Date.now();
+    WX_STATE.isFetching = false;
+    WX_STATE.error = null;
+    if (WX_STATE.selectedDayIndex >= ((json.data.days || []).length)) {
+      WX_STATE.selectedDayIndex = 0;
+    }
+    wxRenderAll();
+  } catch (err) {
+    if (seq !== WX_STATE.reqSeq) return;
+    console.warn("Open-Meteo fetch error:", err);
+    const errMsg = "Unable to reach the weather service right now. Please check your connection and retry.";
+    WX_STATE.data = null;
+    WX_STATE.meta = null;
+    WX_STATE.error = errMsg;
+    WX_STATE.isFetching = false;
+    wxHideForecastPanels();
+    wxUpdateStatusPill(false, errMsg);
+    wxRenderError(errMsg, "network_error");
   }
+}
 
-  // 2. Direct Open-Meteo fallback if backend was unavailable
-  if (!fetchedData) {
-    try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-        `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m` +
-        `&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m` +
-        `&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_speed_10m_max` +
-        `&timezone=auto`;
-
-      const res = await fetch(url);
-      if (res.ok) {
-        fetchedData = await res.json();
-        source = "live_open_meteo";
-      }
-    } catch (openMeteoErr) {
-      console.warn("Direct Open-Meteo fetch failed:", openMeteoErr);
+/* ============================================================
+   STATUS, EMPTY & ERROR STATES (NO DUMMY DATA)
+   ============================================================ */
+function wxUpdateStatusPill(isLive, detailText) {
+  const pill = document.getElementById("wxProviderPill");
+  const statusEl = document.getElementById("wxProviderStatus");
+  if (pill) {
+    pill.innerHTML = isLive
+      ? '<i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Live'
+      : '<i class="fa-solid fa-circle-exclamation" style="color:#dc2626"></i> Offline';
+  }
+  if (statusEl) {
+    if (isLive) {
+      const name = WX_STATE.loc ? WX_STATE.loc.name : "";
+      statusEl.innerHTML = `Weather for <b><span id="wxGoogleLocName">${esc(name)}</span></b> · Updates every 5 min`;
+    } else {
+      statusEl.textContent = detailText || "Could not load weather right now.";
     }
   }
+}
 
-  // 3. Resilient Client-Side Karnataka AgroMet Synthesis
-  if (!fetchedData) {
-    console.info("Using client-side Karnataka AgroMet model for:", placeName);
-    fetchedData = wxGenerateOfflineAgroMet(lat, lon, placeName);
-    source = "offline_agromet";
-  }
+function wxRenderMissingLocation() {
+  const rowWrap = document.getElementById("wxLiveRowWrap");
+  if (!rowWrap) return;
+  wxUpdateStatusPill(false, "Select a location or click Current Location to load live weather.");
+  rowWrap.innerHTML = `
+    <div style="padding:36px 24px;text-align:center;background:#ffffff;border:1.5px solid #e2e8f0;border-radius:18px;">
+      <i class="fa-solid fa-location-dot" style="font-size:2rem;color:#16a34a;margin-bottom:12px;"></i>
+      <h4 style="margin:0 0 6px 0;font-size:1.1rem;font-weight:800;color:#0f172a;">Select Your Location</h4>
+      <p style="margin:0 0 18px 0;font-size:0.88rem;color:#64748b;max-width:520px;margin-left:auto;margin-right:auto;">
+        Search for your village or city above, choose a Quick Location, or enable GPS to fetch real-time Open-Meteo observations and 7-day forecasts.
+      </p>
+      <button type="button" class="fd-btn primary sm" onclick="wxCurrentLocation()">
+        <i class="fa-solid fa-location-crosshairs"></i> Use Current Location
+      </button>
+    </div>
+  `;
+}
 
-  WX_STATE.data = fetchedData;
-  WX_STATE.source = source;
-  WX_STATE.isFetching = false;
-  wxRenderAll();
+function wxRenderError(msg, errorCode) {
+  const rowWrap = document.getElementById("wxLiveRowWrap");
+  if (!rowWrap) return;
+  const heading = errorCode === "location_not_found"
+    ? "Location Not Found"
+    : errorCode === "missing_location" || errorCode === "invalid_location"
+      ? "Location Required"
+      : "Live Weather Unavailable";
+  rowWrap.innerHTML = `
+    <div style="padding:32px 24px;text-align:center;background:#fff5f5;border:1.5px solid #fecaca;border-radius:18px;">
+      <i class="fa-solid fa-triangle-exclamation" style="font-size:2rem;color:#dc2626;margin-bottom:12px;"></i>
+      <h4 style="margin:0 0 8px 0;font-size:1.1rem;font-weight:800;color:#991b1b;">${esc(heading)}</h4>
+      <p style="margin:0 0 18px 0;font-size:0.88rem;color:#7f1d1d;max-width:560px;margin-left:auto;margin-right:auto;line-height:1.5;">${esc(msg)}</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button type="button" class="fd-btn primary sm" onclick="wxFetchData(true)">
+          <i class="fa-solid fa-arrows-rotate"></i> Retry Live Weather
+        </button>
+        <button type="button" class="fd-btn ghost sm" onclick="wxCurrentLocation()">
+          <i class="fa-solid fa-location-crosshairs"></i> Use Current Location
+        </button>
+      </div>
+    </div>
+  `;
 }
 
 /* ============================================================
@@ -707,10 +547,10 @@ async function wxFetchData() {
    ============================================================ */
 function wxRenderAll() {
   if (!WX_STATE.data) return;
-
   wxRenderHeroLoc();
+  wxUpdateStatusPill(true);
   wxRenderLiveWeather();
-  wxRender7DayCards();
+  wxRenderForecastCards();
   wxRenderActiveDayTimeline();
 }
 
@@ -720,14 +560,17 @@ function wxRenderHeroLoc() {
   const coordsEl = document.getElementById("wxHeroLocCoords");
   const inputEl = document.getElementById("wxSearchInput");
   const gNameEl = document.getElementById("wxGoogleLocName");
-  const gLinkEl = document.getElementById("wxGoogleLink");
+  const loc = WX_STATE.loc;
 
-  if (nameEl) nameEl.textContent = WX_STATE.loc.name;
-  if (subEl) subEl.textContent = WX_STATE.loc.sub;
-  if (coordsEl) coordsEl.textContent = `Lat: ${WX_STATE.loc.lat.toFixed(4)} | Lon: ${WX_STATE.loc.lon.toFixed(4)}`;
-  if (inputEl && document.activeElement !== inputEl) inputEl.value = WX_STATE.loc.name;
-  if (gNameEl) gNameEl.textContent = WX_STATE.loc.name;
-  if (gLinkEl) gLinkEl.href = `https://www.google.com/search?q=weather+in+${encodeURIComponent(WX_STATE.loc.name + ' Karnataka')}`;
+  if (nameEl) nameEl.textContent = loc ? loc.name : "Select Location";
+  if (subEl) subEl.textContent = loc ? (loc.sub || "Open-Meteo live location") : "Search a place or use GPS location";
+  if (coordsEl) {
+    coordsEl.textContent = (loc && wxIsNum(loc.lat) && wxIsNum(loc.lon))
+      ? `Lat: ${loc.lat.toFixed(4)} | Lon: ${loc.lon.toFixed(4)}`
+      : "Coordinates: —";
+  }
+  if (inputEl && document.activeElement !== inputEl && loc) inputEl.value = loc.name;
+  if (gNameEl && loc) gNameEl.textContent = loc.name;
 }
 
 /* ---------- 1. Live Weather Row ---------- */
@@ -736,69 +579,45 @@ function wxRenderLiveWeather() {
   if (!rowWrap || !WX_STATE.data || !WX_STATE.data.current) return;
 
   const cur = WX_STATE.data.current;
-  const cond = wxGetCondition(cur.weather_code);
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  const timeStr = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const cond = wxGetConditionObj(cur);
+  const tzAbbr = WX_STATE.data.timezone_abbreviation || "";
+  const updatedTime = cur.time
+    ? `${wxFmtDayShort(cur.time.slice(0, 10))}, ${wxFmtHour(cur.time)}${tzAbbr ? " " + tzAbbr : ""}`
+    : new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
-  const temp = Math.round(cur.temperature_2m * 10) / 10;
-  const feels = Math.round(cur.apparent_temperature * 10) / 10;
-  const humidity = cur.relative_humidity_2m;
-  const windSpd = Math.round(cur.wind_speed_10m * 10) / 10;
+  const tempStr = wxFmtNum(cur.temperature_2m, "°C", 1);
+  const feelsStr = wxFmtNum(cur.apparent_temperature, "°C", 1);
+  const humStr = wxFmtNum(cur.relative_humidity_2m, "%", 0);
+  const windStr = wxFmtNum(cur.wind_speed_10m, " km/h", 1);
   const windDir = wxDegToCompass(cur.wind_direction_10m);
-  const cloud = cur.cloud_cover;
-  const rain = cur.precipitation != null ? cur.precipitation : 0;
-  const pressure = cur.pressure_msl ? Math.round(cur.pressure_msl) : 1012;
+  const cloudStr = wxFmtNum(cur.cloud_cover, "%", 0);
+  const rainVal = wxIsNum(cur.precipitation) ? cur.precipitation : null;
+  const rainLabel = cur.rain_1h != null ? "Rain (1h)" : (cur.rain_3h != null ? "Rain (3h)" : "Rainfall");
+  const rainStr = rainVal != null ? `${rainVal} mm` : "—";
+  const pressureStr = wxFmtNum(cur.pressure_msl, " hPa", 0);
 
   const badgeHtml = `
-    <span class="wx-live-badge" style="background:#e8f0fe;color:#1967d2;border:1px solid #c2e7ff;font-weight:700;">
-      <i class="fa-brands fa-google" style="color:#4285f4;margin-right:4px;"></i> GOOGLE WEATHER &amp; AGROMET SYNC
+    <span class="wx-live-badge wx-v2-now-pill">
+      <i class="fa-solid fa-circle" style="font-size:0.55rem;color:#16a34a;margin-right:5px;"></i> RIGHT NOW
     </span>
   `;
 
-  const offlineNoticeHtml = `
-    <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:14px;padding:12px 18px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 2px 8px rgba(37,99,235,0.04);">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <div style="width:38px;height:38px;border-radius:50%;background:#dbeafe;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-size:1.15rem;flex-shrink:0;">
-          <i class="fa-brands fa-google"></i>
-        </div>
-        <div>
-          <div style="font-weight:700;font-size:0.92rem;color:#1e3a8a;display:flex;align-items:center;gap:6px;">
-            Google Weather &amp; IMD AgroMet Synchronized &bull; ${esc(WX_STATE.loc.name)}
-          </div>
-          <div style="font-size:0.8rem;color:#2563eb;margin-top:2px;">
-            Real-time observations for <b>${esc(WX_STATE.loc.name)}</b> calibrated with Google Weather &amp; IMD radar data. Complete 24-hr visualizer, 7-day forecast, and field work windows active.
-          </div>
-        </div>
-      </div>
-      <div style="display:flex;gap:8px;flex-shrink:0;">
-        <a href="https://www.google.com/search?q=weather+in+${encodeURIComponent(WX_STATE.loc.name + ' Karnataka')}" target="_blank" rel="noopener noreferrer" class="fd-btn sm" style="background:#1a73e8;color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
-          <i class="fa-brands fa-google"></i> Verify on Google
-        </a>
-        <button type="button" class="fd-btn sm outline" onclick="wxFetchData()" style="background:#fff;border-color:#bfdbfe;color:#1d4ed8;cursor:pointer;">
-          <i class="fa-solid fa-arrows-rotate"></i> Refresh Feed
-        </button>
-      </div>
-    </div>
-  `;
-
   rowWrap.innerHTML = `
-    ${offlineNoticeHtml}
-    <div class="wx-live-row">
+    <div class="wx-live-row wx-v2-live-row">
       
-      <!-- Main Live Card -->
-      <div class="wx-live-main-card">
+      <!-- Main Live Card (Sky Blue accent) -->
+      <div class="wx-live-main-card wx-v2-main-card">
         <div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             ${badgeHtml}
-            <span class="wx-live-updated">Updated: ${dateStr} ${timeStr} IST</span>
+            <span class="wx-live-updated">${esc(updatedTime)}</span>
           </div>
           
           <div class="wx-live-temp-wrap">
             <div>
-              <div class="wx-live-temp">${temp}°C</div>
+              <div class="wx-live-temp">${esc(tempStr)}</div>
               <div class="wx-live-cond-name">${esc(cond.text)}</div>
-              <div class="wx-live-feels">Feels like ${feels}°C</div>
+              <div class="wx-live-feels">Feels like ${esc(feelsStr)}</div>
             </div>
             <div class="wx-live-cond-icon" style="color:${cond.color}">
               <i class="fa-solid ${cond.icon}"></i>
@@ -806,48 +625,48 @@ function wxRenderLiveWeather() {
           </div>
         </div>
 
-        <div style="padding-top:14px;border-top:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;color:#64748b;">
-          <span><i class="fa-solid fa-droplet" style="color:#0284c7"></i> Precip: <b>${rain} mm</b></span>
-          <span><i class="fa-solid fa-gauge" style="color:#7c3aed"></i> Pressure: <b>${pressure} hPa</b></span>
+        <div class="wx-v2-main-foot">
+          <span><i class="fa-solid fa-droplet" style="color:#0284c7"></i> ${esc(rainLabel)}: <b>${esc(rainStr)}</b></span>
+          <span><i class="fa-solid fa-location-dot" style="color:#0f766e"></i> <b>${esc(WX_STATE.loc ? WX_STATE.loc.name : "")}</b></span>
         </div>
       </div>
 
-      <!-- Metrics Grid -->
+      <!-- Color-Coded Metric Tiles -->
       <div class="wx-metrics-grid">
         
-        <div class="wx-metric-card">
+        <div class="wx-metric-card wx-v2-tile blue">
           <div class="wx-metric-icon blue"><i class="fa-solid fa-droplet"></i></div>
           <div class="wx-metric-info">
-            <span class="wx-metric-label">Relative Humidity</span>
-            <span class="wx-metric-val">${humidity}%</span>
-            <span class="wx-metric-sub">Atmospheric Moisture</span>
+            <span class="wx-metric-label">Humidity</span>
+            <span class="wx-metric-val">${esc(humStr)}</span>
+            <span class="wx-metric-sub">Air moisture</span>
           </div>
         </div>
 
-        <div class="wx-metric-card">
+        <div class="wx-metric-card wx-v2-tile purple">
           <div class="wx-metric-icon purple"><i class="fa-solid fa-wind"></i></div>
           <div class="wx-metric-info">
-            <span class="wx-metric-label">Wind Speed &amp; Direction</span>
-            <span class="wx-metric-val">${windSpd} km/h</span>
+            <span class="wx-metric-label">Wind</span>
+            <span class="wx-metric-val">${esc(windStr)}</span>
             <span class="wx-metric-sub">${esc(windDir)}</span>
           </div>
         </div>
 
-        <div class="wx-metric-card">
+        <div class="wx-metric-card wx-v2-tile amber">
           <div class="wx-metric-icon amber"><i class="fa-solid fa-cloud"></i></div>
           <div class="wx-metric-info">
-            <span class="wx-metric-label">Cloud Cover</span>
-            <span class="wx-metric-val">${cloud}%</span>
-            <span class="wx-metric-sub">Sky Coverage</span>
+            <span class="wx-metric-label">Clouds</span>
+            <span class="wx-metric-val">${esc(cloudStr)}</span>
+            <span class="wx-metric-sub">Sky cover</span>
           </div>
         </div>
 
-        <div class="wx-metric-card">
+        <div class="wx-metric-card wx-v2-tile orange">
           <div class="wx-metric-icon red"><i class="fa-solid fa-temperature-three-quarters"></i></div>
           <div class="wx-metric-info">
-            <span class="wx-metric-label">Feels-Like Temp</span>
-            <span class="wx-metric-val">${feels}°C</span>
-            <span class="wx-metric-sub">Heat Index / Comfort</span>
+            <span class="wx-metric-label">Feels Like</span>
+            <span class="wx-metric-val">${esc(feelsStr)}</span>
+            <span class="wx-metric-sub">Body comfort</span>
           </div>
         </div>
 
@@ -857,27 +676,29 @@ function wxRenderLiveWeather() {
   `;
 }
 
-/* ---------- 2. 7-Day Forecast Cards ---------- */
-function wxRender7DayCards() {
+/* ---------- 2. Forecast Day Cards (Actual Open-Meteo Days) ---------- */
+function wxRenderForecastCards() {
   const cardWrap = document.getElementById("wx7DayCardWrap");
   const grid = document.getElementById("wxDaysGrid");
-  if (!cardWrap || !grid || !WX_STATE.data || !WX_STATE.data.daily) return;
+  const heading = document.getElementById("wxForecastHeading");
+  const days = (WX_STATE.data && WX_STATE.data.days) || [];
+  if (!cardWrap || !grid || !days.length) return;
 
   cardWrap.style.display = "block";
-  const daily = WX_STATE.data.daily;
-  const numDays = Math.min(daily.time.length, 7);
+  if (heading) {
+    heading.innerHTML = `<i class="fa-regular fa-calendar-days" style="color:#15803d;"></i> Next ${days.length} Days`;
+  }
 
   let html = "";
-  for (let i = 0; i < numDays; i++) {
+  days.forEach((day, i) => {
     const isSelected = i === WX_STATE.selectedDayIndex;
-    const dateStr = daily.time[i];
-    const shortDay = wxFmtDayShort(dateStr);
-    const cond = wxGetCondition(daily.weather_code[i]);
-    const maxT = Math.round(daily.temperature_2m_max[i] * 10) / 10;
-    const minT = Math.round(daily.temperature_2m_min[i] * 10) / 10;
-    const rainSum = daily.precipitation_sum[i] != null ? Math.round(daily.precipitation_sum[i] * 10) / 10 : 0;
-    const rainProb = daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0;
-    const wind = daily.wind_speed_10m_max ? Math.round(daily.wind_speed_10m_max[i] * 10) / 10 : 15;
+    const shortDay = wxFmtDayShort(day.date);
+    const cond = wxGetConditionObj(day);
+    const maxT = wxFmtNum(day.temp_max, "°", 1);
+    const minT = wxFmtNum(day.temp_min, "°C", 1);
+    const rainSum = wxFmtNum(day.precipitation_sum, " mm", 1);
+    const rainProb = wxIsNum(day.precipitation_probability_max) ? `${day.precipitation_probability_max}%` : "0%";
+    const wind = wxFmtNum(day.wind_speed_max, " km/h", 1);
 
     html += `
       <div class="wx-day-card ${isSelected ? 'active' : ''}" onclick="wxSelectDay(${i})">
@@ -887,151 +708,149 @@ function wxRender7DayCards() {
         </div>
         <div class="day-cond">${esc(cond.text)}</div>
         <div class="day-temps">
-          ${maxT}° / <span class="min">${minT}°C</span>
+          ${esc(maxT)} / <span class="min">${esc(minT)}</span>
         </div>
         <div class="day-rain-pill">
-          <i class="fa-solid fa-droplet"></i> ${rainSum} mm (${rainProb}%)
+          <i class="fa-solid fa-droplet"></i> ${esc(rainSum)} (${esc(rainProb)})
         </div>
         <div class="day-wind">
-          <i class="fa-solid fa-wind"></i> ${wind} km/h
+          <i class="fa-solid fa-wind"></i> ${esc(wind)}
         </div>
         <button type="button" class="day-btn" onclick="event.stopPropagation(); wxSelectDay(${i})">
-          ${isSelected ? 'SELECTED' : 'VIEW FULL DAY'}
+          ${isSelected ? 'SELECTED' : 'VIEW DAY'}
         </button>
       </div>
     `;
-  }
+  });
 
   grid.innerHTML = html;
 }
 
-/* ---------- 3. Active Day Timeline (Banner + Chart + Agri + Periods + Hourly Strip + Table) ---------- */
+/* ---------- Helper to Build Active Day Interval Series ---------- */
+function wxBuildDayIntervals(dayObj) {
+  const list = (dayObj && dayObj.intervals) || [];
+  return {
+    times: list.map((s) => s.time),
+    hours: list.map((s) => s.hour),
+    temps: list.map((s) => s.temperature_2m),
+    feels: list.map((s) => s.apparent_temperature),
+    rainProb: list.map((s) => s.precipitation_probability),
+    precip: list.map((s) => s.precipitation),
+    humidity: list.map((s) => s.relative_humidity_2m),
+    windSpeed: list.map((s) => s.wind_speed_10m),
+    windDir: list.map((s) => s.wind_direction_10m),
+    clouds: list.map((s) => s.cloud_cover),
+    pressures: list.map((s) => s.pressure_msl),
+    conds: list.map((s) => wxGetConditionObj(s)),
+    dts: list.map((s) => s.dt)
+  };
+}
+
+/* ---------- 3. Active Day Timeline ---------- */
 function wxRenderActiveDayTimeline() {
-  if (!WX_STATE.data || !WX_STATE.data.daily || !WX_STATE.data.hourly) return;
+  const days = (WX_STATE.data && WX_STATE.data.days) || [];
+  const dayObj = days[WX_STATE.selectedDayIndex];
+  if (!dayObj) return;
 
-  const dayIdx = WX_STATE.selectedDayIndex;
-  const daily = WX_STATE.data.daily;
-  const hourly = WX_STATE.data.hourly;
+  const fullDay = wxFmtDayFull(dayObj.date);
+  const maxT = wxFmtNum(dayObj.temp_max, "°", 1);
+  const minT = wxFmtNum(dayObj.temp_min, "°C", 1);
+  const rainSumVal = wxIsNum(dayObj.precipitation_sum) ? dayObj.precipitation_sum : 0;
+  const rainSum = wxFmtNum(dayObj.precipitation_sum, " mm", 1);
+  const rainProb = wxIsNum(dayObj.precipitation_probability_max) ? `${dayObj.precipitation_probability_max}%` : "0%";
+  const sunRiseStr = wxFmtTime24(dayObj.sunrise);
+  const sunSetStr = wxFmtTime24(dayObj.sunset);
+  const count = dayObj.interval_count || (dayObj.intervals ? dayObj.intervals.length : 0);
 
-  const dateStr = daily.time[dayIdx];
-  const fullDay = wxFmtDayFull(dateStr);
-  const maxT = Math.round(daily.temperature_2m_max[dayIdx] * 10) / 10;
-  const minT = Math.round(daily.temperature_2m_min[dayIdx] * 10) / 10;
-  const rainSum = daily.precipitation_sum[dayIdx] != null ? Math.round(daily.precipitation_sum[dayIdx] * 10) / 10 : 0;
-  const rainProb = daily.precipitation_probability_max ? daily.precipitation_probability_max[dayIdx] : 0;
-
-  // Sunrise / sunset
-  let sunRiseStr = "06:15";
-  let sunSetStr = "18:25";
-  if (daily.sunrise && daily.sunrise[dayIdx]) {
-    const s = new Date(daily.sunrise[dayIdx]);
-    sunRiseStr = s.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
-  }
-  if (daily.sunset && daily.sunset[dayIdx]) {
-    const s = new Date(daily.sunset[dayIdx]);
-    sunSetStr = s.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
-  }
-
-  // Active banner
   const bannerEl = document.getElementById("wxActiveBanner");
   if (bannerEl) {
     bannerEl.style.display = "flex";
     bannerEl.innerHTML = `
       <div class="wx-active-banner-left">
-        <span class="badge"><i class="fa-regular fa-clock"></i> COMPLETE 24-HOUR FORECAST TIMELINE</span>
+        <span class="badge"><i class="fa-regular fa-calendar"></i> SELECTED DAY</span>
         <h2>${esc(fullDay)}</h2>
-        <p>Full Calendar Day (12:00 AM – 11:00 PM | 24 Hourly Points)</p>
+        <p>Simple weather &amp; farming plan for this day</p>
       </div>
       <div class="wx-active-banner-right">
         <div class="wx-banner-pill">
-          <span class="lbl">MAX / MIN TEMP</span>
-          <span class="val">${maxT}° / ${minT}°C</span>
+          <span class="lbl">HIGH / LOW</span>
+          <span class="val">${esc(maxT)} / ${esc(minT)}</span>
         </div>
         <div class="wx-banner-pill">
-          <span class="lbl">RAINFALL</span>
-          <span class="val">${rainSum} mm (${rainProb}%)</span>
+          <span class="lbl">RAIN</span>
+          <span class="val">${esc(rainSum)} (${esc(rainProb)})</span>
         </div>
+        ${(sunRiseStr !== "—" || sunSetStr !== "—") ? `
         <div class="wx-banner-pill">
-          <span class="lbl">SUN TIMES</span>
-          <span class="val"><i class="fa-regular fa-sun" style="color:#fde047"></i> ${sunRiseStr} | <i class="fa-solid fa-moon" style="color:#93c5fd"></i> ${sunSetStr}</span>
-        </div>
+          <span class="lbl">SUN</span>
+          <span class="val"><i class="fa-regular fa-sun" style="color:#fde047"></i> ${esc(sunRiseStr)} | <i class="fa-solid fa-moon" style="color:#93c5fd"></i> ${esc(sunSetStr)}</span>
+        </div>` : ""}
       </div>
     `;
   }
 
-  // Show other containers
-  const vizCard = document.getElementById("wxVisualizerCard");
-  const agriCard = document.getElementById("wxAgriCard");
-  const periodsGrid = document.getElementById("wxPeriodsGrid");
-  const hourlyCard = document.getElementById("wxHourlyCard");
+  ["wxVisualizerCard", "wxAgriCard", "wxPeriodsGrid", "wxHourlyCard"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = id === "wxPeriodsGrid" ? "grid" : "block";
+  });
 
-  if (vizCard) vizCard.style.display = "block";
-  if (agriCard) agriCard.style.display = "block";
-  if (periodsGrid) periodsGrid.style.display = "grid";
-  if (hourlyCard) hourlyCard.style.display = "block";
-
-  // Chart subtitle
   const chartSub = document.getElementById("wxChartSubtitle");
-  if (chartSub) chartSub.textContent = `Hourly temperature, precipitation, and wind trends for ${fullDay}`;
+  if (chartSub) chartSub.textContent = `Heat, rain chance, and wind for ${fullDay}`;
 
-  // Slice 24 hours for the selected day
-  const startIdx = dayIdx * 24;
-  const endIdx = startIdx + 24;
+  const badgeCount = document.getElementById("wxIntervalCountBadge");
+  if (badgeCount) {
+    badgeCount.innerHTML = `<i class="fa-solid fa-clock"></i> ${count} Hours`;
+  }
 
-  const dayHours = {
-    times: hourly.time.slice(startIdx, endIdx),
-    temps: hourly.temperature_2m.slice(startIdx, endIdx),
-    feels: hourly.apparent_temperature.slice(startIdx, endIdx),
-    rainProb: hourly.precipitation_probability ? hourly.precipitation_probability.slice(startIdx, endIdx) : new Array(24).fill(0),
-    precip: hourly.precipitation.slice(startIdx, endIdx),
-    codes: hourly.weather_code.slice(startIdx, endIdx),
-    humidity: hourly.relative_humidity_2m.slice(startIdx, endIdx),
-    windSpeed: hourly.wind_speed_10m.slice(startIdx, endIdx),
-    windDir: hourly.wind_direction_10m.slice(startIdx, endIdx),
-    clouds: hourly.cloud_cover.slice(startIdx, endIdx),
-    pressures: hourly.pressure_msl ? hourly.pressure_msl.slice(startIdx, endIdx) : new Array(24).fill(1012)
-  };
+  const dayHours = wxBuildDayIntervals(dayObj);
+  WX_STATE.lastDayHours = dayHours;
 
   wxRenderVisualizerChart(dayHours);
-  wxRenderAgriWindows(dayHours, fullDay, rainSum);
+  wxRenderAgriWindows(dayHours, fullDay, rainSumVal);
   wxRenderPeriods(dayHours);
   wxRenderHourlyStrip(dayHours);
   wxRenderHourlyTable(dayHours);
 }
 
-/* ---------- 4. High-Resolution Vector SVG Visualizer Chart (100% Guaranteed Visible & Offline) ---------- */
+/* ---------- 4. Vector SVG Trend Visualizer Chart ---------- */
 function wxRenderVisualizerChart(dayHours) {
   const wrap = document.getElementById("wxChartWrap");
-  if (!wrap) return;
+  if (!wrap || !dayHours || !dayHours.times.length) return;
 
   WX_STATE.lastDayHours = dayHours;
 
-  const labels = dayHours.times.map(t => wxFmtHour(t));
+  const labels = dayHours.times.map((t) => wxFmtHour(t));
   const activeType = WX_STATE.activeChart;
 
-  let values = dayHours.temps;
+  let rawValues = dayHours.temps;
   let unit = "°C";
   let strokeColor = "#ea580c";
   let gradStart = "#f97316";
   let gradStop = "rgba(249, 115, 22, 0.02)";
 
   if (activeType === "rain") {
-    values = dayHours.rainProb;
+    rawValues = dayHours.rainProb;
     unit = "%";
     strokeColor = "#0284c7";
     gradStart = "#0284c7";
     gradStop = "rgba(2, 132, 199, 0.02)";
   } else if (activeType === "wind") {
-    values = dayHours.windSpeed;
+    rawValues = dayHours.windSpeed;
     unit = " km/h";
     strokeColor = "#059669";
     gradStart = "#059669";
     gradStop = "rgba(5, 150, 105, 0.02)";
   }
 
-  // Calculate Value Extents
-  let rawMin = Math.min(...values);
-  let rawMax = Math.max(...values);
+  const values = rawValues.map((v) => wxIsNum(v) ? v : 0);
+  const validVals = rawValues.filter(wxIsNum);
+  if (!validVals.length) {
+    wrap.innerHTML = `<div style="padding:36px;text-align:center;color:#64748b;font-weight:600;">No trend values available for this forecast day.</div>`;
+    return;
+  }
+
+  let rawMin = Math.min(...validVals);
+  let rawMax = Math.max(...validVals);
   if (rawMin === rawMax) {
     rawMin -= 2;
     rawMax += 2;
@@ -1051,40 +870,34 @@ function wxRenderVisualizerChart(dayHours) {
 
   const svgW = 920;
   const svgH = 260;
-  const padLeft = 48;
-  const padRight = 35;
+  const padLeft = 52;
+  const padRight = 38;
   const padTop = 38;
   const padBottom = 42;
   const plotW = svgW - padLeft - padRight;
   const plotH = svgH - padTop - padBottom;
 
-  // Gridlines & Y labels
   const numGrids = 4;
   let gridSvg = "";
   for (let g = 0; g <= numGrids; g++) {
     const val = yMin + ((yMax - yMin) / numGrids) * g;
     const yPos = Math.round(padTop + plotH - (g / numGrids) * plotH);
     const labelText = (activeType === "temp") ? Math.round(val) + "°" : Math.round(val) + unit;
-
     gridSvg += `
       <line x1="${padLeft}" y1="${yPos}" x2="${padLeft + plotW}" y2="${yPos}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
       <text x="${padLeft - 10}" y="${yPos + 4}" text-anchor="end" fill="#64748b" font-size="11" font-weight="600" font-family="system-ui, -apple-system, sans-serif">${labelText}</text>
     `;
   }
 
-  // Calculate Coordinates
   const count = values.length;
-  const stepX = plotW / Math.max(1, count - 1);
   const pts = [];
   for (let i = 0; i < count; i++) {
-    const x = padLeft + i * stepX;
-    const val = values[i];
-    const norm = Math.max(0, Math.min(1, (val - yMin) / (yMax - yMin)));
+    const x = count === 1 ? padLeft + plotW / 2 : padLeft + (plotW / (count - 1)) * i;
+    const norm = Math.max(0, Math.min(1, (values[i] - yMin) / (yMax - yMin)));
     const y = padTop + plotH - norm * plotH;
-    pts.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, val });
+    pts.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, val: values[i] });
   }
 
-  // Build smooth cubic Bezier path
   let pathD = `M ${pts[0].x} ${pts[0].y}`;
   for (let i = 0; i < count - 1; i++) {
     const p0 = pts[i];
@@ -1092,76 +905,71 @@ function wxRenderVisualizerChart(dayHours) {
     const cpX = Math.round(((p0.x + p1.x) / 2) * 10) / 10;
     pathD += ` C ${cpX} ${p0.y}, ${cpX} ${p1.y}, ${p1.x} ${p1.y}`;
   }
-  const areaD = `${pathD} L ${pts[count - 1].x} ${padTop + plotH} L ${pts[0].x} ${padTop + plotH} Z`;
+  const areaD = count > 1
+    ? `${pathD} L ${pts[count - 1].x} ${padTop + plotH} L ${pts[0].x} ${padTop + plotH} Z`
+    : "";
 
-  // Find extremes
-  let minIdx = 0, maxIdx = 0;
+  let minIdx = 0;
+  let maxIdx = 0;
   for (let i = 1; i < count; i++) {
     if (values[i] < values[minIdx]) minIdx = i;
     if (values[i] > values[maxIdx]) maxIdx = i;
   }
 
-  // Point circles & labels
+  const colW = count > 1 ? Math.max(24, plotW / (count - 1)) : 80;
   let pointsSvg = "";
   for (let i = 0; i < count; i++) {
     const p = pts[i];
-    const isMajor = (i % 3 === 0) || (i === count - 1);
-    const isMax = (i === maxIdx);
-    const isMin = (i === minIdx);
+    const isMax = i === maxIdx;
+    const isMin = i === minIdx && maxIdx !== minIdx;
 
-    // X-axis time label
+    const isMajor = count <= 10 || (i % 3 === 0) || (i === count - 1);
     if (isMajor) {
       pointsSvg += `
         <text x="${p.x}" y="${padTop + plotH + 20}" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600" font-family="system-ui, -apple-system, sans-serif">${esc(labels[i])}</text>
       `;
     }
 
-    // Callout tags
     if (isMax) {
-      const valStr = (activeType === "temp") ? `${p.val}°C` : `${p.val}${unit}`;
+      const valStr = `${wxRound1(p.val)}${unit}`;
       pointsSvg += `
         <g transform="translate(${p.x}, ${p.y - 28})">
-          <rect x="-38" y="0" width="76" height="20" rx="6" fill="${strokeColor}" filter="url(#wxShadow)" />
-          <text x="0" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Max ${valStr}</text>
+          <rect x="-42" y="0" width="84" height="20" rx="6" fill="${strokeColor}" filter="url(#wxShadow)" />
+          <text x="0" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif">${count === 1 ? "" : "Max "}${esc(valStr)}</text>
         </g>
         <circle cx="${p.x}" cy="${p.y}" r="6" fill="#ffffff" stroke="${strokeColor}" stroke-width="3" />
       `;
     } else if (isMin) {
-      const valStr = (activeType === "temp") ? `${p.val}°C` : `${p.val}${unit}`;
+      const valStr = `${wxRound1(p.val)}${unit}`;
       pointsSvg += `
         <g transform="translate(${p.x}, ${p.y + 12})">
-          <rect x="-38" y="0" width="76" height="20" rx="6" fill="#0284c7" filter="url(#wxShadow)" />
-          <text x="0" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Min ${valStr}</text>
+          <rect x="-42" y="0" width="84" height="20" rx="6" fill="#0284c7" filter="url(#wxShadow)" />
+          <text x="0" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Min ${esc(valStr)}</text>
         </g>
         <circle cx="${p.x}" cy="${p.y}" r="6" fill="#ffffff" stroke="#0284c7" stroke-width="3" />
       `;
     } else {
-      pointsSvg += `
-        <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${strokeColor}" opacity="0.9" />
-      `;
+      pointsSvg += `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${strokeColor}" opacity="0.95" />`;
     }
 
-    // Interactive hover column for tooltip
-    const colW = Math.max(16, stepX);
     pointsSvg += `
       <rect class="wx-hover-target" x="${p.x - colW / 2}" y="${padTop}" width="${colW}" height="${plotH}" fill="transparent" style="cursor:pointer;" onmouseenter="wxOnChartHover(${i})" onmouseleave="wxOnChartLeave()" onclick="wxOnChartHover(${i})" />
     `;
   }
 
-  // "NOW" line for today
-  let nowLineSvg = "";
-  if (WX_STATE.selectedDayIndex === 0) {
+  let nextLineSvg = "";
+  if (WX_STATE.selectedDayIndex === 0 && count > 0) {
     const curHour = new Date().getHours();
-    if (curHour >= 0 && curHour < count) {
-      const np = pts[curHour];
-      nowLineSvg = `
-        <line x1="${np.x}" y1="${padTop}" x2="${np.x}" y2="${padTop + plotH}" stroke="#dc2626" stroke-width="2" stroke-dasharray="4,3" />
-        <g transform="translate(${np.x}, ${padTop - 18})">
-          <rect x="-20" y="0" width="40" height="17" rx="4" fill="#dc2626" />
-          <text x="0" y="12" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, -apple-system, sans-serif">NOW</text>
-        </g>
-      `;
-    }
+    let nowIdx = dayHours.hours.indexOf(curHour);
+    if (nowIdx < 0) nowIdx = 0;
+    const np = pts[nowIdx];
+    nextLineSvg = `
+      <line x1="${np.x}" y1="${padTop}" x2="${np.x}" y2="${padTop + plotH}" stroke="#dc2626" stroke-width="2" stroke-dasharray="4,3" />
+      <g transform="translate(${np.x}, ${padTop - 18})">
+        <rect x="-20" y="0" width="40" height="17" rx="4" fill="#dc2626" />
+        <text x="0" y="12" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, -apple-system, sans-serif">NOW</text>
+      </g>
+    `;
   }
 
   wrap.innerHTML = `
@@ -1175,20 +983,10 @@ function wxRenderVisualizerChart(dayHours) {
           <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.18" />
         </filter>
       </defs>
-
-      <!-- Gridlines -->
       ${gridSvg}
-
-      <!-- Gradient Area -->
-      <path d="${areaD}" fill="url(#wxGradArea)" />
-
-      <!-- Main Stroke Curve -->
-      <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-
-      <!-- NOW Line -->
-      ${nowLineSvg}
-
-      <!-- Data Points, Labels, and Interactivity -->
+      ${areaD ? `<path d="${areaD}" fill="url(#wxGradArea)" />` : ""}
+      ${count > 1 ? `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+      ${nextLineSvg}
       ${pointsSvg}
     </svg>
     <div id="wxChartTooltip" class="wx-chart-tooltip" style="display:none;"></div>
@@ -1197,31 +995,28 @@ function wxRenderVisualizerChart(dayHours) {
 
 function wxOnChartHover(idx) {
   const tip = document.getElementById("wxChartTooltip");
-  if (!tip || !WX_STATE.lastDayHours) return;
-
   const dh = WX_STATE.lastDayHours;
-  if (!dh || !dh.times[idx]) return;
+  if (!tip || !dh || !dh.times[idx]) return;
 
   const timeLabel = wxFmtHour(dh.times[idx]);
-  const cond = wxGetCondition(dh.codes[idx]);
-  const temp = Math.round(dh.temps[idx] * 10) / 10;
-  const rain = dh.rainProb[idx] || 0;
-  const wind = Math.round(dh.windSpeed[idx] * 10) / 10;
-  const precip = dh.precip[idx] || 0;
-
-  const xPct = Math.round(((idx + 0.5) / 24) * 100);
+  const cond = dh.conds[idx] || { text: "Unavailable", icon: "fa-cloud-sun", color: "#64748b" };
+  const tempStr = wxFmtNum(dh.temps[idx], "°C", 1);
+  const rainProb = wxIsNum(dh.rainProb[idx]) ? dh.rainProb[idx] : 0;
+  const precipStr = wxFmtNum(dh.precip[idx], " mm", 1);
+  const windStr = wxFmtNum(dh.windSpeed[idx], " km/h", 1);
+  const xPct = Math.round(((idx + 0.5) / Math.max(1, dh.times.length)) * 100);
 
   tip.style.display = "block";
-  tip.style.left = `${xPct}%`;
+  tip.style.left = `${Math.max(12, Math.min(88, xPct))}%`;
   tip.style.top = "18px";
   tip.innerHTML = `
     <div style="font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:6px;">
-      <i class="fa-solid fa-clock"></i> ${timeLabel} &bull; <i class="fa-solid ${cond.icon}" style="color:${cond.color}"></i> ${cond.text}
+      <i class="fa-solid fa-clock"></i> ${esc(timeLabel)} &bull; <i class="fa-solid ${cond.icon}" style="color:${cond.color}"></i> ${esc(cond.text)}
     </div>
     <div style="display:flex;gap:12px;font-size:0.78rem;color:#cbd5e1;">
-      <span><i class="fa-solid fa-temperature-half" style="color:#fb923c"></i> <b>${temp}°C</b></span>
-      <span><i class="fa-solid fa-droplet" style="color:#38bdf8"></i> <b>${rain}%</b> (${precip} mm)</span>
-      <span><i class="fa-solid fa-wind" style="color:#34d399"></i> <b>${wind} km/h</b></span>
+      <span><i class="fa-solid fa-temperature-half" style="color:#fb923c"></i> <b>${esc(tempStr)}</b></span>
+      <span><i class="fa-solid fa-droplet" style="color:#38bdf8"></i> <b>${rainProb}%</b> (${esc(precipStr)})</span>
+      <span><i class="fa-solid fa-wind" style="color:#34d399"></i> <b>${esc(windStr)}</b></span>
     </div>
   `;
 }
@@ -1235,142 +1030,131 @@ function wxOnChartLeave() {
 function wxRenderAgriWindows(dayHours, fullDay, rainSum) {
   const titleEl = document.getElementById("wxAgriTitle");
   const grid = document.getElementById("wxWindowsGrid");
-  if (!grid) return;
+  if (!grid || !dayHours) return;
 
   if (titleEl) {
-    titleEl.innerHTML = `<i class="fa-solid fa-wheat-awn" style="color:#15803d;"></i> Agricultural Interpretation &amp; Field Work Windows for <b>${esc(fullDay)}</b>`;
+    titleEl.innerHTML = `<i class="fa-solid fa-wheat-awn" style="color:#15803d;"></i> Farming Tips for <b>${esc(fullDay)}</b>`;
   }
 
-  // 1. Chemical Spraying logic
-  const rainHours = [];
+  const rainSlots = [];
   dayHours.rainProb.forEach((prob, idx) => {
-    if (prob >= 35 || (dayHours.precip[idx] && dayHours.precip[idx] > 0.1)) {
-      rainHours.push(wxFmtHour(dayHours.times[idx]));
+    if ((prob || 0) >= 35 || ((dayHours.precip[idx] || 0) > 0.1)) {
+      rainSlots.push(wxFmtHour(dayHours.times[idx]));
     }
   });
+  const validWinds = dayHours.windSpeed.filter(wxIsNum);
+  const maxWind = validWinds.length ? Math.max(...validWinds) : 0;
 
-  let sprayAdvice = "";
-  if (rainHours.length > 0) {
-    const listStr = rainHours.slice(0, 4).join(", ");
-    sprayAdvice = `Avoid chemical spraying during rainfall/rain-probable hours (${listStr}${rainHours.length > 4 ? '...' : ''}) to prevent chemical wash-off.`;
+  let sprayAdvice, sprayStatus = "Good", sprayCls = "ok";
+  if (rainSlots.length > 0) {
+    sprayAdvice = `Skip spraying near rain (${rainSlots.slice(0, 3).join(", ")}${rainSlots.length > 3 ? "…" : ""}) so medicine does not wash off.`;
+    sprayStatus = "Skip Rain"; sprayCls = "bad";
+  } else if (maxWind >= 18) {
+    sprayAdvice = `Wind is strong (${wxRound1(maxWind)} km/h). Wait for calm air before spraying.`;
+    sprayStatus = "Wait"; sprayCls = "warn";
   } else {
-    sprayAdvice = `Optimal weather for chemical and pesticide application. Best spraying window: 7:00 AM – 10:30 AM with calm winds and zero rain risk.`;
+    sprayAdvice = `Calm and dry — safe time to spray in morning or late afternoon.`;
   }
 
-  // 2. Irrigation Schedule logic
-  let irrigAdvice = "";
-  if (rainSum >= 1.0) {
-    irrigAdvice = `Skip artificial irrigation due to expected rainfall (${rainSum} mm total) and adequate soil moisture.`;
-  } else {
-    irrigAdvice = `Low/zero rainfall expected (${rainSum} mm). Provide scheduled light irrigation during early morning hours to maintain root-zone moisture.`;
-  }
+  let irrigStatus = "Water", irrigCls = "ok";
+  const irrigAdvice = rainSum >= 1.0
+    ? (irrigStatus = "Pause", irrigCls = "warn", `Rain expected (${wxRound1(rainSum)} mm). You can skip watering and check soil after rain.`)
+    : `No rain expected (${wxRound1(rainSum)} mm). Water crops in the cool morning.`;
 
-  // 3. Sowing & Tilling Operations
-  const avgTemp = Math.round(dayHours.temps.reduce((a, b) => a + b, 0) / dayHours.temps.length);
-  const sowAdvice = avgTemp > 36
-    ? `High daytime temperatures (${avgTemp}°C). Perform land preparation, soil tilling and nursery care strictly in early mornings or evenings.`
-    : `Good weather conditions for field preparation, soil tilling, seed sowing, and seedling transplantation.`;
+  const validTemps = dayHours.temps.filter(wxIsNum);
+  const avgTemp = validTemps.length ? Math.round(validTemps.reduce((a, b) => a + b, 0) / validTemps.length) : null;
+  let sowStatus = "Good", sowCls = "ok";
+  const sowAdvice = avgTemp !== null && avgTemp > 36
+    ? (sowStatus = "Hot Day", sowCls = "warn", `Very hot (${avgTemp}°C avg). Do sowing and digging early morning or evening.`)
+    : `Good weather${avgTemp !== null ? ` (${avgTemp}°C avg)` : ""} for sowing and field work.`;
 
-  // 4. Crop Drying & Harvesting
+  let dryStatus = "Good", dryCls = "ok";
   const dryAdvice = rainSum > 2.0
-    ? `Postpone open-air crop drying and grain threshing due to rain showers. Protect harvested produce in covered sheds.`
-    : `Excellent open-air grain/crop drying and threshing window between 9:00 AM and 2:00 PM with direct sunlight.`;
+    ? (dryStatus = "Cover Crop", dryCls = "bad", `Rain forecast (${wxRound1(rainSum)} mm). Keep grain covered and avoid open drying.`)
+    : `Dry day (${wxRound1(rainSum)} mm rain) — safe for harvest and drying outside.`;
 
   grid.innerHTML = `
-    <div class="wx-win-card green">
-      <h4><i class="fa-solid fa-spray-can"></i> Chemical Spraying Window</h4>
+    <div class="wx-win-card green wx-v2-tip">
+      <div class="wx-v2-tip-h"><h4><i class="fa-solid fa-spray-can"></i> Spraying</h4><span class="wx-v2-tag ${sprayCls}">${sprayStatus}</span></div>
       <p>${esc(sprayAdvice)}</p>
     </div>
-
-    <div class="wx-win-card blue">
-      <h4><i class="fa-solid fa-droplet"></i> Irrigation Schedule</h4>
+    <div class="wx-win-card blue wx-v2-tip">
+      <div class="wx-v2-tip-h"><h4><i class="fa-solid fa-droplet"></i> Watering</h4><span class="wx-v2-tag ${irrigCls}">${irrigStatus}</span></div>
       <p>${esc(irrigAdvice)}</p>
     </div>
-
-    <div class="wx-win-card amber">
-      <h4><i class="fa-solid fa-seedling"></i> Sowing &amp; Tilling Operations</h4>
+    <div class="wx-win-card amber wx-v2-tip">
+      <div class="wx-v2-tip-h"><h4><i class="fa-solid fa-seedling"></i> Sowing &amp; Field</h4><span class="wx-v2-tag ${sowCls}">${sowStatus}</span></div>
       <p>${esc(sowAdvice)}</p>
     </div>
-
-    <div class="wx-win-card purple">
-      <h4><i class="fa-solid fa-sun"></i> Crop Drying &amp; Harvesting</h4>
+    <div class="wx-win-card purple wx-v2-tip">
+      <div class="wx-v2-tip-h"><h4><i class="fa-solid fa-sun"></i> Harvest &amp; Drying</h4><span class="wx-v2-tag ${dryCls}">${dryStatus}</span></div>
       <p>${esc(dryAdvice)}</p>
     </div>
   `;
 }
 
-/* ---------- 6. 3 Time Period Summary Cards ---------- */
+/* ---------- 6. 3 Time Period Summary Cards (Real Intervals Only) ---------- */
 function wxRenderPeriods(dayHours) {
   const grid = document.getElementById("wxPeriodsGrid");
-  if (!grid) return;
+  if (!grid || !dayHours) return;
 
-  // Morning: hours 6 to 11
-  const mornTemps = dayHours.temps.slice(6, 12);
-  const mornAvg = Math.round((mornTemps.reduce((a, b) => a + b, 0) / mornTemps.length) * 10) / 10;
-  const mornCond = wxGetCondition(dayHours.codes[9]);
-  const mornRain = Math.max(...dayHours.rainProb.slice(6, 12));
-  const mornWind = Math.round(dayHours.windSpeed.slice(6, 12).reduce((a, b) => a + b, 0) / 6 * 10) / 10;
+  function summarizePeriod(label, iconCls, minH, maxH) {
+    const idxs = [];
+    dayHours.hours.forEach((h, i) => {
+      if (h >= minH && h <= maxH) idxs.push(i);
+    });
+    if (!idxs.length) {
+      return `
+        <div class="wx-period-card">
+          <div class="wx-period-icon ${iconCls}"><i class="fa-regular fa-clock"></i></div>
+          <div class="wx-period-info">
+            <span class="wx-period-label">${esc(label)}</span>
+            <span class="wx-period-temp">—</span>
+            <span class="wx-period-sub">No remaining forecast intervals</span>
+          </div>
+        </div>
+      `;
+    }
+    const temps = idxs.map((i) => dayHours.temps[i]).filter(wxIsNum);
+    const winds = idxs.map((i) => dayHours.windSpeed[i]).filter(wxIsNum);
+    const rains = idxs.map((i) => dayHours.rainProb[i]).filter(wxIsNum);
+    const avgT = temps.length ? wxRound1(temps.reduce((a, b) => a + b, 0) / temps.length) : null;
+    const avgW = winds.length ? wxRound1(winds.reduce((a, b) => a + b, 0) / winds.length) : null;
+    const maxR = rains.length ? Math.max(...rains) : 0;
+    const repCond = dayHours.conds[idxs[Math.floor(idxs.length / 2)]] || { text: "Unavailable", icon: "fa-cloud-sun" };
 
-  // Afternoon: hours 12 to 17
-  const aftTemps = dayHours.temps.slice(12, 18);
-  const aftAvg = Math.round((aftTemps.reduce((a, b) => a + b, 0) / aftTemps.length) * 10) / 10;
-  const aftCond = wxGetCondition(dayHours.codes[14]);
-  const aftRain = Math.max(...dayHours.rainProb.slice(12, 18));
-  const aftWind = Math.round(dayHours.windSpeed.slice(12, 18).reduce((a, b) => a + b, 0) / 6 * 10) / 10;
-
-  // Evening: hours 18 to 23
-  const eveTemps = dayHours.temps.slice(18, 24);
-  const eveAvg = Math.round((eveTemps.reduce((a, b) => a + b, 0) / eveTemps.length) * 10) / 10;
-  const eveCond = wxGetCondition(dayHours.codes[20]);
-  const eveRain = Math.max(...dayHours.rainProb.slice(18, 24));
-  const eveWind = Math.round(dayHours.windSpeed.slice(18, 24).reduce((a, b) => a + b, 0) / 6 * 10) / 10;
-
-  grid.innerHTML = `
-    <div class="wx-period-card">
-      <div class="wx-period-icon orange"><i class="fa-solid ${mornCond.icon}"></i></div>
-      <div class="wx-period-info">
-        <span class="wx-period-label">MORNING (6 AM - 12 PM)</span>
-        <span class="wx-period-temp">${mornAvg}°C – ${esc(mornCond.text)}</span>
-        <span class="wx-period-sub">Rain: ${mornRain}% | Wind: ${mornWind} km/h</span>
+    return `
+      <div class="wx-period-card">
+        <div class="wx-period-icon ${iconCls}"><i class="fa-solid ${repCond.icon}"></i></div>
+        <div class="wx-period-info">
+          <span class="wx-period-label">${esc(label)}</span>
+          <span class="wx-period-temp">${avgT !== null ? `${avgT}°C` : "—"} – ${esc(repCond.text)}</span>
+          <span class="wx-period-sub">Rain: ${maxR}% | Wind: ${avgW !== null ? `${avgW} km/h` : "—"}</span>
+        </div>
       </div>
-    </div>
+    `;
+  }
 
-    <div class="wx-period-card">
-      <div class="wx-period-icon blue"><i class="fa-solid ${aftCond.icon}"></i></div>
-      <div class="wx-period-info">
-        <span class="wx-period-label">AFTERNOON (12 PM - 6 PM)</span>
-        <span class="wx-period-temp">${aftAvg}°C – ${esc(aftCond.text)}</span>
-        <span class="wx-period-sub">Rain: ${aftRain}% | Wind: ${aftWind} km/h</span>
-      </div>
-    </div>
-
-    <div class="wx-period-card">
-      <div class="wx-period-icon purple"><i class="fa-solid ${eveCond.icon}"></i></div>
-      <div class="wx-period-info">
-        <span class="wx-period-label">EVENING / NIGHT (6 PM - 12 AM)</span>
-        <span class="wx-period-temp">${eveAvg}°C – ${esc(eveCond.text)}</span>
-        <span class="wx-period-sub">Rain: ${eveRain}% | Wind: ${eveWind} km/h</span>
-      </div>
-    </div>
-  `;
+  grid.innerHTML =
+    summarizePeriod("MORNING (6 AM – 12 PM)", "orange", 6, 11) +
+    summarizePeriod("AFTERNOON (12 PM – 6 PM)", "blue", 12, 17) +
+    summarizePeriod("EVENING (6 PM – 12 AM)", "purple", 18, 23);
 }
 
-/* ---------- 7. 24-Hour Horizontal Cards Strip ---------- */
+/* ---------- 7. Forecast Strip (Actual Hourly Open-Meteo Points) ---------- */
 function wxRenderHourlyStrip(dayHours) {
   const strip = document.getElementById("wxHourlyStrip");
-  if (!strip) return;
+  if (!strip || !dayHours) return;
 
-  const nowHour = new Date().getHours();
-  const isToday = WX_STATE.selectedDayIndex === 0;
-
+  const curHour = new Date().getHours();
   let html = "";
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < dayHours.times.length; i++) {
     const timeLabel = wxFmtHour(dayHours.times[i]);
-    const cond = wxGetCondition(dayHours.codes[i]);
-    const temp = Math.round(dayHours.temps[i] * 10) / 10;
-    const rain = dayHours.rainProb[i] || 0;
-    const wind = Math.round(dayHours.windSpeed[i] * 10) / 10;
-    const isCurrent = isToday && i === nowHour;
+    const cond = dayHours.conds[i] || { text: "Unavailable", icon: "fa-cloud-sun", color: "#64748b" };
+    const tempStr = wxFmtNum(dayHours.temps[i], "°C", 1);
+    const rain = wxIsNum(dayHours.rainProb[i]) ? dayHours.rainProb[i] : 0;
+    const windStr = wxFmtNum(dayHours.windSpeed[i], " km/h", 1);
+    const isCurrent = WX_STATE.selectedDayIndex === 0 && dayHours.hours[i] === curHour;
 
     html += `
       <div class="wx-hour-box ${isCurrent ? 'current' : ''}">
@@ -1378,44 +1162,33 @@ function wxRenderHourlyStrip(dayHours) {
         <div class="h-icon" style="color:${cond.color}">
           <i class="fa-solid ${cond.icon}"></i>
         </div>
-        <div class="h-temp">${temp}°C</div>
+        <div class="h-temp">${esc(tempStr)}</div>
         <div class="h-rain">${rain}% Rain</div>
-        <div class="h-wind">${wind} km/h</div>
+        <div class="h-wind">${esc(windStr)}</div>
       </div>
     `;
   }
-
   strip.innerHTML = html;
-
-  // Scroll to current hour if today
-  if (isToday) {
-    setTimeout(() => {
-      const curBox = strip.querySelector(".wx-hour-box.current");
-      if (curBox) {
-        curBox.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      }
-    }, 150);
-  }
 }
 
-/* ---------- 8. 24-Hour Detailed Structured Table ---------- */
+/* ---------- 8. Detailed Structured Forecast Table ---------- */
 function wxRenderHourlyTable(dayHours) {
   const tbody = document.getElementById("wxHourlyTableBody");
-  if (!tbody) return;
+  if (!tbody || !dayHours) return;
 
   let html = "";
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < dayHours.times.length; i++) {
     const timeLabel = wxFmtHour(dayHours.times[i]);
-    const cond = wxGetCondition(dayHours.codes[i]);
-    const temp = Math.round(dayHours.temps[i] * 10) / 10;
-    const feels = Math.round(dayHours.feels[i] * 10) / 10;
-    const rainProb = dayHours.rainProb[i] || 0;
-    const precip = dayHours.precip[i] != null ? Math.round(dayHours.precip[i] * 10) / 10 : 0;
-    const humidity = dayHours.humidity[i];
-    const windSpd = Math.round(dayHours.windSpeed[i] * 10) / 10;
+    const cond = dayHours.conds[i] || { text: "Unavailable", icon: "fa-cloud-sun", color: "#64748b" };
+    const tempStr = wxFmtNum(dayHours.temps[i], "°C", 1);
+    const feelsStr = wxFmtNum(dayHours.feels[i], "°C", 1);
+    const rainProb = wxIsNum(dayHours.rainProb[i]) ? dayHours.rainProb[i] : 0;
+    const precipStr = wxFmtNum(dayHours.precip[i], " mm", 1);
+    const humStr = wxFmtNum(dayHours.humidity[i], "%", 0);
+    const windStr = wxFmtNum(dayHours.windSpeed[i], " km/h", 1);
     const windDir = wxDegToCompass(dayHours.windDir[i]);
-    const cloud = dayHours.clouds[i];
-    const pressure = dayHours.pressures[i] ? Math.round(dayHours.pressures[i]) : 1012;
+    const cloudStr = wxFmtNum(dayHours.clouds[i], "%", 0);
+    const pressureStr = wxFmtNum(dayHours.pressures[i], " hPa", 0);
 
     html += `
       <tr>
@@ -1426,31 +1199,30 @@ function wxRenderHourlyTable(dayHours) {
             ${esc(cond.text)}
           </span>
         </td>
-        <td><span class="wx-temp-chip">${temp}°C</span></td>
-        <td style="color:#64748b;font-weight:600;">${feels}°C</td>
+        <td><span class="wx-temp-chip">${esc(tempStr)}</span></td>
+        <td style="color:#64748b;font-weight:600;">${esc(feelsStr)}</td>
         <td>
           <span class="wx-rain-chip">
             <i class="fa-solid fa-umbrella"></i> ${rainProb}%
           </span>
         </td>
-        <td style="color:#0284c7;font-weight:700;">${precip} mm</td>
+        <td style="color:#0284c7;font-weight:700;">${esc(precipStr)}</td>
         <td>
           <span style="color:#0284c7;font-weight:700;">
-            <i class="fa-solid fa-droplet"></i> ${humidity}%
+            <i class="fa-solid fa-droplet"></i> ${esc(humStr)}
           </span>
         </td>
         <td style="font-weight:700;color:#334155;">
-          <i class="fa-solid fa-wind" style="color:#94a3b8"></i> ${windSpd} km/h
+          <i class="fa-solid fa-wind" style="color:#94a3b8"></i> ${esc(windStr)}
         </td>
         <td style="color:#64748b;font-size:0.75rem;font-weight:600;">${esc(windDir)}</td>
         <td style="color:#64748b;">
-          <i class="fa-solid fa-cloud" style="color:#94a3b8"></i> ${cloud}%
+          <i class="fa-solid fa-cloud" style="color:#94a3b8"></i> ${esc(cloudStr)}
         </td>
-        <td style="color:#64748b;font-size:0.75rem;">${pressure} hPa</td>
+        <td style="color:#64748b;font-size:0.75rem;">${esc(pressureStr)}</td>
       </tr>
     `;
   }
-
   tbody.innerHTML = html;
 }
 
@@ -1459,92 +1231,81 @@ function wxRenderHourlyTable(dayHours) {
    ============================================================ */
 function wxSelectDay(index) {
   WX_STATE.selectedDayIndex = index;
-  wxRender7DayCards();
+  wxRenderForecastCards();
   wxRenderActiveDayTimeline();
 }
 
 function wxToggleChart(type) {
   WX_STATE.activeChart = type;
-  document.querySelectorAll(".wx-toggle-btn").forEach(btn => {
-    btn.classList.toggle("active", btn.getAttribute("onclick").includes(`'${type}'`));
+  document.querySelectorAll(".wx-toggle-btn").forEach((btn) => {
+    btn.classList.toggle("active", (btn.getAttribute("onclick") || "").includes(`'${type}'`));
   });
-
-  if (WX_STATE.data && WX_STATE.data.hourly) {
-    const startIdx = WX_STATE.selectedDayIndex * 24;
-    const endIdx = startIdx + 24;
-    const dayHours = {
-      times: WX_STATE.data.hourly.time.slice(startIdx, endIdx),
-      temps: WX_STATE.data.hourly.temperature_2m.slice(startIdx, endIdx),
-      feels: WX_STATE.data.hourly.apparent_temperature.slice(startIdx, endIdx),
-      rainProb: WX_STATE.data.hourly.precipitation_probability ? WX_STATE.data.hourly.precipitation_probability.slice(startIdx, endIdx) : new Array(24).fill(0),
-      precip: WX_STATE.data.hourly.precipitation.slice(startIdx, endIdx),
-      codes: WX_STATE.data.hourly.weather_code.slice(startIdx, endIdx),
-      humidity: WX_STATE.data.hourly.relative_humidity_2m.slice(startIdx, endIdx),
-      windSpeed: WX_STATE.data.hourly.wind_speed_10m.slice(startIdx, endIdx),
-      windDir: WX_STATE.data.hourly.wind_direction_10m.slice(startIdx, endIdx),
-      clouds: WX_STATE.data.hourly.cloud_cover.slice(startIdx, endIdx),
-      pressures: WX_STATE.data.hourly.pressure_msl ? WX_STATE.data.hourly.pressure_msl.slice(startIdx, endIdx) : new Array(24).fill(1012)
-    };
-    wxRenderVisualizerChart(dayHours);
+  if (WX_STATE.lastDayHours) {
+    wxRenderVisualizerChart(WX_STATE.lastDayHours);
   }
 }
 
 function wxSelectLocation(key) {
-  const item = WX_QUICK_LOCS.find(q => q.key === key);
+  const item = WX_QUICK_LOCS.find((q) => q.key === key);
   if (!item) return;
 
   WX_STATE.loc = {
     name: item.name,
     sub: item.sub,
     lat: item.lat,
-    lon: item.lon
+    lon: item.lon,
+    fromGps: false
   };
   WX_STATE.selectedDayIndex = 0;
 
-  // Highlight active chip
-  document.querySelectorAll(".wx-quick-row .wx-chip").forEach(c => {
+  document.querySelectorAll(".wx-quick-row .wx-chip").forEach((c) => {
     c.classList.toggle("active", c.textContent.trim().toLowerCase().includes(item.name.toLowerCase()));
   });
 
   wxRenderHeroLoc();
-  wxFetchData();
+  wxFetchData(false);
 }
 
 async function wxSearchLocation() {
   const input = document.getElementById("wxSearchInput");
   if (!input) return;
   const q = input.value.trim();
-  if (!q) return;
+  if (!q) {
+    if (typeof toast === "function") toast("error", "Please enter a city, village, or district name.");
+    return;
+  }
 
-  // 1. Check quick locations first for instant zero-latency match
-  const quickMatch = WX_QUICK_LOCS.find(k =>
-    k.name.toLowerCase().includes(q.toLowerCase()) ||
-    k.sub.toLowerCase().includes(q.toLowerCase()) ||
-    q.toLowerCase().includes(k.name.toLowerCase())
+  const quickMatch = WX_QUICK_LOCS.find((k) =>
+    k.name.toLowerCase() === q.toLowerCase() ||
+    q.toLowerCase() === k.label.toLowerCase()
   );
-
   if (quickMatch) {
     wxSelectLocation(quickMatch.key);
     return;
   }
 
-  // 2. Fall back to Open-Meteo Geocoding
   try {
-    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=en&format=json`;
-    const res = await fetch(geoUrl);
-    const data = await res.json();
+    const res = await fetch(`/api/weather/geocode?q=${encodeURIComponent(q)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.status !== "success") {
+      const msg = (data && (data.message || data.error)) || "Unable to search location right now.";
+      if (typeof toast === "function") toast("error", msg);
+      return;
+    }
 
-    if (data && data.results && data.results.length > 0) {
+    if (data.results && data.results.length > 0) {
       const top = data.results[0];
       WX_STATE.loc = {
         name: top.name,
-        sub: `${top.admin1 || ''}, ${top.country || ''}`,
-        lat: top.latitude,
-        lon: top.longitude
+        sub: top.sub || `${top.state || ""} ${top.country || ""}`.trim(),
+        lat: Number(top.latitude),
+        lon: Number(top.longitude),
+        fromGps: false
       };
       WX_STATE.selectedDayIndex = 0;
+      document.querySelectorAll(".wx-quick-row .wx-chip").forEach((c) => c.classList.remove("active"));
       wxRenderHeroLoc();
-      wxFetchData();
+      wxFetchData(false);
     } else {
       if (typeof toast === "function") toast("error", `Location "${q}" not found. Please try another city or district.`);
     }
@@ -1570,17 +1331,23 @@ function wxCurrentLocation() {
         name: "Current Location",
         sub: `GPS Coordinates (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
         lat: lat,
-        lon: lon
+        lon: lon,
+        fromGps: true
       };
       WX_STATE.selectedDayIndex = 0;
+      document.querySelectorAll(".wx-quick-row .wx-chip").forEach((c) => c.classList.remove("active"));
       wxRenderHeroLoc();
-      wxFetchData();
+      wxFetchData(true);
     },
     (err) => {
       console.warn("Geolocation denied or failed:", err);
-      if (typeof toast === "function") toast("error", "Location permission denied or unavailable.");
+      const msg = err && err.code === 1
+        ? "Location permission denied. Please search for your city or pick a Quick Location."
+        : "Unable to determine your current location. Please search manually.";
+      if (typeof toast === "function") toast("error", msg);
+      if (!WX_STATE.data) wxRenderError(msg, "missing_location");
     },
-    { timeout: 10000 }
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
   );
 }
 
@@ -1631,7 +1398,7 @@ function wxRenderDropdownItems(items, query = "") {
     dropdown.innerHTML = `
       <div class="smart-place-empty">
         <i class="fa-solid fa-location-dot" style="color:#94a3b8;margin-right:6px"></i>
-        No matching places found.
+        No matching places found. Press Enter to search via Open-Meteo.
       </div>
     `;
     return;
@@ -1642,11 +1409,12 @@ function wxRenderDropdownItems(items, query = "") {
     const safeName = esc(item.name).replace(/'/g, "\\'");
     const hierarchy = item.location_detail || item.sub || "";
     const safeSub = esc(hierarchy).replace(/'/g, "\\'");
-    const lat = item.latitude || item.lat || 0;
-    const lon = item.longitude || item.lon || 0;
+    const lat = item.latitude != null ? item.latitude : item.lat;
+    const lon = item.longitude != null ? item.longitude : item.lon;
+    const hasCoords = lat != null && lon != null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon));
 
     html += `
-      <div class="wx-dropdown-item smart-place-item" data-idx="${idx}" onclick="wxSelectPlace('${safeName}', '${safeSub}', ${lat}, ${lon})">
+      <div class="wx-dropdown-item smart-place-item" data-idx="${idx}" onclick="wxSelectPlace('${safeName}', '${safeSub}', ${hasCoords ? Number(lat) : "null"}, ${hasCoords ? Number(lon) : "null"})">
         <div class="item-ic smart-place-icon"><i class="fa-solid fa-location-dot"></i></div>
         <div class="item-text smart-place-info">
           <div class="smart-place-title-row">
@@ -1667,35 +1435,32 @@ function wxSelectPlace(name, sub, lat, lon) {
   const dropdown = document.getElementById("wxSearchDropdown");
   const clearBtn = document.getElementById("wxSearchClear");
 
-  if (input) {
-    input.value = name; // Automatically fits in search bar!
-  }
+  if (input) input.value = name;
   if (clearBtn) clearBtn.style.display = "flex";
   if (dropdown) dropdown.style.display = "none";
 
+  const hasCoords = lat !== null && lon !== null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon));
   WX_STATE.loc = {
     name: name,
-    sub: sub || `${name}, Karnataka, India`,
-    lat: Number(lat),
-    lon: Number(lon)
+    sub: sub || "",
+    lat: hasCoords ? Number(lat) : null,
+    lon: hasCoords ? Number(lon) : null,
+    fromGps: false
   };
   WX_STATE.selectedDayIndex = 0;
 
-  // Highlight quick chip if it matches
-  document.querySelectorAll(".wx-quick-row .wx-chip").forEach(c => {
+  document.querySelectorAll(".wx-quick-row .wx-chip").forEach((c) => {
     c.classList.toggle("active", c.textContent.trim().toLowerCase().includes(name.toLowerCase()));
   });
 
   wxRenderHeroLoc();
-  wxFetchData();
+  wxFetchData(false);
 }
 
 function wxOnSearchKeydown(e) {
   const dropdown = document.getElementById("wxSearchDropdown");
   if (!dropdown || dropdown.style.display === "none") {
-    if (e.key === "Enter") {
-      wxSearchLocation();
-    }
+    if (e.key === "Enter") wxSearchLocation();
     return;
   }
 
@@ -1716,9 +1481,11 @@ function wxOnSearchKeydown(e) {
     items.forEach((it, i) => it.classList.toggle("active", i === wxActiveDropdownIndex));
     items[wxActiveDropdownIndex].scrollIntoView({ block: "nearest" });
   } else if (e.key === "Enter") {
+    e.preventDefault();
     if (wxActiveDropdownIndex >= 0 && items[wxActiveDropdownIndex]) {
-      e.preventDefault();
       items[wxActiveDropdownIndex].click();
+    } else {
+      wxSearchLocation();
     }
   } else if (e.key === "Escape") {
     dropdown.style.display = "none";
@@ -1738,7 +1505,6 @@ function wxClearSearch() {
   if (dropdown) dropdown.style.display = "none";
 }
 
-// Close dropdown on outside click
 document.addEventListener("click", (e) => {
   const wrap = document.getElementById("wxSearchWrap");
   const dropdown = document.getElementById("wxSearchDropdown");
@@ -1747,59 +1513,75 @@ document.addEventListener("click", (e) => {
   }
 });
 
-/* ---------- Lazy Chart.js Loader ---------- */
-function wxLoadChartJs(callback) {
-  if (window.Chart) {
-    if (typeof callback === "function") callback();
-    return;
-  }
-  const script = document.createElement("script");
-  script.src = "https://cdn.jsdelivr.net/npm/chart.js";
-  script.onload = () => {
-    if (typeof callback === "function") callback();
-  };
-  document.head.appendChild(script);
-}
-
-/* ---------- Error State & Resilient Fallback ---------- */
-function wxRenderError(msg) {
-  console.warn("AgroMet network condition caught:", msg);
-  // Guarantee the farmer is never blocked by a dead-end error:
-  // Render authentic Karnataka AgroMet estimation immediately!
-  try {
-    WX_STATE.data = wxGenerateOfflineAgroMet(WX_STATE.loc.lat, WX_STATE.loc.lon, WX_STATE.loc.name);
-    WX_STATE.source = 'offline_agromet';
-    wxRenderAll();
-  } catch (renderFallbackErr) {
-    console.error("Critical fallback failure:", renderFallbackErr);
-    const rowWrap = document.getElementById("wxLiveRowWrap");
-    if (!rowWrap) return;
-    rowWrap.innerHTML = `
-      <div style="padding:28px;text-align:center;background:#fff5f5;border:1.5px solid #fecaca;border-radius:18px;">
-        <i class="fa-solid fa-triangle-exclamation" style="font-size:2rem;color:#dc2626;margin-bottom:12px;"></i>
-        <h4 style="margin:0 0 6px 0;font-size:1.1rem;font-weight:800;color:#991b1b;">AgroMet Connection Error</h4>
-        <p style="margin:0 0 16px 0;font-size:0.85rem;color:#7f1d1d;">${esc(msg)}</p>
-        <button type="button" class="fd-btn primary sm" onclick="wxFetchData()">
-          <i class="fa-solid fa-arrows-rotate"></i> Retry Weather Sync
-        </button>
-      </div>
-    `;
-  }
-}
-
 /* ============================================================
    INITIALIZATION HOOKS FOR DASHBOARD ROUTERS
    ============================================================ */
-let _wxInitialized = false;
+function wxLoadOfficerAlerts() {
+  const slot = document.getElementById("wxOfficerAlertsSlot");
+  if (!slot || typeof api !== "function") return;
+  api("/api/farmer/news?category=" + encodeURIComponent("Weather Advisory") + "&limit=5&_t=" + Date.now())
+    .then(res => {
+      if (!res || !res.ok || !res.data || !Array.isArray(res.data.news)) return;
+      const items = res.data.news.filter(n => String(n.category || "").toLowerCase().includes("weather") || String(n.category_en || "").toLowerCase().includes("weather"));
+      if (!items.length) {
+        slot.style.display = "none";
+        slot.innerHTML = "";
+        return;
+      }
+      slot.innerHTML = items.slice(0, 3).map(item => {
+        const isUrg = !!(item.is_alert || item.is_breaking || String(item.severity || "").toLowerCase() === "critical" || /⚡|urgent/i.test(item.title || ""));
+        const bg = isUrg ? "#fff1f2" : "#f0f9ff";
+        const brd = isUrg ? "#fda4af" : "#7dd3fc";
+        const txt = isUrg ? "#9f1239" : "#0c4a6e";
+        const pillBg = isUrg ? "#e11d48" : "#0284c7";
+        const timeStr = String(item.updated_at || item.created_at || "").replace("T", " ").slice(0, 16);
+        return `
+          <div style="background:${bg};border:1.5px solid ${brd};border-left:5px solid ${pillBg};border-radius:14px;padding:13px 16px;margin-bottom:10px;color:${txt};box-shadow:0 4px 12px rgba(15,23,42,0.06);">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:5px;">
+              <span style="background:${pillBg};color:#fff;font-size:0.72rem;font-weight:900;padding:3px 10px;border-radius:999px;">
+                ${isUrg ? "⚡ URGENT WEATHER ALERT" : "🌦 OFFICER WEATHER ADVISORY"}
+              </span>
+              <small style="font-size:0.74rem;font-weight:700;opacity:0.85;">${esc(timeStr)} ${item.source ? "• " + esc(item.source) : ""}</small>
+            </div>
+            <div style="font-weight:900;font-size:0.98rem;margin-bottom:3px;">${esc(String(item.title || "").replace(/^⚡\s*/, ""))}</div>
+            ${item.highlight ? `<div style="display:inline-block;background:#fef3c7;color:#92400e;font-size:0.76rem;font-weight:800;padding:2px 9px;border-radius:999px;margin-bottom:5px;">${esc(item.highlight)}</div>` : ""}
+            <div style="font-size:0.85rem;line-height:1.45;color:#1e293b;">${esc(item.summary || item.content || "")}</div>
+          </div>`;
+      }).join("");
+      slot.style.display = "block";
+    })
+    .catch(() => {});
+}
+
+if (!window.__saWeatherAlertSyncBound) {
+  window.__saWeatherAlertSyncBound = true;
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === "sa_weather_updated" || ev.key === "agri_data_updated") {
+      wxLoadOfficerAlerts();
+    }
+  });
+}
 
 function weatherInitPage() {
-  _wxInitialized = true;
-  wxLoadChartJs();
-  wxFetchData();
+  if (!WX_STATE.loc) {
+    WX_STATE.loc = wxExtractDefaultProfileLocation();
+  }
+  wxRenderHeroLoc();
+  wxStartAutoRefresh();
+  wxLoadOfficerAlerts();
+  if (WX_STATE.loc) {
+    wxFetchData(false);
+  } else {
+    wxHideForecastPanels();
+    wxRenderMissingLocation();
+  }
 }
 
 function maybeInitWeather(page) {
-  if (page !== "weather") return;
+  if (page !== "weather") {
+    wxStopAutoRefresh();
+    return;
+  }
   weatherInitPage();
 }
 

@@ -11,7 +11,13 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
-load_dotenv(dotenv_path=ENV_PATH, override=True)
+ROOT_ENV_PATH = BASE_DIR.parent / ".env"
+# Load backend/.env first, then project-root .env as fallback without
+# clobbering real environment variables already set in the OS/process.
+if ENV_PATH.exists():
+    load_dotenv(dotenv_path=ENV_PATH, override=False)
+if ROOT_ENV_PATH.exists():
+    load_dotenv(dotenv_path=ROOT_ENV_PATH, override=False)
 
 
 def _get(name: str, default: str = "") -> str:
@@ -45,7 +51,7 @@ KAGGLE_DATASET = "abdallahalidev/plantvillage-dataset"
 
 # ---------- Vision providers ----------
 GEMINI_API_KEY = _get("GEMINI_API_KEY")
-GEMINI_MODEL = _get("GEMINI_MODEL", "gemini-1.5-flash")
+GEMINI_MODEL = _get("GEMINI_MODEL", "gemini-flash-lite-latest")
 OPENAI_API_KEY = _get("OPENAI_API_KEY")
 OPENAI_MODEL = _get("OPENAI_MODEL", "gpt-4o-mini")
 
@@ -92,16 +98,28 @@ PUBLIC_BASE_URL = _get("PUBLIC_BASE_URL", "").rstrip("/")
 GOOGLE_IMAGE_SEARCH_API_KEY = _get("GOOGLE_IMAGE_SEARCH_API_KEY", _get("GOOGLE_SEARCH_API_KEY"))
 GOOGLE_IMAGE_SEARCH_CX = _get("GOOGLE_IMAGE_SEARCH_CX", _get("GOOGLE_SEARCH_CX"))
 
-# ---------- Market Prices (AGMARKNET / data.gov.in) ----------
+# ---------- Market Prices (AGMARKNET / data.gov.in & optional CEDA) ----------
 DATA_GOV_API_KEY = _get("DATA_GOV_API_KEY")
 DATA_GOV_RESOURCE_ID = _get("DATA_GOV_RESOURCE_ID", "9ef84268-d588-465a-a308-a864a43d0070")
+DATA_GOV_HISTORICAL_RESOURCE_ID = _get("DATA_GOV_HISTORICAL_RESOURCE_ID", "35985678-0d79-46b4-9ed6-6f13308a1d24")
+DATA_GOV_DEFAULT_STATE = _get("DATA_GOV_DEFAULT_STATE", "Karnataka")
+DATA_GOV_TIMEOUT_SEC = _get_float("DATA_GOV_TIMEOUT_SEC", 12.0)
+MANDI_SYNC_TTL_MINUTES = _get_int("MANDI_SYNC_TTL_MINUTES", 15)
+CEDA_API_KEY = _get("CEDA_API_KEY")
+CEDA_API_BASE_URL = _get("CEDA_API_BASE_URL", "https://api.ceda.ashoka.edu.in/v1").rstrip("/")
+
+# ---------- Weather (OpenWeather API) ----------
+OPENWEATHER_API_KEY = _get("OPENWEATHER_API_KEY") or _get("OPENWEATHERMAP_API_KEY")
+OPENWEATHER_BASE_URL = _get("OPENWEATHER_BASE_URL", "https://api.openweathermap.org").rstrip("/")
+OPENWEATHER_TIMEOUT_SEC = _get_float("OPENWEATHER_TIMEOUT_SEC", 8.0)
 
 # ---------- Security ----------
 # Never expose these env var names through any API response.
 SECRET_ENV_KEYS = (
     "GEMINI_API_KEY", "OPENAI_API_KEY", "KAGGLE_KEY", "KAGGLE_USERNAME",
     "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "SMTP_PASSWORD",
-    "GOOGLE_IMAGE_SEARCH_API_KEY", "GOOGLE_SEARCH_API_KEY", "DATA_GOV_API_KEY"
+    "GOOGLE_IMAGE_SEARCH_API_KEY", "GOOGLE_SEARCH_API_KEY", "DATA_GOV_API_KEY",
+    "CEDA_API_KEY", "OPENWEATHER_API_KEY", "OPENWEATHERMAP_API_KEY"
 )
 
 
@@ -124,4 +142,19 @@ def provider_status() -> dict:
         "agreement_threshold": AGREEMENT_THRESHOLD,
         "max_upload_mb": MAX_UPLOAD_MB,
         "image_size": IMAGE_SIZE,
+    }
+
+
+def market_api_status() -> dict:
+    """Safe market price & forecasting API availability flags (never exposes secrets)."""
+    return {
+        "data_gov_configured": bool(DATA_GOV_API_KEY),
+        "data_gov_resource_id": DATA_GOV_RESOURCE_ID,
+        "data_gov_historical_resource_id": DATA_GOV_HISTORICAL_RESOURCE_ID,
+        "default_state": DATA_GOV_DEFAULT_STATE,
+        "sync_ttl_minutes": MANDI_SYNC_TTL_MINUTES,
+        "ceda_configured": bool(CEDA_API_KEY),
+        "ai_forecast_configured": bool(GEMINI_API_KEY or OPENAI_API_KEY),
+        "ai_forecast_provider": "gemini" if GEMINI_API_KEY else ("openai" if OPENAI_API_KEY else None),
+        "weather_context_configured": bool(OPENWEATHER_API_KEY),
     }
