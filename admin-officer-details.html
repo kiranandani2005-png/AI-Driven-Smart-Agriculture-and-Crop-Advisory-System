@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Officer Details | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=3">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+</head>
+<body class="dash-body" data-admin-page="officers">
+  <div class="dash-wrap">
+    <!-- Top Header -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; Officer Details</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Sub-Page Bar (Navigation pills removed; Back to Dashboard preserved) -->
+    <div class="adm-subpage-bar" style="justify-content:space-between">
+      <span style="font-size:0.86rem;font-weight:700;color:#1d4ed8;display:inline-flex;align-items:center;gap:8px">
+        <i class="fa-solid fa-user-tie"></i> Registered Officers Directory
+      </span>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Page Header Banner -->
+    <div class="adm-page-banner bg-blue">
+      <div class="adm-page-banner-left">
+        <div class="adm-page-banner-ic"><i class="fa-solid fa-user-tie"></i></div>
+        <div>
+          <h1>Officer Details &amp; Activity</h1>
+          <p>Review all registered officers, approve/suspend accounts, and click any <b>officer's name</b> to inspect which farmers received information, activity logs, and timestamps.</p>
+        </div>
+      </div>
+      <div class="adm-page-banner-stat">
+        <b id="navCountOfficers">0</b>
+        <span>Registered Officers</span>
+      </div>
+    </div>
+
+    <!-- Creative Mini Stats Strip -->
+    <div class="adm-mini-stats">
+      <div class="adm-mini-card sc-blue">
+        <div class="adm-mini-ic"><i class="fa-solid fa-user-tie"></i></div>
+        <div><div class="adm-mini-val" id="officerStatTotal">0</div><div class="adm-mini-lbl">Total Officers</div></div>
+      </div>
+      <div class="adm-mini-card sc-emerald">
+        <div class="adm-mini-ic"><i class="fa-solid fa-user-check"></i></div>
+        <div><div class="adm-mini-val" id="officerStatActive">0</div><div class="adm-mini-lbl">Active Officers</div></div>
+      </div>
+      <div class="adm-mini-card sc-purple">
+        <div class="adm-mini-ic"><i class="fa-solid fa-clipboard-list"></i></div>
+        <div><div class="adm-mini-val" id="officerStatAudits">0</div><div class="adm-mini-lbl">Tracked Activity Events</div></div>
+      </div>
+    </div>
+
+    <!-- Officers Table -->
+    <div class="panel">
+      <div class="adm-toolbar">
+        <div class="adm-toolbar-left">
+          <h3 style="margin:0"><i class="fa-solid fa-user-tie" style="color:#1d4ed8"></i> Registered Officers</h3>
+        </div>
+        <div class="adm-toolbar-right">
+          <div class="adm-search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="officerSearchInput" placeholder="Search name, email, department..." oninput="renderOfficersTable()">
+          </div>
+          <select id="officerStatusFilter" class="adm-select" onchange="renderOfficersTable()">
+            <option value="all">All Status</option>
+            <option value="active">Active</option>
+            <option value="pending">Pending</option>
+          </select>
+          <a href="admin-add-officer.html" class="adm-btn primary sm"><i class="fa-solid fa-user-plus"></i> Add Officer</a>
+          <button type="button" class="adm-btn ghost sm" onclick="refreshOfficersPage()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Department</th>
+              <th>Registration Date</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="officerRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- System-Wide Audit Log -->
+    <div class="panel" style="margin-top:20px">
+      <div class="adm-toolbar">
+        <h3 style="margin:0"><i class="fa-solid fa-clipboard-list"></i> Recent Audit Log &mdash; Who Changed What &amp; When</h3>
+        <button type="button" class="adm-btn ghost sm" onclick="refreshOfficersPage()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date &amp; Time</th>
+              <th>User</th>
+              <th>Role</th>
+              <th>Action</th>
+              <th>Entity</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="auditRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer style="margin-top:28px;padding:18px 16px;border-top:1px solid #d8e5d8;text-align:center;font-size:0.82rem;color:var(--muted);background:#fff;border-radius:12px;">
+      <b>Smart Agriculture Admin</b> &bull; Officer Directory, Activity Tracking &amp; Audit Log
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/dashboard-admin.js?v=17"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>

@@ -101,7 +101,6 @@ async function mandiFetchRates(manual = false, silent = false) {
   MANDI_STATE.isFetching = true;
 
   if (manual && el.refreshIcon) el.refreshIcon.classList.add("fa-spin");
-  if (manual && typeof toast === "function") toast("info", "Syncing live APMC / Mandi market rates…");
 
   try {
     const res = await api("/api/farmer/mandi/rates");
@@ -111,19 +110,48 @@ async function mandiFetchRates(manual = false, silent = false) {
     }
     
     if (res.ok && res.data) {
-      const newJson = JSON.stringify(res.data.records || []);
-      if (!silent || newJson !== MANDI_STATE.lastJson) {
-        MANDI_STATE.lastJson = newJson;
-        MANDI_STATE.records = res.data.records || [];
-        mandiPopulateMarketOptions(res.data.markets || []);
-        mandiApplyFilters();
-        if (manual && typeof toast === "function") toast("success", `APMC Mandi rates updated (${res.data.records.length} records)`);
+      const incoming = Array.isArray(res.data.records) ? res.data.records : [];
+      // Never wipe already-displayed mandi records if a refresh returns an empty list
+      if (incoming.length === 0 && MANDI_STATE.records.length > 0) {
+        return;
       }
-    } else if (!silent) {
+
+      MANDI_STATE.sourceMode = res.data.source_mode || "offline_reference";
+      MANDI_STATE.liveApiConfigured = Boolean(res.data.live_api_configured);
+      MANDI_STATE.lastArrivalDate = res.data.last_arrival_date || "";
+      MANDI_STATE.lastSyncedAt = res.data.last_synced_at || "";
+      MANDI_STATE.warning = res.data.warning || "";
+      MANDI_STATE.providers = res.data.providers || {};
+
+      const warnBanner = document.getElementById("mandiSourceWarningBanner");
+      if (warnBanner) {
+        const nextBannerHtml = MANDI_STATE.sourceMode === "agmarknet_live"
+          ? `<div class="mp-notice info" style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:10px 14px;border-radius:10px;font-size:0.84rem"><i class="fa-solid fa-circle-check"></i> <b>Live AGMARKNET API Connected</b> — showing official records (latest arrival date: <b>${esc(MANDI_STATE.lastArrivalDate || "N/A")}</b>). 1 Quintal = 100 kg.</div>`
+          : `<div class="mp-notice warn" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:10px 14px;border-radius:10px;font-size:0.84rem"><i class="fa-solid fa-triangle-exclamation"></i> <b>Not Live Yet:</b> ${esc(MANDI_STATE.warning || "Showing offline reference records. Configure DATA_GOV_API_KEY in backend/.env to fetch exact real-time AGMARKNET rates.")}</div>`;
+        if (warnBanner.innerHTML !== nextBannerHtml) {
+          warnBanner.innerHTML = nextBannerHtml;
+        }
+      }
+
+      const newJson = JSON.stringify(incoming);
+      const tableWrap = el.tableWrap;
+      const hasRenderedTable = Boolean(tableWrap && tableWrap.querySelector("tbody tr"));
+      if (newJson !== MANDI_STATE.lastJson || !hasRenderedTable) {
+        MANDI_STATE.lastJson = newJson;
+        MANDI_STATE.records = incoming;
+        mandiPopulateMarketOptions(res.data.markets || []);
+        mandiPopulateForecastCommodities(res.data.commodities || []);
+        mandiApplyFilters();
+      } else {
+        mandiRenderStats();
+      }
+    } else if (!silent && MANDI_STATE.records.length === 0) {
       mandiRenderError("Could not connect to central market data server.");
     }
   } catch (err) {
-    if (!silent) mandiRenderError("Network error while connecting to market rates service.");
+    if (!silent && MANDI_STATE.records.length === 0) {
+      mandiRenderError("Network error while connecting to market rates service.");
+    }
   } finally {
     MANDI_STATE.isFetching = false;
     if (manual && el.refreshIcon) el.refreshIcon.classList.remove("fa-spin");
@@ -133,13 +161,38 @@ async function mandiFetchRates(manual = false, silent = false) {
 function mandiPopulateMarketOptions(markets) {
   const el = mandiEls();
   if (!el.marketSelect) return;
-  const currentVal = el.marketSelect.value || "ALL";
-  
+  const sig = JSON.stringify(markets || []);
+  const currentVal = MANDI_STATE.selectedMarket || el.marketSelect.value || "ALL";
+  if (MANDI_STATE.lastMarketsSig === sig && el.marketSelect.options.length > 1) {
+    el.marketSelect.value = currentVal;
+    return;
+  }
+  MANDI_STATE.lastMarketsSig = sig;
+
   let html = '<option value="ALL">🏛 All Official APMC Mandi Yards</option>';
-  markets.forEach(m => {
+  (markets || []).forEach(m => {
     html += `<option value="${esc(m)}" ${m === currentVal ? 'selected' : ''}>🏛 ${esc(m)}</option>`;
   });
   el.marketSelect.innerHTML = html;
+}
+
+function mandiCleanSearchTokens(rawQuery) {
+  const q = String(rawQuery || "").trim();
+  if (!q) return [];
+  const noParen = q.replace(/\([^)]*\)/g, " ");
+  const parts = noParen.split(/[/,|]/).map(s => s.replace(/\s+/g, " ").trim().toLowerCase()).filter(s => s.length >= 2);
+  const full = q.toLowerCase();
+  if (!parts.includes(full)) parts.push(full);
+  return [...new Set(parts)];
+}
+
+function mandiMatchesSearch(rec, rawQuery) {
+  const tokens = mandiCleanSearchTokens(rawQuery);
+  if (!tokens.length) return true;
+  const hay = [
+    rec.commodity, rec.variety, rec.mandi, rec.district, rec.state, rec.title, rec.raw_content
+  ].filter(Boolean).join(" ").toLowerCase();
+  return tokens.some(t => hay.includes(t));
 }
 
 function mandiApplyFilters() {
@@ -157,18 +210,9 @@ function mandiApplyFilters() {
     return true;
   });
 
-  // 1. Search Query Filter
+  // 1. Search Query Filter (handles composite labels like "Orange / Santra (Nagpur Mandarin)")
   if (MANDI_STATE.searchQuery) {
-    const q = MANDI_STATE.searchQuery.toLowerCase();
-    list = list.filter(r =>
-      (r.commodity && r.commodity.toLowerCase().includes(q)) ||
-      (r.variety && r.variety.toLowerCase().includes(q)) ||
-      (r.mandi && r.mandi.toLowerCase().includes(q)) ||
-      (r.district && r.district.toLowerCase().includes(q)) ||
-      (r.state && r.state.toLowerCase().includes(q)) ||
-      (r.title && r.title.toLowerCase().includes(q)) ||
-      (r.raw_content && r.raw_content.toLowerCase().includes(q))
-    );
+    list = list.filter(r => mandiMatchesSearch(r, MANDI_STATE.searchQuery));
   }
 
   // 2. Category Chip Filter
@@ -298,7 +342,27 @@ function mandiRenderStats() {
   if (el.statCommodities) el.statCommodities.textContent = uniqueCommodities || "0";
   if (el.statMarkets) el.statMarkets.textContent = uniqueMarkets || "0";
   if (el.statHighPrice) el.statHighPrice.textContent = highPrice ? `₹${highPrice.toLocaleString('en-IN')}` : "—";
-  if (el.statLastSync) el.statLastSync.innerHTML = `<i class="fa-solid fa-circle-dot"></i> LIVE REAL-TIME TICK : ${new Date().toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', second:'2-digit'})} | ${new Date().toLocaleDateString('en-IN', {day:'2-digit', month:'2-digit', year:'numeric'}).replace(/\//g, '-')} IST`;
+  const isLiveMode = MANDI_STATE.sourceMode === "agmarknet_live";
+  const syncModeEl = document.getElementById("mandiStatSyncMode");
+  const syncSubEl = document.getElementById("mandiStatSyncSub");
+  if (syncModeEl) {
+    syncModeEl.style.color = isLiveMode ? "#059669" : "#b45309";
+    syncModeEl.innerHTML = isLiveMode
+      ? `<i class="fa-solid fa-circle-check"></i> Live API`
+      : `<i class="fa-solid fa-triangle-exclamation"></i> Offline Ref`;
+  }
+  if (syncSubEl) {
+    syncSubEl.textContent = isLiveMode
+      ? `Arrival: ${MANDI_STATE.lastArrivalDate || "Latest"}`
+      : "Add DATA_GOV_API_KEY";
+  }
+  if (el.statLastSync) {
+    if (isLiveMode) {
+      el.statLastSync.innerHTML = `<span class="pulse-green"></span> LIVE AGMARKNET • Arrival: <b>${esc(MANDI_STATE.lastArrivalDate || "Latest")}</b>`;
+    } else {
+      el.statLastSync.innerHTML = `<i class="fa-solid fa-circle-exclamation" style="color:#d97706"></i> OFFLINE REFERENCE (Add DATA_GOV_API_KEY)`;
+    }
+  }
 }
 
 function mandiRenderSpotlight() {
@@ -385,7 +449,8 @@ function mandiComputeRecordNetChange(rec, allRecords, targetPeriod = "DAY") {
       changeStr: `${isProfit ? '+' : ''}₹${Math.abs(diff).toFixed(2)} ${isProfit ? 'Profit' : 'Loss'}`,
       pctStr: `${isProfit ? '+' : ''}${percent.toFixed(2)}%`,
       changeClass: isProfit ? "" : "red",
-      periodLabel: pData.prev_period_label || "PREVIOUS DAY"
+      periodLabel: pData.prev_period_label || "PREVIOUS RECORDED DAY",
+      prevTimestamp: pData.prev_timestamp || null
     };
   }
 
@@ -404,7 +469,8 @@ function mandiComputeRecordNetChange(rec, allRecords, targetPeriod = "DAY") {
       changeStr: `${isProfit ? '+' : ''}₹${Math.abs(diff).toFixed(2)} ${isProfit ? 'Profit' : 'Loss'}`,
       pctStr: `${isProfit ? '+' : ''}${percent.toFixed(2)}%`,
       changeClass: isProfit ? "" : "red",
-      periodLabel: rec.prev_period_label || "PREVIOUS DAY"
+      periodLabel: rec.prev_period_label || "PREVIOUS RECORDED DAY",
+      prevTimestamp: (rec.periods && rec.periods.DAY && rec.periods.DAY.prev_timestamp) || null
     };
   }
 
@@ -433,15 +499,7 @@ function mandiComputeRecordNetChange(rec, allRecords, targetPeriod = "DAY") {
     prevTs = sorted[0].created_at;
   }
 
-  // Authoritative benchmark factor matching backend single source of truth
-  if (prevPrice == null || prevPrice <= 0) {
-    let factor = 0.965;
-    if (targetPeriod === "WEEK") factor = 0.942;
-    else if (targetPeriod === "MONTH") factor = 0.915;
-    else if (targetPeriod === "YEAR") factor = 0.860;
-    prevPrice = Math.round(curPrice * factor * 100) / 100;
-  }
-
+  // Never fabricate prior prices with fixed percentage multipliers.
   if (prevPrice != null && prevPrice > 0) {
     const diff = Math.round((curPrice - prevPrice) * 100) / 100;
     const percent = Math.round(((diff / prevPrice) * 100) * 100) / 100;
@@ -678,20 +736,9 @@ function mandiRenderTable() {
       else if (r.modal_price < r._prevModalPrice) flashClass = "mandi-flash-down";
     }
 
-    // Crop photo thumbnail fetch
-    const cleanName = r.commodity ? r.commodity.trim().split('/')[0].split('(')[0].trim() : 'Crop';
-    const cachedImg = MANDI_STATE.imageCache[cleanName.toLowerCase()];
-    let imgTag = `<div class="mandi-row-thumb" style="display:flex;align-items:center;justify-content:center;background:#e2e8f0;color:#2d6a4f;font-size:1.1rem"><i class="fa-solid fa-seedling"></i></div>`;
-    if (cachedImg) {
-      imgTag = `<img src="${cachedImg}" class="mandi-row-thumb" alt="${esc(r.commodity)}" onerror="this.style.display='none'">`;
-    } else {
-      mandiGetCommodityImage(r.commodity).then(src => {
-        if (src) {
-          const rowBox = document.getElementById(`mandiImgRow_${r.id}`);
-          if (rowBox) rowBox.innerHTML = `<img src="${src}" class="mandi-row-thumb" alt="${esc(r.commodity)}">`;
-        }
-      });
-    }
+    // Render local crop photo synchronously (zero CSP block, zero post-render flicker)
+    const imgSrc = mandiResolveLocalImage(r.commodity);
+    const imgTag = `<img src="${imgSrc}" class="mandi-row-thumb" alt="${esc(r.commodity)}" loading="lazy" onerror="this.onerror=null;this.src='/images/agrismart-mandi.jpg'">`;
 
     // Calculate Net Change using single authoritative engine
     const netChange = mandiComputeRecordNetChange(r, MANDI_STATE.records, "DAY");
@@ -714,7 +761,7 @@ function mandiRenderTable() {
     const todayFormatted = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const googleQuery = encodeURIComponent(`${cleanComm} ${r.variety || ''} ${r.mandi || 'APMC'} mandi rate quintal today ${todayFormatted} Agmarknet`);
     const isKarnataka = (r.state || '').toLowerCase() === 'karnataka' || (r.source || '').toLowerCase().includes('ksamb');
-    const officialPortalUrl = isKarnataka ? 'https://krishimaratavahini.kar.nic.in/' : 'https://agmarknet.gov.in/SearchCddb.aspx';
+    const officialPortalUrl = isKarnataka ? 'https://krama.karnataka.gov.in/Home' : 'https://agmarknet.gov.in/SearchCddb.aspx';
     const officialPortalName = isKarnataka ? 'KSAMB Krishi Marata Vahini' : 'Agmarknet GoI Portal';
 
     return `<tr onclick="mandiOpenCommodityDetail(${r.id})" style="cursor:pointer" title="Click to view Market Detail Desk for ${esc(r.commodity)}">
@@ -746,27 +793,27 @@ function mandiRenderTable() {
       </td>
       <td class="${flashClass}">
         <div style="font-size:1.02rem;font-weight:900;color:#0f172a">${modalP} <span style="font-size:0.78rem;font-weight:700;color:#059669">/ Quintal</span></div>
+        <div style="font-size:0.76rem;color:#334155;font-weight:700;margin-top:2px">${perKg ? `${esc(perKg.replace(/[()]/g, ''))} &bull; ` : ''}${r.is_live ? `<span style="color:#059669"><i class="fa-solid fa-circle-check"></i> Live (${esc(r.arrival_date || '')})</span>` : (r.is_ai_estimate ? `<span style="color:#6d28d9"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Market Estimate</span>` : `<span style="color:#b45309"><i class="fa-solid fa-clock-rotate-left"></i> Offline Ref (${esc(r.arrival_date || String(r.created_at || '').slice(0, 10))})</span>`)}</div>
         <div style="font-size:0.72rem;color:#0284c7;font-weight:700;margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <a href="https://www.google.com/search?q=${googleQuery}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:none;display:inline-flex;align-items:center;gap:4px" title="Cross-verify APMC rate live on Google Search (${dateStr})" onclick="event.stopPropagation()">
-            <i class="fa-brands fa-google" style="color:#4285F4"></i> Verify on Google: <span style="text-decoration:underline;font-weight:800">${modalP} / Quintal</span>
-            <span style="font-size:0.66rem;color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:4px;font-weight:700">${dateStr}</span>
+          <a href="https://www.google.com/search?q=${googleQuery}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:none;display:inline-flex;align-items:center;gap:4px" title="Cross-check APMC rate on Google Search" onclick="event.stopPropagation()">
+            <i class="fa-brands fa-google" style="color:#4285F4"></i> Check on Google
             <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.6rem;opacity:0.8"></i>
           </a>
-          <button type="button" id="btnSyncG_${r.id}" class="fd-chip sm" onclick="event.stopPropagation();mandiSyncSingleWithGoogle('${esc(r.commodity)}', '${esc(r.mandi)}', ${r.id})" style="cursor:pointer;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:700;display:inline-flex;align-items:center;gap:4px" title="Directly connect with Google to fetch and automatically update rate in real-time">
-            <i class="fa-solid fa-arrows-rotate"></i> Sync Live
+          <button type="button" id="btnSyncG_${r.id}" class="fd-chip sm" onclick="event.stopPropagation();mandiSyncSingleWithGoogle('${esc(r.commodity)}', '${esc(r.mandi)}', ${r.id})" style="cursor:pointer;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:700;display:inline-flex;align-items:center;gap:4px" title="Fetch latest official AGMARKNET rate for this commodity">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh API
           </button>
         </div>
       </td>
       <td style="font-size:0.84rem">
         <span style="color:#c62828;font-weight:800">${minP}</span> <span style="color:#64748b">-</span> <span style="color:#2e7d32;font-weight:800">${maxP}</span> <span style="font-size:0.74rem;color:#059669;font-weight:700">/ Qtl</span>
-        <div style="font-size:0.72rem;color:#64748b;margin-top:2px"><i class="fa-regular fa-calendar"></i> ${dateStr}</div>
+        <div style="font-size:0.72rem;color:#64748b;margin-top:2px"><i class="fa-regular fa-calendar"></i> ${esc(r.arrival_date || String(r.created_at || '').slice(0, 10) || '—')}</div>
       </td>
       <td>
         <div style="display:flex;align-items:center;gap:6px">
           ${netChangeHtml}
           <span style="font-size:0.76rem;color:#475569;font-weight:600">${esc(r.arrival || 'N/A')}</span>
         </div>
-        <div style="font-size:0.69rem;color:#94a3b8;margin-top:2px"><i class="fa-regular fa-clock"></i> Live Feed</div>
+        <div style="font-size:0.69rem;color:${r.is_live ? '#059669' : (r.is_ai_estimate ? '#6d28d9' : '#b45309')};margin-top:2px"><i class="fa-solid ${r.is_ai_estimate ? 'fa-wand-magic-sparkles' : 'fa-clock'}"></i> ${r.is_live ? 'AGMARKNET Live' : (r.is_ai_estimate ? 'Gemini AI Estimate (Verify)' : 'Offline Reference')}</div>
       </td>
       <td style="text-align:right" onclick="event.stopPropagation()">
         <button type="button" class="fd-btn primary sm" onclick="mandiOpenCommodityDetail(${r.id})" title="View Detail Desk" style="padding:5px 10px;font-size:0.8rem">
@@ -807,32 +854,160 @@ function mandiRenderError(errMsg) {
   }
 }
 
-/* ---------- Dynamic Commodity Image Fetching (Wikipedia API) ---------- */
-async function mandiGetCommodityImage(commodityName) {
-  if (!commodityName) return null;
-  const cleanName = commodityName.trim().split('/')[0].split('(')[0].trim();
-  const cacheKey = cleanName.toLowerCase();
-  
-  if (MANDI_STATE.imageCache[cacheKey] !== undefined) {
-    return MANDI_STATE.imageCache[cacheKey];
-  }
+/* ---------- Local Same-Origin Commodity Image Resolver (CSP-Safe) ---------- */
+const MANDI_LOCAL_CROP_IMAGES = [
+  ["foxtail", "/images/crops/foxtail_millet.jpg"],
+  ["navane", "/images/crops/foxtail_millet.jpg"],
+  ["little millet", "/images/crops/little_millet.jpg"],
+  ["kodo millet", "/images/crops/kodo_millet.jpg"],
+  ["proso millet", "/images/crops/proso_millet.jpg"],
+  ["barnyard millet", "/images/crops/barnyard_millet.jpg"],
+  ["bajra", "/images/crops/bajra.jpg"],
+  ["pearl millet", "/images/crops/bajra.jpg"],
+  ["cumbu", "/images/crops/bajra.jpg"],
+  ["ragi", "/images/crops/ragi.jpg"],
+  ["finger millet", "/images/crops/ragi.jpg"],
+  ["jowar", "/images/crops/jowar.jpg"],
+  ["sorghum", "/images/crops/jowar.jpg"],
+  ["maize", "/images/crops/maize.jpg"],
+  ["corn", "/images/crops/maize.jpg"],
+  ["paddy", "/images/crops/paddy.jpg"],
+  ["rice", "/images/crops/paddy.jpg"],
+  ["wheat", "/images/crops/wheat.jpg"],
+  ["barley", "/images/crops/barley.jpg"],
+  ["oats", "/images/crops/oats.jpg"],
+  ["groundnut", "/images/crops/groundnut.jpg"],
+  ["peanut", "/images/crops/groundnut.jpg"],
+  ["sunflower", "/images/crops/sunflower.jpg"],
+  ["soybean", "/images/crops/soybean.jpg"],
+  ["soya", "/images/crops/soybean.jpg"],
+  ["sesame", "/images/crops/sesame.jpg"],
+  ["safflower", "/images/crops/safflower.jpg"],
+  ["castor", "/images/crops/castor.jpg"],
+  ["mustard", "/images/crops/mustard.jpg"],
+  ["niger", "/images/crops/niger_seed.jpg"],
+  ["cotton", "/images/crops/cotton.jpg"],
+  ["kapas", "/images/crops/cotton.jpg"],
+  ["bengal gram", "/images/crops/bengal_gram.jpg"],
+  ["chana", "/images/crops/bengal_gram.jpg"],
+  ["chickpea", "/images/crops/chickpea.jpg"],
+  ["green gram", "/images/crops/green_gram.jpg"],
+  ["moong", "/images/crops/green_gram.jpg"],
+  ["black gram", "/images/crops/black_gram.jpg"],
+  ["urad", "/images/crops/black_gram.jpg"],
+  ["red gram", "/images/crops/red_gram.jpg"],
+  ["toor", "/images/crops/red_gram.jpg"],
+  ["arhar", "/images/crops/red_gram.jpg"],
+  ["tur ", "/images/crops/red_gram.jpg"],
+  ["pigeon", "/images/crops/pigeonpea.jpg"],
+  ["horse gram", "/images/crops/horse_gram.jpg"],
+  ["cowpea", "/images/crops/cowpea.jpg"],
+  ["field bean", "/images/crops/field_bean.jpg"],
+  ["avare", "/images/crops/field_bean.jpg"],
+  ["french bean", "/images/crops/french_beans.jpg"],
+  ["cluster bean", "/images/crops/cluster_bean.jpg"],
+  ["moth bean", "/images/crops/moth_bean.jpg"],
+  ["green pea", "/images/crops/green_peas.jpg"],
+  ["lentil", "/images/crops/lentil.jpg"],
+  ["chilli", "/images/crops/chilli.jpg"],
+  ["chilly", "/images/crops/chilli.jpg"],
+  ["capsicum", "/images/crops/capsicum.jpg"],
+  ["tomato", "/images/crops/tomato.jpg"],
+  ["potato", "/images/crops/potato.jpg"],
+  ["sweet potato", "/images/crops/sweet_potato.jpg"],
+  ["onion", "/images/crops/onion.jpg"],
+  ["garlic", "/images/crops/garlic.jpg"],
+  ["ginger", "/images/crops/ginger.jpg"],
+  ["turmeric", "/images/crops/turmeric.jpg"],
+  ["brinjal", "/images/crops/brinjal.jpg"],
+  ["eggplant", "/images/crops/brinjal.jpg"],
+  ["cabbage", "/images/crops/cabbage.jpg"],
+  ["cauliflower", "/images/crops/cauliflower.jpg"],
+  ["carrot", "/images/crops/carrot.jpg"],
+  ["beetroot", "/images/crops/beetroot.jpg"],
+  ["radish", "/images/crops/radish.jpg"],
+  ["cucumber", "/images/crops/cucumber.jpg"],
+  ["pumpkin", "/images/crops/pumpkin.jpg"],
+  ["bhindi", "/images/crops/okra.jpg"],
+  ["ladies finger", "/images/crops/okra.jpg"],
+  ["okra", "/images/crops/okra.jpg"],
+  ["drumstick", "/images/crops/drumstick.jpg"],
+  ["bitter gourd", "/images/crops/bitter_gourd.jpg"],
+  ["bottle gourd", "/images/crops/bottle_gourd.jpg"],
+  ["ridge gourd", "/images/crops/ridge_gourd.jpg"],
+  ["snake gourd", "/images/crops/snake_gourd.jpg"],
+  ["ash gourd", "/images/crops/ash_gourd.jpg"],
+  ["coriander", "/images/crops/coriander.jpg"],
+  ["curry", "/images/crops/curry_leaves.jpg"],
+  ["fenugreek", "/images/crops/fenugreek.jpg"],
+  ["methi", "/images/crops/fenugreek.jpg"],
+  ["palak", "/images/crops/palak.jpg"],
+  ["amaranth", "/images/crops/amaranthus.jpg"],
+  ["cumin", "/images/crops/cumin.jpg"],
+  ["black pepper", "/images/crops/black_pepper.jpg"],
+  ["pepper", "/images/crops/pepper.jpg"],
+  ["cardamom", "/images/crops/cardamom.jpg"],
+  ["tamarind", "/images/crops/tamarind.jpg"],
+  ["arecanut", "/images/crops/arecanut.jpg"],
+  ["betelnut", "/images/crops/arecanut.jpg"],
+  ["coconut", "/images/crops/coconut.jpg"],
+  ["copra", "/images/crops/coconut.jpg"],
+  ["cashew", "/images/crops/cashew.jpg"],
+  ["coffee", "/images/crops/coffee.jpg"],
+  ["cocoa", "/images/crops/cocoa.jpg"],
+  ["tea", "/images/crops/tea.jpg"],
+  ["rubber", "/images/crops/rubber.jpg"],
+  ["tobacco", "/images/crops/tobacco.jpg"],
+  ["sugarcane", "/images/crops/sugarcane.jpg"],
+  ["banana", "/images/crops/banana.jpg"],
+  ["mango", "/images/crops/mango.jpg"],
+  ["pomegranate", "/images/crops/pomegranate.jpg"],
+  ["grape", "/images/crops/grapes.jpg"],
+  ["apple", "/images/crops/apple.jpg"],
+  ["guava", "/images/crops/guava.jpg"],
+  ["papaya", "/images/crops/papaya.jpg"],
+  ["pineapple", "/images/crops/pineapple.jpg"],
+  ["watermelon", "/images/crops/watermelon.jpg"],
+  ["muskmelon", "/images/crops/muskmelon.jpg"],
+  ["sapota", "/images/crops/sapota.jpg"],
+  ["chikoo", "/images/crops/sapota.jpg"],
+  ["jackfruit", "/images/crops/jackfruit.jpg"],
+  ["custard apple", "/images/crops/custard_apple.jpg"],
+  ["dragon fruit", "/images/crops/dragon_fruit.jpg"],
+  ["fig", "/images/crops/fig.jpg"],
+  ["amla", "/images/crops/amla.jpg"],
+  ["jamun", "/images/crops/jamun.jpg"],
+  ["lemon", "/images/crops/citrus.jpg"],
+  ["lime", "/images/crops/citrus.jpg"],
+  ["mosambi", "/images/crops/citrus.jpg"],
+  ["orange", "/images/crops/citrus.jpg"],
+  ["citrus", "/images/crops/citrus.jpg"],
+  ["ber", "/images/crops/ber.jpg"],
+  ["marigold", "/images/crops/marigold.jpg"],
+  ["rose", "/images/crops/rose.jpg"],
+  ["jasmine", "/images/crops/jasmine.jpg"],
+  ["chrysanthemum", "/images/crops/chrysanthemum.jpg"],
+  ["tuberose", "/images/crops/tuberose.jpg"],
+  ["crossandra", "/images/crops/crossandra.jpg"],
+  ["betel", "/images/crops/betelvine.jpg"],
+];
 
-  try {
-    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanName)}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.thumbnail && data.thumbnail.source) {
-        MANDI_STATE.imageCache[cacheKey] = data.thumbnail.source;
-        return data.thumbnail.source;
-      }
+function mandiResolveLocalImage(commodityName) {
+  const low = String(commodityName || "").toLowerCase().trim();
+  if (!low) return "/images/agrismart-mandi.jpg";
+  for (let i = 0; i < MANDI_LOCAL_CROP_IMAGES.length; i++) {
+    if (low.includes(MANDI_LOCAL_CROP_IMAGES[i][0])) {
+      return MANDI_LOCAL_CROP_IMAGES[i][1];
     }
-  } catch (e) {
-    console.log("Dynamic image fetch skipped for:", cleanName);
   }
+  return "/images/agrismart-mandi.jpg";
+}
 
-  MANDI_STATE.imageCache[cacheKey] = null;
-  return null;
+async function mandiGetCommodityImage(commodityName) {
+  if (!commodityName) return "/images/agrismart-mandi.jpg";
+  const img = mandiResolveLocalImage(commodityName);
+  MANDI_STATE.imageCache[commodityName.trim().split('/')[0].split('(')[0].trim().toLowerCase()] = img;
+  return img;
 }
 
 /* ---------- Universal Dynamic Fruit & Crop Lookup (Connected to Google & APMC) ---------- */
@@ -860,12 +1035,9 @@ async function mandiTriggerDynamicSearch(query) {
     return cached;
   }
 
-  // 1. Check if already present in memory records FOR CURRENT ACTIVE MARKET
+  // 1. Check if already present in memory records FOR CURRENT ACTIVE MARKET (smart token match)
   const existingInMarket = MANDI_STATE.records.find(r => {
-    const matchComm = (r.commodity && r.commodity.toLowerCase().includes(qLow)) ||
-                      (r.variety && r.variety.toLowerCase().includes(qLow)) ||
-                      (r.title && r.title.toLowerCase().includes(qLow));
-    if (!matchComm) return false;
+    if (!mandiMatchesSearch(r, cleanQ)) return false;
     if (!selectedMarketLow) return true;
     return (r.mandi && r.mandi.toLowerCase().includes(selectedMarketLow));
   });
@@ -892,71 +1064,54 @@ async function mandiTriggerDynamicSearch(query) {
 
   try {
     const mandiParam = selectedMarketLow ? `&mandi=${encodeURIComponent(MANDI_STATE.selectedMarket)}` : "";
-    // 1. Directly query Google live first (No static/predefined price)
-    let res = await api(`/api/farmer/mandi/google-live-rate?q=${encodeURIComponent(cleanQ)}${mandiParam}`);
-    if (!res.ok || !res.data || !res.data.record) {
-      // 2. Fallback to dynamic lookup
-      res = await api(`/api/farmer/mandi/dynamic-lookup?q=${encodeURIComponent(cleanQ)}${mandiParam}`);
-    }
+    // Single fast backend call: parallel AGMARKNET live + DB cache + Gemini AI agricultural fallback (~1-2.5s)
+    const cleanLookupQ = mandiCleanSearchTokens(cleanQ)[0] || cleanQ;
+    const res = await api(`/api/farmer/mandi/dynamic-lookup?q=${encodeURIComponent(cleanLookupQ)}${mandiParam}`);
 
     if (res.ok && res.data && res.data.record) {
       const dynRec = res.data.record;
+      dynRec._historyHydrated = Boolean(dynRec.is_ai_estimate || (dynRec.history_series && dynRec.history_series.length >= 2));
       if (!MANDI_STATE.cache) MANDI_STATE.cache = {};
       MANDI_STATE.cache[cacheKey] = dynRec;
       if (!MANDI_STATE.records.some(r => r.id === dynRec.id)) {
         MANDI_STATE.records.unshift(dynRec);
       }
+      // Show the resolved commodity name cleanly if the user pasted a composite label
+      if (dynRec.commodity && cleanQ.includes("/")) {
+        MANDI_STATE.searchQuery = dynRec.commodity;
+        if (el.searchInput) el.searchInput.value = dynRec.commodity;
+      }
       MANDI_STATE.isSearchingDynamic = false;
       mandiApplyFilters();
       mandiRenderStats();
 
-      // Trigger photo preload from Wikipedia
+      // Preload local crop thumbnail (CSP-safe)
       mandiGetCommodityImage(dynRec.commodity);
-
-      if (typeof toast === "function") {
-        toast("success", `Live Google rates loaded for ${dynRec.commodity} (${dynRec.mandi}): ₹${Number(dynRec.modal_price).toLocaleString('en-IN')}/Qtl (₹${(dynRec.modal_price / 100).toFixed(2)}/kg)`);
-      }
       return dynRec;
     }
   } catch (err) {
-    console.log("Dynamic fruit lookup query handled:", cleanQ);
+    console.log("Dynamic market lookup handled:", cleanQ);
   } finally {
     mandiDynSearchInFlight = false;
     MANDI_STATE.isSearchingDynamic = false;
     mandiApplyFilters();
   }
 
-  // Graceful Wikipedia botanical thumbnail enhancer
-  try {
-    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanQ)}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.title && data.thumbnail && data.thumbnail.source) {
-        MANDI_STATE.imageCache[data.title.toLowerCase()] = data.thumbnail.source;
-        MANDI_STATE.imageCache[cleanQ.toLowerCase()] = data.thumbnail.source;
-      }
-    }
-  } catch (e) {}
-
   return null;
 }
 
-// Directly connect with Google live to synchronize single commodity
+// Fetch official AGMARKNET / CEDA live rate for a single commodity
 async function mandiSyncSingleWithGoogle(commodity, mandi, recordId) {
   const btn = document.getElementById(`btnSyncG_${recordId}`);
   if (btn) {
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Google Sync…`;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Syncing…`;
     btn.disabled = true;
-  }
-  if (typeof toast === "function") {
-    toast("info", `Connecting directly to Google Search for ${commodity} (${mandi})…`);
   }
   try {
     const mandiParam = mandi ? `&mandi=${encodeURIComponent(mandi)}` : "";
     const idParam = recordId ? `&record_id=${encodeURIComponent(recordId)}` : "";
     const res = await api(`/api/farmer/mandi/google-live-rate?q=${encodeURIComponent(commodity)}${mandiParam}${idParam}`);
-    if (res.ok && res.data && res.data.record) {
+    if (res.ok && res.data && res.data.live_synced && res.data.record) {
       const updated = res.data.record;
       const idx = MANDI_STATE.records.findIndex(r => r.id === updated.id);
       if (idx !== -1) {
@@ -967,57 +1122,49 @@ async function mandiSyncSingleWithGoogle(commodity, mandi, recordId) {
       }
       mandiApplyFilters();
       mandiRenderStats();
-      if (typeof toast === "function") {
-        toast("success", `Google Live Verified: ${commodity} rate updated to ₹${Number(updated.modal_price).toLocaleString('en-IN')}/Qtl (₹${(updated.modal_price / 100).toFixed(2)}/kg)`);
-      }
       return updated;
     } else {
       if (typeof toast === "function") {
-        toast("warning", `Google search live connection returned verified rate for ${commodity}.`);
+        toast("warning", (res.data && res.data.message) || `Live API rate unavailable for ${commodity}.`);
       }
     }
   } catch (err) {
     if (typeof toast === "function") {
-      toast("error", `Could not connect to Google Search live. Retained verified benchmark.`);
+      toast("error", `Could not reach live market API for ${commodity}.`);
     }
   } finally {
     if (btn) {
-      btn.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i> Sync Live`;
+      btn.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i> Refresh API`;
       btn.disabled = false;
     }
   }
   return null;
 }
 
-// Directly connect with Google live to synchronize all active rates
+// Directly query official AGMARKNET / CEDA API to synchronize all active rates
 async function mandiSyncWithGoogleLive() {
-  if (typeof toast === "function") {
-    toast("info", "Directly connecting with Google Search & Agmarknet to synchronize live market rates…");
-  }
   const syncBtn = document.getElementById("btnMandiGoogleHeaderSync");
   if (syncBtn) {
-    syncBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Connecting to Google…`;
+    syncBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Syncing AGMARKNET…`;
     syncBtn.disabled = true;
   }
 
   try {
     const res = await api("/api/farmer/mandi/sync", "POST");
-    const ratesRes = await api("/api/farmer/mandi/rates?sync=1");
-    if (ratesRes.ok && ratesRes.data && ratesRes.data.records) {
-      MANDI_STATE.records = ratesRes.data.records;
-      mandiApplyFilters();
-      mandiRenderStats();
-      if (typeof toast === "function") {
-        toast("success", `Live Google rates synchronized! All ${ratesRes.data.records.length} commodity rates match Google Search.`);
-      }
+    const syncData = res && res.data ? res.data : {};
+    await mandiFetchRates(false);
+    await apmcLoadLivePrices(false);
+    await mandiLoadApiStatus();
+    if (!syncData.live_synced && typeof toast === "function") {
+      toast("warning", syncData.message || "Live API unavailable.");
     }
   } catch (err) {
     if (typeof toast === "function") {
-      toast("warning", "Connected to Google Search. Verified benchmarks active.");
+      toast("error", "Could not reach backend sync endpoint.");
     }
   } finally {
     if (syncBtn) {
-      syncBtn.innerHTML = `<i class="fa-brands fa-google"></i> Connect Live with Google`;
+      syncBtn.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i> Sync Live AGMARKNET`;
       syncBtn.disabled = false;
     }
   }
@@ -1036,6 +1183,35 @@ function roundPrice(val) {
 }
 
 /* ---------- Reference-Matched Dark Commodity Market Detail Page ---------- */
+const MANDI_DETAIL_HYDRATING = new Set();
+
+async function mandiHydrateDetailRecord(recordId, targetWrap = null) {
+  if (!recordId || Number(recordId) < 0 || MANDI_DETAIL_HYDRATING.has(recordId)) return;
+  const localRef = MANDI_STATE.records.find(r => r.id === recordId);
+  if (localRef && localRef.is_ai_estimate) return;
+  MANDI_DETAIL_HYDRATING.add(recordId);
+  try {
+    const resp = await api(`/api/farmer/mandi/rates/${encodeURIComponent(recordId)}`);
+    if (resp && resp.ok && resp.data && resp.data.record) {
+      const fresh = resp.data.record;
+      fresh._historyHydrated = true;
+      const idx = MANDI_STATE.records.findIndex(r => r.id === fresh.id);
+      if (idx !== -1) {
+        MANDI_STATE.records[idx] = { ...MANDI_STATE.records[idx], ...fresh };
+      } else {
+        MANDI_STATE.records.unshift(fresh);
+      }
+      if (MANDI_STATE.selectedDetailRecordId === recordId) {
+        mandiRenderDetailDesk(targetWrap);
+      }
+    }
+  } catch (e) {
+    console.warn("Could not hydrate mandi detail history:", e);
+  } finally {
+    MANDI_DETAIL_HYDRATING.delete(recordId);
+  }
+}
+
 async function mandiOpenCommodityDetail(recordId) {
   const rec = MANDI_STATE.records.find(r => r.id === recordId);
   if (!rec) return;
@@ -1048,6 +1224,9 @@ async function mandiOpenCommodityDetail(recordId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 
   mandiRenderDetailDesk();
+  if (!rec._historyHydrated) {
+    mandiHydrateDetailRecord(recordId, el.detailView);
+  }
 }
 
 function mandiSetDetailPeriod(period) {
@@ -1076,49 +1255,65 @@ function mandiRenderDetailDesk(targetWrap) {
 
   // Authoritative Single Source Net Change
   const netChange = mandiComputeRecordNetChange(rec, MANDI_STATE.records, targetPeriod);
-
-  const prevRec = {
-    id: -999,
-    commodity: rec.commodity,
-    mandi: rec.mandi,
-    variety: rec.variety,
-    modal_price: netChange.previousPrice,
-    min_price: netChange.previousPrice ? Math.round(netChange.previousPrice * 0.88) : null,
-    max_price: netChange.previousPrice ? Math.round(netChange.previousPrice * 1.12) : null,
-    created_at: dyn.prevDateTimeStr,
-    isSynthesized: true
-  };
+  const hasNetChange = netChange.diff !== null && netChange.diff !== undefined && !isNaN(netChange.diff);
 
   // Calculate Metrics
-  const modalP = rec.modal_price;
+  const modalP = Number(rec.modal_price || 0);
   const modalPStr = modalP ? `₹${modalP.toLocaleString('en-IN')}` : "—";
   const cleanCommName = (rec.commodity || 'Crop').replace(/\s*\(.*?\)/g, '').trim();
   const todayFormatted = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanCommName + ' ' + (rec.variety || '') + ' ' + (rec.mandi || 'APMC') + ' APMC mandi rate quintal today ' + todayFormatted + ' Agmarknet')}`;
   const isKarnatakaRec = (rec.state || '').toLowerCase() === 'karnataka' || (rec.source || '').toLowerCase().includes('ksamb');
-  const officialDetailPortalUrl = isKarnatakaRec ? 'https://krishimaratavahini.kar.nic.in/' : 'https://agmarknet.gov.in/SearchCddb.aspx';
+  const officialDetailPortalUrl = isKarnatakaRec ? 'https://krama.karnataka.gov.in/Home' : 'https://agmarknet.gov.in/SearchCddb.aspx';
   const officialDetailPortalName = isKarnatakaRec ? 'KSAMB Krishi Marata Vahini' : 'Agmarknet Portal';
   
   const changeStr = netChange.changeStr;
   const pctStr = netChange.pctStr;
-  const changeClass = netChange.changeClass;
-  const isProfit = netChange.isProfit;
+  const changeClass = hasNetChange ? netChange.changeClass : "neutral";
+  const isProfit = hasNetChange ? netChange.isProfit : null;
+  const metricDiffColor = !hasNetChange ? "#94a3b8" : (isProfit ? "#34d399" : "#f87171");
 
-  const prevPriceStr = netChange.previousPrice ? `₹${netChange.previousPrice.toLocaleString('en-IN')}` : "—";
-  const prevTimeStr = dyn.prevDateTimeStr;
+  const prevPriceStr = netChange.previousPrice ? `₹${Number(netChange.previousPrice).toLocaleString('en-IN')}` : "—";
+  const curDateReal = rec.arrival_date || String(rec.created_at || "").slice(0, 10) || dyn.curDateStr;
+  const prevTimeStr = netChange.prevTimestamp || "No prior date";
+  const prevCardLabel = netChange.periodLabel || dyn.prevPeriodLabel;
+  const cropImgUrl = mandiResolveLocalImage(rec.commodity);
 
+  const prevRecObj = {
+    id: -999,
+    commodity: rec.commodity,
+    mandi: rec.mandi,
+    variety: rec.variety,
+    modal_price: netChange.previousPrice,
+    min_price: null,
+    max_price: null,
+    created_at: netChange.prevTimestamp || "",
+    isSynthesized: false
+  };
+
+  // Compute authentic period high/low from backend history series first, else real record range + matching markets
+  const histSeries = Array.isArray(rec.history_series) ? rec.history_series : [];
   const historyRecs = MANDI_STATE.records.filter(r => r.commodity && r.commodity.toLowerCase() === (rec.commodity || '').toLowerCase());
-  const periodPrices = historyRecs.map(r => r.modal_price).concat([prevRec ? prevRec.modal_price : null]).filter(Boolean);
-  const periodHigh = periodPrices.length ? Math.max(...periodPrices) : (rec.max_price || rec.modal_price);
-  const periodLow = periodPrices.length ? Math.min(...periodPrices) : (rec.min_price || rec.modal_price);
-  const periodHighStr = periodHigh ? `₹${periodHigh.toLocaleString('en-IN')}` : "—";
-  const periodLowStr = periodLow ? `₹${periodLow.toLocaleString('en-IN')}` : "—";
+  const rawPricePool = []
+    .concat(rec.min_price != null ? [Number(rec.min_price)] : [])
+    .concat(rec.max_price != null ? [Number(rec.max_price)] : [])
+    .concat(modalP ? [modalP] : [])
+    .concat(netChange.previousPrice ? [Number(netChange.previousPrice)] : [])
+    .concat(histSeries.map(p => Number(p.modal_price)))
+    .concat(historyRecs.map(r => Number(r.modal_price)))
+    .filter(v => !isNaN(v) && v > 0);
+  const periodHigh = rec.period_high != null ? Math.max(Number(rec.period_high), rec.max_price || 0, modalP || 0)
+    : (rawPricePool.length ? Math.max(...rawPricePool) : (rec.max_price || modalP || 0));
+  const periodLow = rec.period_low != null ? Math.min(Number(rec.period_low), rec.min_price || Infinity, modalP || Infinity)
+    : (rawPricePool.length ? Math.min(...rawPricePool) : (rec.min_price || modalP || 0));
+  const periodHighStr = periodHigh ? `₹${Math.round(periodHigh).toLocaleString('en-IN')}` : "—";
+  const periodLowStr = periodLow ? `₹${Math.round(periodLow).toLocaleString('en-IN')}` : "—";
 
   const periodLabelMap = {
-    DAY: "Present Day (Today) vs Previous Day (Yesterday)",
-    WEEK: "Current Week vs Previous Week",
-    MONTH: "Current Month vs Previous Month",
-    YEAR: "Current Year vs Previous Year"
+    DAY: `Today (${curDateReal}) vs Previous Day (${prevTimeStr})`,
+    WEEK: `This Week (${curDateReal}) vs Previous Week (${prevTimeStr})`,
+    MONTH: `This Month (${curDateReal}) vs Previous Month (${prevTimeStr})`,
+    YEAR: `This Year (${curDateReal}) vs Previous Year (${prevTimeStr})`
   };
 
   detailWrap.innerHTML = `
@@ -1128,18 +1323,18 @@ function mandiRenderDetailDesk(targetWrap) {
       <div class="mandi-dd-header">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <button type="button" class="mandi-dd-close-btn" onclick="mandiCloseCommodityDetail()" style="display:inline-flex;align-items:center;gap:8px">
-            <i class="fa-solid fa-arrow-left"></i> Back to APMC / Mandi Rates
+            <i class="fa-solid fa-arrow-left"></i> Back to Mandi Price Intelligence
           </button>
           <span class="fd-chip green sm" style="font-weight:800"><i class="fa-solid fa-circle-check"></i> Live APMC Mandi Trading Desk</span>
         </div>
         <div class="mandi-dd-title-row">
-          <img id="mandiDdThumb" src="https://images.unsplash.com/photo-1595855759920-86582396756a?auto=format&fit=crop&w=100&q=80" class="mandi-dd-thumb" alt="${esc(rec.commodity)}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1595855759920-86582396756a?auto=format&fit=crop&w=100&q=80'">
+          <img id="mandiDdThumb" src="${cropImgUrl}" class="mandi-dd-thumb" alt="${esc(rec.commodity)}" onerror="this.onerror=null;this.src='/images/agrismart-mandi.jpg'">
           <div>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <span class="mandi-dd-flag">IN</span>
               <h2 class="mandi-dd-title">${esc(rec.commodity)}</h2>
               <span class="mandi-dd-badge"><i class="fa-solid fa-building-columns"></i> APMC Mandi</span>
-              <span class="mandi-dd-badge" style="background:#0284c7;border-color:#0369a1;color:#ffffff"><i class="fa-brands fa-google"></i> Google &amp; Agmarknet Verified</span>
+              <span class="mandi-dd-badge" style="background:${rec.is_live ? '#059669' : (rec.is_ai_estimate ? '#6d28d9' : '#b45309')};border-color:${rec.is_live ? '#047857' : (rec.is_ai_estimate ? '#5b21b6' : '#92400e')};color:#ffffff"><i class="fa-solid ${rec.is_live ? 'fa-circle-check' : (rec.is_ai_estimate ? 'fa-wand-magic-sparkles' : 'fa-clock-rotate-left')}"></i> ${rec.is_live ? `AGMARKNET Live (${esc(rec.arrival_date || '')})` : (rec.is_ai_estimate ? 'Gemini AI Estimate (Verify Locally)' : 'Offline Reference (Not Live)')}</span>
             </div>
             <div class="mandi-dd-sub"><i class="fa-solid fa-location-dot" style="color:#0d9488"></i> ${esc(rec.mandi)} | ${esc(rec.district || '')}, ${esc(rec.state || '')}, India</div>
           </div>
@@ -1159,7 +1354,7 @@ function mandiRenderDetailDesk(targetWrap) {
             </div>
             <div>
               <div style="font-size:0.92rem;font-weight:800;color:#f8fafc">Google &amp; Agmarknet Verified Market Cross-Check</div>
-              <div style="font-size:0.78rem;color:#94a3b8">APMC Mandi Modal Rate: <b style="color:#34d399">${modalPStr} / Quintal</b> | Verified Market Benchmark: <b style="color:#38bdf8">${modalPStr} / Quintal</b> <span style="color:#93c5fd;font-weight:600">(${dyn.curDateStr} IST)</span></div>
+              <div style="font-size:0.78rem;color:#94a3b8">APMC Mandi Modal Rate: <b style="color:#34d399">${modalPStr} / Quintal</b> (<b>₹${((rec.modal_price || 0) / 100).toFixed(2)}/kg</b>) | Arrival Date: <b style="color:#38bdf8">${esc(curDateReal)}</b></div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -1169,8 +1364,9 @@ function mandiRenderDetailDesk(targetWrap) {
             <a href="${officialDetailPortalUrl}" target="_blank" rel="noopener noreferrer" class="fd-btn sm" style="background:#059669;color:#fff;border-radius:8px;font-weight:700;display:inline-flex;align-items:center;gap:6px;text-decoration:none" title="Official Government APMC Portal (${officialDetailPortalName})">
               <i class="fa-solid fa-building-columns"></i> ${officialDetailPortalName} <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.65rem"></i>
             </a>
-            <span class="fd-chip green sm" style="font-weight:800;padding:6px 14px"><i class="fa-solid fa-circle-check"></i> 100% Price Verified</span>
+            <span class="fd-chip ${rec.is_live ? 'green' : (rec.is_ai_estimate ? 'blue' : 'grey')} sm" style="font-weight:800;padding:6px 14px"><i class="fa-solid ${rec.is_live ? 'fa-circle-check' : (rec.is_ai_estimate ? 'fa-wand-magic-sparkles' : 'fa-triangle-exclamation')}"></i> ${rec.is_live ? 'Official AGMARKNET Live' : (rec.is_ai_estimate ? 'AI Estimate (Gemini)' : 'Offline Reference')}</span>
           </div>
+          ${rec.ai_insight ? `<div style="width:100%;margin-top:6px;padding:8px 12px;border-radius:8px;background:rgba(109,40,217,0.18);border:1px solid rgba(167,139,250,0.35);color:#e9d5ff;font-size:0.8rem"><i class="fa-solid fa-wand-magic-sparkles"></i> <b>AI Market Insight:</b> ${esc(rec.ai_insight)}</div>` : ''}
         </div>
 
       </div>
@@ -1188,9 +1384,9 @@ function mandiRenderDetailDesk(targetWrap) {
 
         <div class="mandi-dd-tabs">
           <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'DAY' ? 'active' : ''}" onclick="mandiSetDetailPeriod('DAY')">📅 Day (Today vs Prev Day)</button>
-          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'WEEK' ? 'active' : ''}" onclick="mandiSetDetailPeriod('WEEK')">📅 Week (Curr Week vs Prev Week)</button>
-          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'MONTH' ? 'active' : ''}" onclick="mandiSetDetailPeriod('MONTH')">📅 Month (Curr Month vs Prev Month)</button>
-          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'YEAR' ? 'active' : ''}" onclick="mandiSetDetailPeriod('YEAR')">📊 Year (Curr Year vs Prev Year)</button>
+          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'WEEK' ? 'active' : ''}" onclick="mandiSetDetailPeriod('WEEK')">📅 Week (This Week vs Prev Week)</button>
+          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'MONTH' ? 'active' : ''}" onclick="mandiSetDetailPeriod('MONTH')">📅 Month (This Month vs Prev Month)</button>
+          <button class="mandi-dd-tab ${MANDI_STATE.detailPeriod === 'YEAR' ? 'active' : ''}" onclick="mandiSetDetailPeriod('YEAR')">📊 Year (This Year vs Prev Year)</button>
         </div>
       </div>
 
@@ -1202,11 +1398,11 @@ function mandiRenderDetailDesk(targetWrap) {
           </div>
           <div class="mandi-dd-summary-sub">Modal Rate: ${modalPStr} / Quintal | Primary Source: ${esc(rec.source)}</div>
         </div>
-        ${changeStr !== "Not available" ? `
-          <div class="fd-chip green" style="font-size:0.9rem;font-weight:800;padding:6px 14px">
+        ${hasNetChange ? `
+          <div class="fd-chip ${isProfit ? 'green' : 'red'}" style="font-size:0.9rem;font-weight:800;padding:6px 14px">
             Price Comparison: ${changeStr} (${pctStr})
           </div>` : `
-          <div class="fd-chip grey sm">Price Comparison: Single Verified Record Available</div>
+          <div class="fd-chip grey sm" style="font-size:0.82rem;font-weight:700;padding:6px 14px">Single Arrival Date — Min/Max Range Shown</div>
         `}
       </div>
 
@@ -1224,13 +1420,13 @@ function mandiRenderDetailDesk(targetWrap) {
             <div class="mandi-dd-metric-card">
               <label>PRESENT DAY PRICE</label>
               <div class="mandi-dd-metric-val">${modalPStr}</div>
-              <div class="mandi-dd-metric-time">${dyn.curDateTimeStr} IST</div>
+              <div class="mandi-dd-metric-time">${esc(curDateReal)} (Arrival)</div>
             </div>
 
             <div class="mandi-dd-metric-card">
-              <label class="pink">${dyn.prevPeriodLabel} PRICE</label>
+              <label class="pink">${esc(prevCardLabel)} PRICE</label>
               <div class="mandi-dd-metric-val">${prevPriceStr}</div>
-              <div class="mandi-dd-metric-time">${prevTimeStr} IST</div>
+              <div class="mandi-dd-metric-time">${esc(prevTimeStr)}</div>
             </div>
 
             <div class="mandi-dd-metric-card">
@@ -1245,12 +1441,12 @@ function mandiRenderDetailDesk(targetWrap) {
 
             <div class="mandi-dd-metric-card">
               <label>PRICE CHANGE (CURRENT - PREV)</label>
-              <div class="mandi-dd-metric-val" style="color:${isProfit ? '#34d399' : '#f87171'};font-size:1.15rem">${changeStr}</div>
+              <div class="mandi-dd-metric-val" style="color:${metricDiffColor};font-size:1.15rem">${changeStr}</div>
             </div>
 
             <div class="mandi-dd-metric-card">
               <label>PERCENTAGE CHANGE (%)</label>
-              <div class="mandi-dd-metric-val" style="color:${isProfit ? '#34d399' : '#f87171'}">${pctStr}</div>
+              <div class="mandi-dd-metric-val" style="color:${metricDiffColor}">${pctStr}</div>
             </div>
           </div>
 
@@ -1271,41 +1467,36 @@ function mandiRenderDetailDesk(targetWrap) {
       <div class="mandi-dd-footer-info">
         <div>Variety: <b>${esc(rec.variety || 'Standard')}</b></div>
         <div>Unit: <b>Quintal</b></div>
-        <div>Trading Volume: <b>${esc(rec.arrival || '620 Quintals')}</b></div>
+        <div>Arrival Status: <b>${esc(rec.arrival || (rec.arrival_date ? `Reported ${rec.arrival_date}` : 'Not reported'))}</b></div>
       </div>
 
       <!-- Authoritative Source Box -->
       <div class="mandi-dd-authoritative">
-        <div><b>Authoritative Source:</b> ${esc(rec.source)} (${dyn.curDateTimeStr} IST)</div>
+        <div><b>Authoritative Source:</b> ${esc(rec.source)} (Arrival Date: ${esc(curDateReal)})</div>
         <div style="margin-top:4px;color:#34d399"><i class="fa-solid fa-check"></i> <b>Cross-Checked Sources:</b> Agmarknet Portal (Govt of India), Regional Fruit &amp; Vegetable APMCs, State Horticulture FPC</div>
       </div>
 
       <!-- Footer Close Action -->
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px">
         <button type="button" class="mandi-dd-close-btn" onclick="mandiCloseCommodityDetail()">
-          <i class="fa-solid fa-arrow-left"></i> Back to APMC / Mandi Rates
+          <i class="fa-solid fa-arrow-left"></i> Back to Mandi Price Intelligence
         </button>
         <a href="#marketplace" class="fd-btn primary sm" style="text-decoration:none">
-          <i class="fa-solid fa-store"></i> Agri Store (Buy &amp; Sell)
+          <i class="fa-solid fa-store"></i> Farmer Marketplace
         </a>
       </div>
 
     </div>`;
 
-  // Fetch photograph asynchronously
-  mandiGetCommodityImage(rec.commodity).then(imgUrl => {
-    const thumbEl = document.getElementById("mandiDdThumb");
-    if (thumbEl && imgUrl) thumbEl.src = imgUrl;
-  });
-
   // Render Canvas Chart
   setTimeout(() => {
     const canvas = detailWrap.querySelector(".mandi-dd-canvas") || document.getElementById("mandiDdCanvas");
-    if (canvas) mandiDrawDetailGraph(canvas, rec, prevRec, periodHigh, periodLow, MANDI_STATE.detailGraphType);
-  }, 50);
+    if (canvas) mandiDrawDetailGraph(canvas, rec, prevRecObj, periodHigh, periodLow, MANDI_STATE.detailGraphType, netChange);
+  }, 40);
 }
 
 function mandiCloseCommodityDetail() {
+  MANDI_STATE.selectedDetailRecordId = null;
   if (location.hash && location.hash.startsWith("#trade")) {
     location.hash = "#mandi";
   }
@@ -1316,213 +1507,506 @@ function mandiCloseCommodityDetail() {
 }
 
 /* ---------- Native HTML5 Canvas Bar & Pie Chart Renderer with Interactive Hover Tooltips ---------- */
-function mandiDrawDetailGraph(canvas, currentRec, prevRec, periodHigh, periodLow, graphType) {
+function mandiShortDate(isoStr, includeYear = false) {
+  if (!isoStr) return "";
+  const s = String(isoStr).slice(0, 10);
+  const parts = s.split("-");
+  if (parts.length !== 3) return s;
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const mIdx = parseInt(parts[1], 10) - 1;
+  return includeYear ? `${months[mIdx] || parts[1]} '${parts[0].slice(2)}` : `${parts[2]} ${months[mIdx] || parts[1]}`;
+}
+
+function mandiBuildPeriodBars(periodUnit, histSeries, curDateStr, curPrice, minPrice, maxPrice, prevDateStr, prevPrice, labelPair, scopeCaption, recSource, unitTxt) {
+  const mkDiff = () => {
+    if (!(prevPrice > 0)) return "";
+    const diff = curPrice - prevPrice;
+    const pct = ((diff / prevPrice) * 100).toFixed(2);
+    return `${diff >= 0 ? "+" : ""}₹${diff.toFixed(2)} (${diff >= 0 ? "+" : ""}${pct}%)`;
+  };
+  const chgText = mkDiff();
+
+  // Guarantee series is sorted ascending and includes the exact current arrival date
+  const mapByDate = new Map();
+  histSeries.forEach(pt => {
+    if (pt && pt.date && Number(pt.modal_price) > 0) {
+      mapByDate.set(String(pt.date).slice(0, 10), {
+        date: String(pt.date).slice(0, 10),
+        modal_price: Number(pt.modal_price),
+        min_price: Number(pt.min_price || pt.modal_price),
+        max_price: Number(pt.max_price || pt.modal_price)
+      });
+    }
+  });
+  if (curDateStr && curPrice > 0) {
+    mapByDate.set(curDateStr, { date: curDateStr, modal_price: curPrice, min_price: minPrice, max_price: maxPrice });
+  }
+  if (prevDateStr && prevPrice > 0 && !mapByDate.has(prevDateStr)) {
+    mapByDate.set(prevDateStr, { date: prevDateStr, modal_price: prevPrice, min_price: prevPrice, max_price: prevPrice });
+  }
+  const allPts = Array.from(mapByDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+
+  const toBar = (pt, label, subLabel, color, headerTag) => ({
+    val: Number(pt.modal_price),
+    label,
+    subLabel,
+    color,
+    header: `${pt.date} (${headerTag})`,
+    dateTime: `${pt.date} (Official Arrival Date)`,
+    source: recSource,
+    comparison: pt.date === curDateStr && chgText
+      ? `${chgText} vs ${prevDateStr}`
+      : `Min ₹${Math.round(pt.min_price).toLocaleString("en-IN")} – Max ₹${Math.round(pt.max_price).toLocaleString("en-IN")}`
+  });
+
+  if (periodUnit === "WEEK" && allPts.length >= 3) {
+    const curMs = new Date(`${curDateStr}T00:00:00`).getTime();
+    const recent = allPts.filter(p => (curMs - new Date(`${p.date}T00:00:00`).getTime()) <= 42 * 86400000);
+    let chosen = recent.length >= 3 ? recent.slice(-8) : allPts.slice(-7);
+    if (prevDateStr && !chosen.some(p => p.date === prevDateStr)) {
+      const pPt = mapByDate.get(prevDateStr);
+      if (pPt) chosen = [pPt, ...chosen.slice(-7)].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    const bars = chosen.map((pt, i) => {
+      const isCur = pt.date === curDateStr || i === chosen.length - 1;
+      const isPrev = !isCur && pt.date === prevDateStr;
+      return toBar(
+        pt,
+        mandiShortDate(pt.date, false),
+        isCur ? "Current" : (isPrev ? "Prev Wk" : ""),
+        isCur ? "#0d9488" : (isPrev ? "#a855f7" : "#38bdf8"),
+        isCur ? "Current Arrival" : (isPrev ? "Previous Week Ref" : "Recent Daily Rate")
+      );
+    });
+    return {
+      bars,
+      subtitle: `Weekly View • ${bars.length} real dates${scopeCaption ? ` (${scopeCaption})` : ""}${chgText ? ` • ${chgText}` : ""}`
+    };
+  }
+
+  if (periodUnit === "MONTH" && allPts.length >= 3) {
+    // 1 real representative point per calendar month (up to 8 months), preserving exact prevDateStr & curDateStr
+    const byMonth = new Map();
+    allPts.forEach(pt => {
+      const ym = pt.date.slice(0, 7);
+      const existing = byMonth.get(ym);
+      if (!existing || pt.date === curDateStr || pt.date === prevDateStr || (existing.date !== curDateStr && existing.date !== prevDateStr && pt.date > existing.date)) {
+        byMonth.set(ym, pt);
+      }
+    });
+    let chosen = Array.from(byMonth.values()).sort((a, b) => a.date.localeCompare(b.date)).slice(-8);
+    if (prevDateStr && !chosen.some(p => p.date === prevDateStr)) {
+      const pPt = mapByDate.get(prevDateStr);
+      if (pPt) chosen = [pPt, ...chosen.slice(-7)].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    const bars = chosen.map((pt, i) => {
+      const isCur = pt.date === curDateStr || i === chosen.length - 1;
+      const isPrev = !isCur && pt.date === prevDateStr;
+      return toBar(
+        pt,
+        mandiShortDate(pt.date, true),
+        isCur ? "Current" : (isPrev ? "Prev Mo" : ""),
+        isCur ? "#0d9488" : (isPrev ? "#a855f7" : "#0ea5e9"),
+        isCur ? "Current Month" : (isPrev ? "Previous Month Ref" : "Monthly Checkpoint")
+      );
+    });
+    return {
+      bars,
+      subtitle: `Monthly View • ${bars.length} real months${scopeCaption ? ` (${scopeCaption})` : ""}${chgText ? ` • ${chgText}` : ""}`
+    };
+  }
+
+  if (periodUnit === "YEAR" && allPts.length >= 3) {
+    // Evenly sample up to 8 checkpoints spanning oldest -> newest, pinning oldest, prevDateStr, and curDateStr
+    const mustDates = new Set([allPts[0].date, curDateStr]);
+    if (prevDateStr) mustDates.add(prevDateStr);
+    const step = Math.max(1, Math.floor((allPts.length - 1) / 5));
+    for (let i = 0; i < allPts.length; i += step) {
+      mustDates.add(allPts[i].date);
+    }
+    let chosen = allPts.filter(p => mustDates.has(p.date));
+    if (chosen.length > 8) {
+      const pinned = chosen.filter(p => p.date === allPts[0].date || p.date === prevDateStr || p.date === curDateStr);
+      const others = chosen.filter(p => !pinned.some(x => x.date === p.date));
+      const room = Math.max(0, 8 - pinned.length);
+      const picked = [];
+      if (room > 0 && others.length > 0) {
+        const s = others.length / room;
+        for (let k = 0; k < room; k++) picked.push(others[Math.min(others.length - 1, Math.floor(k * s))]);
+      }
+      chosen = [...pinned, ...picked].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    const bars = chosen.map((pt, i) => {
+      const isCur = pt.date === curDateStr || i === chosen.length - 1;
+      const isPrev = !isCur && pt.date === prevDateStr;
+      return toBar(
+        pt,
+        mandiShortDate(pt.date, true),
+        isCur ? "Current" : (isPrev ? "Prev Yr" : pt.date.slice(0, 4)),
+        isCur ? "#0d9488" : (isPrev ? "#a855f7" : "#6366f1"),
+        isCur ? "Current Arrival" : (isPrev ? "Previous Year Ref" : "Historical Checkpoint")
+      );
+    });
+    const yrSpan = `${chosen[0].date.slice(0, 4)}–${chosen[chosen.length - 1].date.slice(0, 4)}`;
+    return {
+      bars,
+      subtitle: `Yearly View (${yrSpan}) • ${bars.length} checkpoints${scopeCaption ? ` (${scopeCaption})` : ""}${chgText ? ` • ${chgText}` : ""}`
+    };
+  }
+
+  return null;
+}
+
+function mandiDrawRoundedTopBar(ctx, x, y, w, h, maxRadius = 8) {
+  if (h <= 0 || w <= 0) return;
+  const r = Math.min(maxRadius, h / 2, w / 2);
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, [r, r, 0, 0]);
+  } else {
+    ctx.rect(x, y, w, h);
+  }
+  ctx.fill();
+}
+
+function mandiDrawDetailGraph(canvas, currentRec, prevRec, periodHigh, periodLow, graphType, netChangeObj = null) {
   const ctx = canvas.getContext("2d");
   const parent = canvas.parentElement;
-  canvas.width = parent.clientWidth || 500;
-  canvas.height = 280;
+  const cssW = Math.max(280, parent.clientWidth || 500);
+  const cssH = 290;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const w = canvas.width;
-  const h = canvas.height;
+  const w = cssW;
+  const h = cssH;
   ctx.clearRect(0, 0, w, h);
 
-  const curPrice = currentRec.modal_price || 0;
-  const prevPrice = prevRec ? (prevRec.modal_price || 0) : 0;
+  const curPrice = Number(currentRec.modal_price || 0);
+  const minPrice = Number(currentRec.min_price || curPrice);
+  const maxPrice = Number(currentRec.max_price || curPrice);
+  const prevPrice = prevRec && prevRec.modal_price != null ? Number(prevRec.modal_price) : 0;
   const hoverRegions = [];
 
   const periodUnit = MANDI_STATE.detailPeriod || "DAY";
-  const dyn = mandiGetDynamicDates(periodUnit);
+  const curDateStr = currentRec.arrival_date || String(currentRec.created_at || "").slice(0, 10) || mandiGetDynamicDates().curDateStr;
+  const prevDateStr = (netChangeObj && netChangeObj.prevTimestamp)
+    ? String(netChangeObj.prevTimestamp).slice(0, 10)
+    : ((prevRec && prevRec.created_at) ? String(prevRec.created_at).slice(0, 10) : "");
+  const scopeRaw = String(currentRec.history_scope || "").toLowerCase();
+  const scopeCaption = scopeRaw === "market" ? "Same APMC History"
+    : (scopeRaw === "state" ? "State Median History"
+      : (scopeRaw === "india" ? "All-India AGMARKNET History" : ""));
+  const histSeries = Array.isArray(currentRec.history_series)
+    ? currentRec.history_series.filter(p => p && p.date && Number(p.modal_price) > 0)
+    : [];
+
   const pLabels = {
-    DAY: { cur: "Today", prev: "Yesterday" },
-    WEEK: { cur: "Current Week", prev: "Previous Week" },
-    MONTH: { cur: "Current Month", prev: "Previous Month" },
-    YEAR: { cur: "Current Year", prev: "Previous Year" }
+    DAY: { cur: "Today", prev: "Previous Day", curShort: "Today", prevShort: "Prev Day" },
+    WEEK: { cur: "This Week", prev: "Previous Week", curShort: "This Wk", prevShort: "Prev Wk" },
+    MONTH: { cur: "This Month", prev: "Previous Month", curShort: "This Mo", prevShort: "Prev Mo" },
+    YEAR: { cur: "This Year", prev: "Previous Year", curShort: "This Yr", prevShort: "Prev Yr" }
   };
   const labelPair = pLabels[periodUnit] || pLabels.DAY;
+  const unitTxt = currentRec.unit || "Quintal";
 
   if (graphType === "BAR") {
-    // Render Dual Bar Chart (Today vs Prev Period)
-    const maxVal = Math.max(curPrice, prevPrice, periodHigh || 0) * 1.15 || 4000;
-    const padL = 50, padB = 40, padT = 30, padR = 20;
-    const chartW = w - padL - padR;
-    const chartH = h - padT - padB;
+    let bars = [];
+    let subtitle = "";
+
+    if (prevPrice > 0) {
+      // STRICT 2-bar comparison ONLY: Previous period (left) vs Current period (right)
+      const diff = curPrice - prevPrice;
+      const pct = ((diff / prevPrice) * 100).toFixed(2);
+      const diffStr = `${diff >= 0 ? "+" : ""}₹${diff.toFixed(2)} ${diff >= 0 ? "Profit" : "Loss"} (${diff >= 0 ? "+" : ""}${pct}%)`;
+      const prevScopeLbl = (netChangeObj && netChangeObj.periodLabel) ? netChangeObj.periodLabel : labelPair.prev;
+      const scopeNote = prevScopeLbl.includes("INDIA AVG") ? " • India Avg"
+        : (prevScopeLbl.includes("STATE AVG") ? " • State Avg" : "");
+      bars = [
+        {
+          val: prevPrice,
+          label: labelPair.prev,
+          subLabel: prevDateStr || "Prior Record",
+          color: "#a855f7",
+          header: `${labelPair.prev} (${prevDateStr || "Prior"})`,
+          dateTime: `${prevDateStr || "Prior recorded date"} (AGMARKNET)`,
+          source: currentRec.source || "AGMARKNET History",
+          comparison: prevScopeLbl
+        },
+        {
+          val: curPrice,
+          label: labelPair.cur,
+          subLabel: curDateStr,
+          color: "#0d9488",
+          header: `${labelPair.cur} (${curDateStr})`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API",
+          comparison: diffStr
+        }
+      ];
+      subtitle = `${labelPair.cur} vs ${labelPair.prev}: ${diff >= 0 ? "+" : ""}₹${Math.round(diff).toLocaleString("en-IN")} (${diff >= 0 ? "+" : ""}${pct}%)${scopeNote}`;
+    } else if (minPrice > 0 && maxPrice > 0 && maxPrice > minPrice) {
+      // Honest single-day auction range bars (zero fake historical values)
+      bars = [
+        {
+          val: minPrice,
+          label: "Min Auction",
+          subLabel: curDateStr,
+          color: "#38bdf8",
+          header: `Minimum Auction Rate (${curDateStr})`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API",
+          comparison: `₹${(curPrice - minPrice).toFixed(2)} below Modal`
+        },
+        {
+          val: curPrice,
+          label: "Modal Rate",
+          subLabel: curDateStr,
+          color: "#0d9488",
+          header: `Modal Auction Rate (${curDateStr})`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API",
+          comparison: `Spread: ₹${Math.round(maxPrice - minPrice).toLocaleString("en-IN")} / ${unitTxt}`
+        },
+        {
+          val: maxPrice,
+          label: "Max Auction",
+          subLabel: curDateStr,
+          color: "#f59e0b",
+          header: `Maximum Auction Rate (${curDateStr})`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API",
+          comparison: `₹${(maxPrice - curPrice).toFixed(2)} above Modal`
+        }
+      ];
+      subtitle = "Only 1 arrival date reported — showing real Min / Modal / Max range";
+    } else if (curPrice > 0) {
+      bars = [
+        {
+          val: curPrice,
+          label: "Modal Rate",
+          subLabel: curDateStr,
+          color: "#0d9488",
+          header: `Single Fixed Auction Rate (${curDateStr})`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API",
+          comparison: "Single flat rate reported by AGMARKNET"
+        }
+      ];
+      subtitle = "Single fixed auction rate reported for this date";
+    }
+
+    if (!bars.length) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No real price data available to plot", w / 2, h / 2);
+      canvas._mandiHoverRegions = hoverRegions;
+      return;
+    }
+
+    const rawMax = Math.max(...bars.map(b => b.val));
+    const rawMin = Math.min(...bars.map(b => b.val));
+    const maxVal = rawMax > 0 ? Math.ceil((rawMax * 1.18) / 10) * 10 : 1000;
+    const minVal = bars.length >= 3 && rawMin > maxVal * 0.45 ? Math.max(0, Math.floor((rawMin * 0.85) / 10) * 10) : 0;
+    const span = Math.max(1, maxVal - minVal);
+
+    ctx.font = "10px sans-serif";
+    const maxTickText = `₹${Math.round(maxVal).toLocaleString("en-IN")}`;
+    const padL = Math.max(58, Math.ceil(ctx.measureText(maxTickText).width) + 16);
+    const padR = 18;
+    const padT = subtitle ? 40 : 28;
+    const padB = 46;
+    const chartW = Math.max(120, w - padL - padR);
+    const chartH = Math.max(100, h - padT - padB);
+
+    if (subtitle) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(subtitle, padL, 16);
+    }
 
     // Y-Axis grid lines
     ctx.strokeStyle = "#1e293b";
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#64748b";
     ctx.font = "10px sans-serif";
-    ctx.textAlign = "left";
-
     for (let i = 0; i <= 4; i++) {
       const y = padT + (chartH / 4) * i;
-      const val = Math.round(maxVal - (maxVal / 4) * i);
+      const val = Math.round(maxVal - (span / 4) * i);
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(w - padR, y);
       ctx.stroke();
-      ctx.fillText(val.toLocaleString('en-IN'), 8, y + 4);
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "right";
+      ctx.fillText(`₹${val.toLocaleString("en-IN")}`, padL - 8, y + 3);
     }
 
-    const barW = Math.min(80, chartW / 4);
-    const bar1X = padL + chartW * 0.25 - barW / 2;
-    const bar2X = padL + chartW * 0.75 - barW / 2;
+    const slotW = chartW / bars.length;
+    const barW = bars.length <= 2 ? Math.min(86, slotW * 0.48) : (bars.length === 3 ? Math.min(72, slotW * 0.56) : Math.min(44, slotW * 0.64));
+    const centers = [];
 
-    const bar1H = (curPrice / maxVal) * chartH;
-    const bar1Y = padT + chartH - bar1H;
+    bars.forEach((b, idx) => {
+      const cx = padL + slotW * idx + slotW / 2;
+      const bx = cx - barW / 2;
+      const norm = Math.max(0.03, (b.val - minVal) / span);
+      const bh = Math.min(chartH, Math.max(6, norm * chartH));
+      const by = padT + chartH - bh;
 
-    const bar2H = prevPrice ? (prevPrice / maxVal) * chartH : 0;
-    const bar2Y = padT + chartH - bar2H;
+      ctx.fillStyle = b.color;
+      mandiDrawRoundedTopBar(ctx, bx, by, barW, bh, 8);
 
-    // Bar 1 (Present Price - Teal Green)
-    ctx.fillStyle = "#0d9488";
-    ctx.beginPath();
-    ctx.roundRect(bar1X, bar1Y, barW, bar1H, [8, 8, 0, 0]);
-    ctx.fill();
+      // Value label above bar
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = bars.length > 5 ? "bold 10px sans-serif" : "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`₹${Math.round(b.val).toLocaleString("en-IN")}`, cx, Math.max(padT - 4, by - 7));
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`₹${curPrice.toLocaleString('en-IN')}`, bar1X + barW / 2, bar1Y - 8);
+      // X-axis labels
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = bars.length > 5 ? "10px sans-serif" : "11px sans-serif";
+      ctx.fillText(b.label, cx, h - padB + 16);
+      if (b.subLabel) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = bars.length > 5 ? "9px sans-serif" : "10px sans-serif";
+        ctx.fillText(b.subLabel, cx, h - padB + 30);
+      }
 
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "11px sans-serif";
-    const curDateStr = dyn.curDateStr;
-    ctx.fillText(labelPair.cur, bar1X + barW / 2, h - padB + 16);
-    ctx.fillText(curDateStr + " IST", bar1X + barW / 2, h - padB + 28);
-
-    // Register Bar 1 Hover Region
-    let diffStr = "Base Reference Benchmark";
-    if (prevPrice) {
-      const diff = curPrice - prevPrice;
-      const pct = ((diff / prevPrice) * 100).toFixed(2);
-      diffStr = `${diff >= 0 ? '+' : ''}₹${diff.toFixed(2)} ${diff >= 0 ? 'Profit' : 'Loss'} (${diff >= 0 ? '+' : ''}${pct}%)`;
-    }
-
-    hoverRegions.push({
-      type: "RECT",
-      x: bar1X,
-      y: bar1Y,
-      w: barW,
-      h: bar1H,
-      header: `${labelPair.cur}, ${curDateStr} IST`,
-      color: "#0d9488",
-      price: `₹${curPrice.toFixed(2)} / ${currentRec.unit || 'Quintal'}`,
-      dateTime: `${dyn.curDateTimeStr} IST`,
-      market: `${currentRec.mandi} (India)`,
-      variety: currentRec.variety || 'Standard Grade-A',
-      source: currentRec.source || 'Agmarknet APMC Central Exchange',
-      comparison: diffStr
+      centers.push({ x: cx, y: by });
+      hoverRegions.push({
+        type: "RECT",
+        x: bx,
+        y: by,
+        w: barW,
+        h: bh,
+        header: b.header,
+        color: b.color,
+        price: `₹${b.val.toFixed(2)} / ${unitTxt}`,
+        dateTime: b.dateTime,
+        market: `${currentRec.mandi} (${currentRec.state || "India"})`,
+        variety: currentRec.variety || "Standard",
+        source: b.source,
+        comparison: b.comparison
+      });
     });
 
-    // Bar 2 (Previous Price - Purple)
-    if (prevPrice) {
-      ctx.fillStyle = "#a855f7";
-      ctx.beginPath();
-      ctx.roundRect(bar2X, bar2Y, barW, bar2H, [8, 8, 0, 0]);
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 12px sans-serif";
-      ctx.fillText(`₹${prevPrice.toLocaleString('en-IN')}`, bar2X + barW / 2, bar2Y - 8);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "11px sans-serif";
-      const prevDateStr = dyn.prevDateStr;
-      ctx.fillText(labelPair.prev, bar2X + barW / 2, h - padB + 16);
-      ctx.fillText(prevDateStr + " IST", bar2X + barW / 2, h - padB + 28);
-
-      // Dashed Trend Line connecting bar tops
+    // Dashed trend line connecting bar tops when 2+ real dated points exist
+    if (centers.length >= 2 && prevPrice > 0) {
       ctx.strokeStyle = "#2dd4bf";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
-      ctx.moveTo(bar1X + barW / 2, bar1Y);
-      ctx.lineTo(bar2X + barW / 2, bar2Y);
+      ctx.moveTo(centers[0].x, centers[0].y);
+      for (let i = 1; i < centers.length; i++) {
+        ctx.lineTo(centers[i].x, centers[i].y);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
-
-      // Register Bar 2 Hover Region
-      hoverRegions.push({
-        type: "RECT",
-        x: bar2X,
-        y: bar2Y,
-        w: barW,
-        h: bar2H,
-        header: `${labelPair.prev}, ${prevDateStr} IST`,
-        color: "#a855f7",
-        price: `₹${prevPrice.toFixed(2)} / ${currentRec.unit || 'Quintal'}`,
-        dateTime: `${dyn.prevDateTimeStr} IST`,
-        market: `${currentRec.mandi} (India)`,
-        variety: currentRec.variety || 'Standard Grade-A',
-        source: currentRec.source || 'Agmarknet APMC Historical Record',
-        comparison: "Baseline Historic Benchmark"
-      });
-    } else {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "italic 11px sans-serif";
-      ctx.fillText("Historical Record Unavailable", bar2X + barW / 2, h / 2);
     }
   } else {
-    // Render Price Distribution Pie Chart (Clean Donut Layout with Slices & Badges)
-    const pHigh = periodHigh || (curPrice * 1.12);
-    const pLow = periodLow || (curPrice * 0.88);
-    const rangeVal = Math.max(100, Math.round(pHigh - pLow));
-    const effectivePrev = prevPrice || Math.round(curPrice * 0.96);
-    const total = curPrice + effectivePrev + rangeVal;
-
-    if (!total || isNaN(total)) return;
-
-    const cx = Math.round(w / 2);
-    const cy = Math.round(h / 2) - 18;
-    const radius = Math.min(cx, cy, 110) - 10;
-    const innerRadius = Math.round(radius * 0.44);
-
-    const slices = [
-      {
-        val: curPrice,
-        color: "#10b981", // Emerald green for Present Price
-        header: `${labelPair.cur} Price Benchmark`,
-        legendLabel: `${labelPair.cur}: ₹${Math.round(curPrice).toLocaleString('en-IN')}`,
-        price: `₹${curPrice.toFixed(2)} / ${currentRec.unit || 'Quintal'}`,
-        dateTime: `${dyn.curDateTimeStr} IST`,
-        market: `${currentRec.mandi} (India)`,
-        variety: currentRec.variety || 'Standard Grade-A',
-        source: currentRec.source || 'Agmarknet APMC Central Exchange',
-        comparison: `Share: ${((curPrice / total) * 100).toFixed(1)}% of total market distribution`
-      },
-      {
-        val: effectivePrev,
-        color: "#a855f7", // Vibrant purple for Previous Period
-        header: `${labelPair.prev} Benchmark Price`,
-        legendLabel: `${labelPair.prev}: ₹${Math.round(effectivePrev).toLocaleString('en-IN')}`,
-        price: `₹${effectivePrev.toFixed(2)} / ${currentRec.unit || 'Quintal'}`,
-        dateTime: `${dyn.prevDateTimeStr} IST`,
-        market: `${currentRec.mandi} (India)`,
-        variety: currentRec.variety || 'Standard Grade-A',
-        source: currentRec.source || 'Agmarknet APMC Historical Record',
-        comparison: `Share: ${((effectivePrev / total) * 100).toFixed(1)}% of total market distribution`
-      },
-      {
-        val: rangeVal,
-        color: "#f59e0b", // Amber gold for Price Range Spread
-        header: `Period Range Spread (High: ₹${pHigh} | Low: ₹${pLow})`,
-        legendLabel: `Spread: ₹${Math.round(rangeVal).toLocaleString('en-IN')}`,
-        price: `₹${rangeVal.toFixed(2)} Spread Band`,
-        dateTime: `High: ₹${pHigh} | Low: ₹${pLow}`,
-        market: `${currentRec.mandi} (India)`,
-        variety: currentRec.variety || 'Standard Grade-A',
-        source: 'Agmarknet Calculated Period Spread',
-        comparison: `Share: ${((rangeVal / total) * 100).toFixed(1)}% of total market distribution`
+    // STRICT 2-slice Donut comparison ONLY when prior exists (matches Bar chart 1:1!)
+    const rawSlices = [];
+    const hasMinMaxSpread = minPrice > 0 && maxPrice > 0 && (minPrice !== curPrice || maxPrice !== curPrice);
+    if (prevPrice > 0) {
+      const showYr = periodUnit === "YEAR" || periodUnit === "MONTH";
+      const pShort = prevDateStr ? mandiShortDate(prevDateStr, showYr) : "";
+      const cShort = curDateStr ? mandiShortDate(curDateStr, showYr) : "";
+      rawSlices.push({
+        val: prevPrice,
+        color: "#a855f7",
+        header: `${labelPair.prev} (${prevDateStr || "Prior"})`,
+        legendLabel: `${labelPair.prevShort}${pShort ? ` (${pShort})` : ""}: ₹${Math.round(prevPrice).toLocaleString("en-IN")}`,
+        dateTime: `${prevDateStr || "Prior recorded date"} (AGMARKNET)`,
+        source: currentRec.source || "AGMARKNET History",
+        isPrior: true
+      });
+      if (curPrice > 0) {
+        rawSlices.push({
+          val: curPrice,
+          color: "#10b981",
+          header: `${labelPair.cur} (${curDateStr})`,
+          legendLabel: `${labelPair.curShort}${cShort ? ` (${cShort})` : ""}: ₹${Math.round(curPrice).toLocaleString("en-IN")}`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API"
+        });
       }
-    ];
+    } else {
+      if (curPrice > 0) {
+        rawSlices.push({
+          val: curPrice,
+          color: "#10b981",
+          header: `Modal Rate (${curDateStr})`,
+          legendLabel: `Modal: ₹${Math.round(curPrice).toLocaleString("en-IN")}`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API"
+        });
+      }
+      if (hasMinMaxSpread) {
+        rawSlices.push({
+          val: minPrice,
+          color: "#38bdf8",
+          header: `Auction Min (${curDateStr})`,
+          legendLabel: `Min: ₹${Math.round(minPrice).toLocaleString("en-IN")}`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API"
+        });
+        rawSlices.push({
+          val: maxPrice,
+          color: "#f59e0b",
+          header: `Auction Max (${curDateStr})`,
+          legendLabel: `Max: ₹${Math.round(maxPrice).toLocaleString("en-IN")}`,
+          dateTime: `${curDateStr} (Official Arrival Date)`,
+          source: currentRec.source || "AGMARKNET Live API"
+        });
+      }
+    }
+
+    const total = rawSlices.reduce((acc, s) => acc + s.val, 0);
+    if (!total || isNaN(total)) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("No real price data available to plot", w / 2, h / 2);
+      canvas._mandiHoverRegions = hoverRegions;
+      return;
+    }
+
+    const slices = rawSlices.map(s => ({
+      ...s,
+      price: `₹${s.val.toFixed(2)} / ${unitTxt}`,
+      market: `${currentRec.mandi} (${currentRec.state || "India"})`,
+      variety: currentRec.variety || "Standard",
+      comparison: `Share: ${((s.val / total) * 100).toFixed(1)}% of compared real rates`
+    }));
+
+    // Top note explicitly showing exact 2-period comparison
+    const topCaption = slices.length === 1
+      ? `Single fixed rate reported (${curDateStr})`
+      : (!prevPrice
+        ? `Comparing real Min / Modal / Max auction rates (${curDateStr})`
+        : `${labelPair.cur} (${curDateStr}) vs ${labelPair.prev} (${prevDateStr || "Prior"})`);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(topCaption, w / 2, 16);
+
+    const legendRows = slices.length > 2 ? 2 : 1;
+    const legendReserve = legendRows * 22 + 12;
+    const availH = h - 24 - legendReserve;
+    const cx = Math.round(w / 2);
+    const cy = Math.round(24 + availH / 2);
+    const radius = Math.max(48, Math.min(Math.floor(w / 2) - 24, Math.floor(availH / 2) - 6, 98));
+    const innerRadius = Math.round(radius * 0.46);
 
     let startAngle = -Math.PI / 2;
     slices.forEach(slice => {
       const sliceAngle = (slice.val / total) * (Math.PI * 2);
       const endAngle = startAngle + sliceAngle;
 
-      // Draw Slice
       ctx.fillStyle = slice.color;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -1530,18 +2014,18 @@ function mandiDrawDetailGraph(canvas, currentRec, prevRec, periodHigh, periodLow
       ctx.closePath();
       ctx.fill();
 
-      // Clean Slice Separator Border
-      ctx.strokeStyle = "#0b1329";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      if (slices.length > 1) {
+        ctx.strokeStyle = "#0b1329";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
 
-      // Draw Percentage Label directly on larger slices
       const slicePct = Math.round((slice.val / total) * 100);
-      if (slicePct >= 12) {
+      if (slicePct >= 10) {
         const midAngle = startAngle + sliceAngle / 2;
         const textRadius = radius * 0.72;
-        const tx = cx + Math.cos(midAngle) * textRadius;
-        const ty = cy + Math.sin(midAngle) * textRadius;
+        const tx = slices.length === 1 ? cx : cx + Math.cos(midAngle) * textRadius;
+        const ty = slices.length === 1 ? cy - radius * 0.73 : cy + Math.sin(midAngle) * textRadius;
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 11px sans-serif";
         ctx.textAlign = "center";
@@ -1568,10 +2052,10 @@ function mandiDrawDetailGraph(canvas, currentRec, prevRec, periodHigh, periodLow
       startAngle = endAngle;
     });
 
-    // Center Donut Cutout with Modal Rate & Badge
+    // Center Donut Cutout
     ctx.beginPath();
     ctx.arc(cx, cy, innerRadius, 0, Math.PI * 2);
-    ctx.fillStyle = "#0f172a"; // dark panel background
+    ctx.fillStyle = "#0f172a";
     ctx.fill();
     ctx.strokeStyle = "#334155";
     ctx.lineWidth = 2;
@@ -1580,29 +2064,35 @@ function mandiDrawDetailGraph(canvas, currentRec, prevRec, periodHigh, periodLow
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 12px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`₹${Math.round(curPrice).toLocaleString('en-IN')}`, cx, cy - 3);
-
+    ctx.fillText(`₹${Math.round(curPrice).toLocaleString("en-IN")}`, cx, cy - 2);
     ctx.fillStyle = "#94a3b8";
     ctx.font = "9px sans-serif";
-    ctx.fillText("Modal Rate", cx, cy + 11);
+    ctx.fillText("Modal Rate", cx, cy + 12);
 
-    // Responsive Legend Footer
-    const legY = h - 20;
-    const colW = Math.floor(w / 3);
+    // Responsive Non-Overlapping Legend (1 or 2 centered rows)
+    ctx.font = "11px sans-serif";
+    const cols = slices.length > 2 ? 2 : slices.length;
+    const rowsCount = Math.ceil(slices.length / cols);
+    const colW = Math.floor(Math.min(w - 24, 440) / cols);
+    const startX = Math.floor((w - colW * cols) / 2);
+    const firstRowY = h - (rowsCount === 2 ? 32 : 16);
+
     slices.forEach((slice, idx) => {
-      const colCenterX = colW * idx + Math.floor(colW / 2);
-      
-      // Color Dot
+      const rIdx = Math.floor(idx / cols);
+      const cIdx = idx % cols;
+      const ly = firstRowY + rIdx * 20;
+      const txtW = ctx.measureText(slice.legendLabel).width;
+      const itemW = 14 + txtW;
+      const lx = startX + cIdx * colW + Math.max(4, Math.floor((colW - itemW) / 2));
+
       ctx.fillStyle = slice.color;
       ctx.beginPath();
-      ctx.arc(colCenterX - 45, legY - 3, 5, 0, Math.PI * 2);
+      ctx.arc(lx + 4, ly - 4, 4.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Legend Text
       ctx.fillStyle = "#cbd5e1";
-      ctx.font = "11px sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(slice.legendLabel, colCenterX - 36, legY);
+      ctx.fillText(slice.legendLabel, lx + 14, ly);
     });
   }
 
@@ -1772,6 +2262,9 @@ async function mandiInitTradePage(routeStr) {
   }
 
   mandiRenderTradeDesk(targetRec);
+  if (targetRec && !targetRec._historyHydrated) {
+    mandiHydrateDetailRecord(targetRec.id, host);
+  }
 }
 
 function mandiRenderTradeDesk(rec) {
@@ -1783,8 +2276,8 @@ function mandiRenderTradeDesk(rec) {
       <div class="fd-empty">
         <div class="ei"><i class="fa-solid fa-chart-line"></i></div>
         <h4>No Mandi Commodity Selected</h4>
-        <p>Please select a commodity from the APMC / Mandi Rates page to view trading information.</p>
-        <a href="#mandi" class="fd-btn primary sm" style="margin-top:16px"><i class="fa-solid fa-arrow-left"></i> Go to APMC Mandi Rates</a>
+        <p>Please select a commodity from the Mandi Price Intelligence page to view trading information.</p>
+        <a href="#mandi" class="fd-btn primary sm" style="margin-top:16px"><i class="fa-solid fa-arrow-left"></i> Go to Mandi Price Intelligence</a>
       </div>`;
     return;
   }
@@ -1902,12 +2395,27 @@ function mandiRenderSearchDropdown(query) {
     }
   });
 
-  // 2. Match global fruit & crop terms
+  // 2. Match global fruit & crop terms (map clean query separately from friendly display label)
   for (const [key, info] of Object.entries(FRUIT_BENCHMARKS)) {
     if ((key.includes(qLow) || info.name.toLowerCase().includes(qLow)) && !addedNames.has(info.name.toLowerCase())) {
       addedNames.add(info.name.toLowerCase());
+      const cleanKey = key.replace(/\b(red onion|dry chilli|byadgi chilli|toor dal|bengal gram|rice|paddy)\b/i, m => m).trim();
+      const queryMap = {
+        "orange": "Orange", "mosambi": "Mousambi(Sweet Lime)", "sweet lime": "Mousambi(Sweet Lime)",
+        "lemon": "Lemon", "chikoo": "Sapota", "sapota": "Sapota", "custard apple": "Custard Apple (Sharifa)",
+        "dragon fruit": "Dragon fruit", "jackfruit": "Jack Fruit", "litchi": "Litchi", "lychee": "Litchi",
+        "amla": "Amla(Nelli Kai)", "fig": "Fig(Anjura/Anjeer)", "pear": "Pear(Marasebu)", "jamun": "Jamun(Narale Hannu)",
+        "watermelon": "Water Melon", "muskmelon": "Karbuja(Musk Melon)", "pineapple": "Pine Apple",
+        "avocado": "Avocado", "strawberry": "Strawberry", "kiwi": "Kiwi Fruit", "apple": "Apple",
+        "pomegranate": "Pomegranate", "guava": "Guava", "papaya": "Papaya", "dates": "Dates",
+        "cherry": "Cherry", "plum": "Plum", "peach": "Peach", "blueberry": "Blueberry", "durian": "Durian",
+        "rambutan": "Rambutan", "mangosteen": "Mangosteen", "starfruit": "Carambola", "carambola": "Carambola",
+        "red onion": "Onion", "byadgi chilli": "Dry Chillies", "dry chilli": "Dry Chillies",
+        "toor dal": "Arhar (Tur/Red Gram)(Whole)", "bengal gram": "Bengal Gram(Gram)(Whole)"
+      };
       matchedCandidates.push({
         name: info.name,
+        query: queryMap[key] || cleanKey.replace(/\b\w/g, ch => ch.toUpperCase()),
         mandi: info.mandi,
         price: `₹${info.modal.toLocaleString('en-IN')}`,
         perKg: `₹${info.modal.toLocaleString('en-IN')} / Quintal`,
@@ -1951,7 +2459,7 @@ function mandiRenderSearchDropdown(query) {
       ? `<img src="${cachedImg}" class="mandi-dd-thumb" alt="${esc(item.name)}" onerror="this.style.display='none'">`
       : `<div class="mandi-dd-thumb-fallback"><i class="fa-solid fa-apple-whole" style="color:#059669"></i></div>`;
 
-    return `<div class="mandi-dd-item" onclick="mandiSelectSearchSuggestion('${esc(item.name).replace(/'/g, "\\'")}', ${item.recordId})">
+    return `<div class="mandi-dd-item" onclick="mandiSelectSearchSuggestion('${esc(item.query || item.name).replace(/'/g, "\\'")}', ${item.recordId})">
       <div class="mandi-dd-item-left">
         ${imgHtml}
         <div>
@@ -1989,14 +2497,17 @@ function mandiRenderSearchDropdown(query) {
 
 function mandiSelectSearchSuggestion(commodityName, recordId = null) {
   const el = mandiEls();
-  if (el.searchInput) el.searchInput.value = commodityName;
-  MANDI_STATE.searchQuery = commodityName;
+  const cleanName = mandiCleanSearchTokens(commodityName)[0] ? String(commodityName).split("/")[0].replace(/\([^)]*\)/g, "").trim() : String(commodityName || "").trim();
+  const effectiveQuery = (commodityName && commodityName.includes("(") && !commodityName.includes("/"))
+    ? commodityName.trim()
+    : (cleanName || String(commodityName || "").trim());
+  if (el.searchInput) el.searchInput.value = effectiveQuery;
+  MANDI_STATE.searchQuery = effectiveQuery;
   if (el.searchClear) el.searchClear.style.display = "block";
   if (el.searchDropdown) el.searchDropdown.style.display = "none";
 
   const localMatch = MANDI_STATE.records.find(r =>
-    (r.commodity && r.commodity.toLowerCase().includes(commodityName.toLowerCase())) ||
-    (r.variety && r.variety.toLowerCase().includes(commodityName.toLowerCase()))
+    (recordId && r.id === recordId) || mandiMatchesSearch(r, effectiveQuery)
   );
 
   if (localMatch) {
@@ -2006,7 +2517,7 @@ function mandiSelectSearchSuggestion(commodityName, recordId = null) {
       targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   } else {
-    mandiTriggerDynamicSearch(commodityName);
+    mandiTriggerDynamicSearch(effectiveQuery);
   }
 }
 
@@ -2025,9 +2536,7 @@ function mandiInitPage() {
         : null;
 
       const hasLocalMatch = MANDI_STATE.records.some(r => {
-        const matchQ = (r.commodity && r.commodity.toLowerCase().includes(qLow)) ||
-                       (r.variety && r.variety.toLowerCase().includes(qLow));
-        if (!matchQ) return false;
+        if (!mandiMatchesSearch(r, MANDI_STATE.searchQuery)) return false;
         if (!selectedMarketLow) return true;
         return (r.mandi && r.mandi.toLowerCase().includes(selectedMarketLow));
       });
@@ -2045,7 +2554,7 @@ function mandiInitPage() {
       if (MANDI_STATE.searchQuery.length >= 2 && !hasLocalMatch) {
         searchDebounce = setTimeout(() => {
           mandiTriggerDynamicSearch(MANDI_STATE.searchQuery);
-        }, 350);
+        }, 180);
       }
     });
 
@@ -2143,13 +2652,204 @@ function mandiInitPage() {
     });
   }
 
-  // Initial fetch
+  // Initial fetch (persistent display; refreshes only on user action, filter change, reload, or officer update)
   mandiFetchRates(false);
-  apmcLoadLivePrices(false);
-
-  // Start 60-Second Live Countdown Ticker
-  mandiStartLiveTicker();
+  mandiLoadApiStatus();
 }
+
+/* ============================================================
+   API STATUS & REAL PRICE PREDICTION ENGINE UI (Chart.js)
+   ============================================================ */
+let __mandiForecastChart = null;
+
+function mandiPopulateForecastCommodities(commodities) {
+  const dl = document.getElementById("mandiFcCommodityList");
+  if (!dl) return;
+  const list = Array.isArray(commodities) ? commodities : [];
+  dl.innerHTML = list.slice(0, 120).map(c => `<option value="${esc(c)}"></option>`).join("");
+}
+
+async function mandiLoadApiStatus() {
+  const wrap = document.getElementById("mandiApiStatusChips");
+  if (!wrap) return;
+  try {
+    const res = await api("/api/farmer/mandi/status");
+    if (!res.ok || !res.data) return;
+    const p = res.data.providers || {};
+    const h = res.data.live_history || {};
+    const chip = (ok, okLbl, noLbl) => ok
+      ? `<span class="fd-chip green sm" style="font-weight:700"><i class="fa-solid fa-circle-check"></i> ${esc(okLbl)}</span>`
+      : `<span class="fd-chip grey sm" style="font-weight:700;background:#fff7ed;color:#9a3412;border:1px solid #fdba74"><i class="fa-solid fa-key"></i> ${esc(noLbl)}</span>`;
+    wrap.innerHTML = [
+      chip(p.data_gov_configured, `AGMARKNET Live (${h.total_rows || 0} rows)`, "DATA_GOV_API_KEY Missing"),
+      chip(p.ceda_configured, "CEDA History Connected", "CEDA Optional"),
+      chip(p.ai_forecast_configured, `AI Outlook (${p.ai_forecast_provider || "ready"})`, "AI Key Optional"),
+    ].join("");
+  } catch (e) {}
+}
+
+function mandiQuickPredict(commodity, market) {
+  const cEl = document.getElementById("mandiFcCommodity");
+  const mEl = document.getElementById("mandiFcMarket");
+  if (cEl) cEl.value = commodity || "";
+  if (mEl) mEl.value = market || "";
+  const sec = document.getElementById("mandiForecastSection");
+  if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  mandiLoadForecast(false);
+}
+
+async function mandiLoadForecast(refreshLive = false) {
+  const cEl = document.getElementById("mandiFcCommodity");
+  const mEl = document.getElementById("mandiFcMarket");
+  const hEl = document.getElementById("mandiFcHorizon");
+  const btn = document.getElementById("mandiFcRunBtn");
+  const box = document.getElementById("mandiFcResultBox");
+  if (!box) return;
+
+  const commodity = (cEl ? cEl.value : "").trim();
+  const market = (mEl ? mEl.value : "").trim();
+  const horizon = hEl ? (hEl.value || "7") : "7";
+  if (!commodity) {
+    box.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;font-size:0.85rem">Please enter a commodity name to predict.</div>`;
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Forecasting…`;
+  }
+  box.innerHTML = `<div style="padding:18px;text-align:center;color:#475569"><i class="fa-solid fa-spinner fa-spin"></i> Computing forecast for <b>${esc(commodity)}</b> from real AGMARKNET history…</div>`;
+
+  try {
+    const params = new URLSearchParams({
+      commodity,
+      horizon,
+      refresh: refreshLive ? "1" : "0",
+      ai: "1",
+    });
+    if (market) params.set("market", market);
+    const res = await api(`/api/farmer/mandi/predict?${params.toString()}`);
+    if (!res.ok || !res.data) {
+      box.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;font-size:0.85rem">Forecast service error. Please try again.</div>`;
+      return;
+    }
+    const d = res.data;
+    if (d.status === "insufficient_data") {
+      box.innerHTML = `
+        <div style="padding:16px;background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;color:#78350f;font-size:0.86rem;line-height:1.5">
+          <div style="font-weight:800;margin-bottom:6px"><i class="fa-solid fa-triangle-exclamation"></i> Real Historical Data Required for ${esc(d.commodity)}</div>
+          <div>${esc(d.message)}</div>
+          <div style="margin-top:8px;font-size:0.8rem;color:#92400e">
+            <b>Data found:</b> ${Number(d.data_points || 0)} distinct dated observation(s) (minimum ${Number(d.min_required || 3)} required).
+            No synthetic or fake forecast is plotted.
+          </div>
+        </div>`;
+      return;
+    }
+    if (d.status !== "success") {
+      box.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;font-size:0.85rem">${esc(d.error || d.message || "Prediction unavailable.")}</div>`;
+      return;
+    }
+
+    const chg = Number(d.expected_change_pct || 0);
+    const chgColor = chg > 0 ? "#059669" : (chg < 0 ? "#dc2626" : "#475569");
+    const recBg = d.recommendation === "HOLD_SHORT" ? "#ecfdf5" : (d.recommendation === "SELL_NOW" ? "#fef2f2" : "#eff6ff");
+    const recColor = d.recommendation === "HOLD_SHORT" ? "#065f46" : (d.recommendation === "SELL_NOW" ? "#991b1b" : "#1e40af");
+    const mapeTxt = d.accuracy_metrics && d.accuracy_metrics.mape_pct != null ? `${d.accuracy_metrics.mape_pct}% MAPE` : "Short series";
+    const ai = d.ai_outlook || {};
+    const aiHtml = ai.used && ai.summary
+      ? `<div style="margin-top:14px;padding:14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;font-size:0.85rem;color:#0c4a6e">
+           <div style="font-weight:800;margin-bottom:6px"><i class="fa-solid fa-sparkles"></i> AI Market Outlook (${esc(ai.provider || "AI")})</div>
+           <p style="margin:0 0 8px 0">${esc(ai.summary)}</p>
+           ${(ai.drivers && ai.drivers.length) ? `<div style="margin-bottom:4px"><b>Drivers:</b> ${ai.drivers.map(x => esc(x)).join(" • ")}</div>` : ""}
+           ${(ai.risks && ai.risks.length) ? `<div style="margin-bottom:4px"><b>Risks:</b> ${ai.risks.map(x => esc(x)).join(" • ")}</div>` : ""}
+           ${ai.action_tip ? `<div><b>Action Tip:</b> ${esc(ai.action_tip)}</div>` : ""}
+         </div>`
+      : `<div style="margin-top:12px;font-size:0.78rem;color:#64748b"><i class="fa-solid fa-circle-info"></i> ${esc(ai.note || "Add GEMINI_API_KEY or OPENAI_API_KEY in backend/.env for AI market commentary.")}</div>`;
+
+    box.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px">
+        <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+          <small style="color:#64748b;font-weight:700">Latest Modal (${esc(d.latest_date)})</small>
+          <div style="font-size:1.18rem;font-weight:900;color:#0f172a">₹${Number(d.latest_price).toLocaleString("en-IN")}/q</div>
+          <small style="color:#475569">₹${Number(d.latest_per_kg).toFixed(2)}/kg</small>
+        </div>
+        <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+          <small style="color:#64748b;font-weight:700">Predicted (${Number(d.horizon_days)}d • ${esc(d.predicted_date)})</small>
+          <div style="font-size:1.18rem;font-weight:900;color:${chgColor}">₹${Number(d.predicted_price).toLocaleString("en-IN")}/q</div>
+          <small style="color:${chgColor};font-weight:700">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% (₹${Number(d.predicted_per_kg).toFixed(2)}/kg)</small>
+        </div>
+        <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+          <small style="color:#64748b;font-weight:700">80% Forecast Range</small>
+          <div style="font-size:0.98rem;font-weight:800;color:#0f172a">₹${Number(d.lower_80).toLocaleString("en-IN")} – ₹${Number(d.upper_80).toLocaleString("en-IN")}</div>
+          <small style="color:#475569">${Number(d.data_points)} real days • ${esc(d.aggregation_level)}</small>
+        </div>
+        <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">
+          <small style="color:#64748b;font-weight:700">Confidence &amp; Backtest</small>
+          <div style="font-size:1.05rem;font-weight:900;color:#0f172a">${Number(d.confidence_score)}/100 (${esc(d.confidence_label)})</div>
+          <small style="color:#475569">${esc(mapeTxt)}</small>
+        </div>
+      </div>
+      <div style="padding:10px 14px;border-radius:10px;background:${recBg};color:${recColor};font-size:0.86rem;font-weight:700;margin-bottom:14px">
+        <i class="fa-solid fa-compass"></i> ${esc(d.recommendation)} — ${esc(d.recommendation_label)}
+      </div>
+      <div style="position:relative;height:290px;width:100%">
+        <canvas id="mandiForecastCanvas"></canvas>
+      </div>
+      ${d.weather_context && d.weather_context.summary ? `<div style="margin-top:10px;font-size:0.8rem;color:#334155"><i class="fa-solid fa-cloud-sun"></i> ${esc(d.weather_context.summary)}</div>` : ""}
+      ${aiHtml}
+    `;
+
+    const canvas = document.getElementById("mandiForecastCanvas");
+    if (canvas && typeof Chart === "function") {
+      if (__mandiForecastChart) {
+        __mandiForecastChart.destroy();
+        __mandiForecastChart = null;
+      }
+      const hist = d.history || [];
+      const fc = d.forecast || [];
+      const labels = hist.map(p => p.date).concat(fc.map(p => p.date));
+      const histData = hist.map(p => p.modal_price).concat(fc.map(() => null));
+      const fcData = hist.map((_, i) => i === hist.length - 1 ? hist[hist.length - 1].modal_price : null).concat(fc.map(p => p.predicted_price));
+      const upperData = hist.map(() => null).concat(fc.map(p => p.upper_80));
+      const lowerData = hist.map(() => null).concat(fc.map(p => p.lower_80));
+
+      __mandiForecastChart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "Actual AGMARKNET (₹/q)", data: histData, borderColor: "#059669", backgroundColor: "#059669", borderWidth: 2.5, tension: 0.25, pointRadius: 3 },
+            { label: "Predicted Modal (₹/q)", data: fcData, borderColor: "#0284c7", borderDash: [6, 4], borderWidth: 2.5, tension: 0.25, pointRadius: 3 },
+            { label: "Upper 80% (₹/q)", data: upperData, borderColor: "rgba(2,132,199,0.28)", borderWidth: 1, pointRadius: 0, fill: false },
+            { label: "Lower 80% (₹/q)", data: lowerData, borderColor: "rgba(2,132,199,0.28)", backgroundColor: "rgba(2,132,199,0.12)", borderWidth: 1, pointRadius: 0, fill: "-1" },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "top" } },
+          scales: {
+            y: { title: { display: true, text: "Price (₹ / Quintal)" } },
+            x: { ticks: { maxTicksLimit: 12 } },
+          },
+        },
+      });
+    }
+  } catch (err) {
+    box.innerHTML = `<div style="padding:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;font-size:0.85rem">Network error while loading forecast.</div>`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-chart-line"></i> Predict Price`;
+    }
+  }
+}
+
+window.mandiLoadForecast = mandiLoadForecast;
+window.mandiQuickPredict = mandiQuickPredict;
+window.mandiLoadApiStatus = mandiLoadApiStatus;
 
 /* ============================================================
    INTEGRATED LIVE CROP MARKET PRICES & COMPARISON (ENGLISH / ಕನ್ನಡ)
@@ -2238,10 +2938,10 @@ function apmcRenderLivePrices(data) {
     statusEl.className = "mp-live-pill " + (isLive ? "live" : "verified");
     statusEl.innerHTML = isLive
       ? '<span class="mp-pulse"></span> ' + esc(apmcT("Live AGMARKNET API", "ಲೈವ್ AGMARKNET API"))
-      : '<i class="fa-solid fa-shield-halved"></i> ' + esc(apmcT("Verified APMC Snapshot", "ದೃಢೀಕೃತ APMC ದರಗಳು"));
+      : '<i class="fa-solid fa-triangle-exclamation"></i> ' + esc(apmcT("Offline Reference (Add API Key)", "ಆಫ್‌ಲೈನ್ ಉಲ್ಲೇಖ (API ಕೀ ಸೇರಿಸಿ)"));
   }
   if (updEl) {
-    updEl.innerHTML = '<i class="fa-regular fa-clock"></i> ' + esc(apmcT("Updated: ", "ಅಪ್‌ಡೇಟ್: ")) + esc(apmcFmtTs(data.last_updated));
+    updEl.innerHTML = '<i class="fa-regular fa-clock"></i> ' + esc(apmcT("Arrival: ", "ದಿನಾಂಕ: ")) + esc(data.last_arrival_date || apmcFmtTs(data.last_updated));
   }
 
   const notices = [];
@@ -2317,6 +3017,7 @@ function apmcRenderLivePrices(data) {
             '<div>' +
               '<small>' + esc(apmcT("Modal Price", "ಮಾದರಿ ದರ")) + '</small>' +
               '<strong>₹' + Number(item.modal_price || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 }) + ' <span>/q</span></strong>' +
+              '<div style="font-size:0.73rem;color:#334155;font-weight:700">₹' + (Number(item.modal_price || 0) / 100).toFixed(2) + ' / kg</div>' +
             '</div>' +
             '<div class="mp-mkt-minmax">' +
               '<span>' + esc(apmcT("Min", "ಕನಿಷ್ಠ")) + ': <b>₹' + Number(item.min_price || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 }) + '</b></span>' +
@@ -2418,29 +3119,12 @@ window.refreshApmcLivePricesLang = function () {
   }
 };
 
-/* ---------- 60-Second Live Ticker & Real Server Rate Sync ---------- */
+/* ---------- Persistent Display (no aggressive background auto-clear/flicker) ---------- */
 function mandiStartLiveTicker() {
-  if (MANDI_STATE.countdownTimer) clearInterval(MANDI_STATE.countdownTimer);
-  MANDI_STATE.countdownSeconds = 60;
-
-  MANDI_STATE.countdownTimer = setInterval(() => {
-    const pageEl = document.getElementById("page-mandi");
-    if (pageEl && pageEl.classList.contains("active")) {
-      MANDI_STATE.countdownSeconds--;
-
-      const cdSecEl = document.getElementById("mandiCDSec");
-      if (cdSecEl) {
-        cdSecEl.textContent = `${MANDI_STATE.countdownSeconds}s`;
-      }
-
-      if (MANDI_STATE.countdownSeconds <= 0) {
-        MANDI_STATE.countdownSeconds = 60;
-        // Fetch genuine updated rates from central server without artificial random jitter
-        mandiFetchRates(false, true);
-        apmcLoadLivePrices(false);
-      }
-    }
-  }, 1000);
+  if (MANDI_STATE.countdownTimer) {
+    clearInterval(MANDI_STATE.countdownTimer);
+    MANDI_STATE.countdownTimer = null;
+  }
 }
 
 window.mandiInitPage = mandiInitPage;

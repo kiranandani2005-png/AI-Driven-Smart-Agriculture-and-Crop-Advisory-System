@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Farmer Activity Details | Admin — Smart Agriculture</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/farmer.css?v=24">
+  <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=3">
+  <link rel="stylesheet" href="css/cookie-consent.css?v=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    (function () {
+      try {
+        var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
+        var u = JSON.parse(sessionStorage.getItem("sa_user") || localStorage.getItem("sa_user_admin") || "null");
+        if (!t || !u) { window.location.replace("admin-login"); return; }
+        if (u.role !== "admin") {
+          if (u.role === "officer") { window.location.replace("dashboard-officer.html"); return; }
+          if (u.role === "farmer") { window.location.replace("dashboard-farmer.html"); return; }
+          window.location.replace("admin-login");
+        }
+      } catch (e) { window.location.replace("admin-login"); }
+    })();
+  </script>
+  <style>
+    /* Scoped styles — Farmer Activity Details Page ONLY */
+    body[data-admin-page="farmer-activity"] .fa-profile-card {
+      background: linear-gradient(135deg, #052e16 0%, #15803d 62%, #16a34a 100%);
+      border-radius: 20px;
+      padding: 24px 28px;
+      color: #ffffff;
+      margin-bottom: 18px;
+      box-shadow: 0 14px 34px rgba(5, 46, 22, 0.18);
+      position: relative;
+      overflow: hidden;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-card::before {
+      content: "";
+      position: absolute;
+      right: -70px;
+      top: -80px;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-id {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-avatar {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 2px solid rgba(255, 255, 255, 0.34);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-title {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.15;
+    }
+    body[data-admin-page="farmer-activity"] .fa-profile-sub {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.92);
+    }
+    body[data-admin-page="farmer-activity"] .fa-badge-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      color: #fff;
+    }
+    body[data-admin-page="farmer-activity"] .fa-badge-light.suspended {
+      background: rgba(239, 68, 68, 0.28);
+      border-color: rgba(254, 202, 202, 0.65);
+    }
+    body[data-admin-page="farmer-activity"] .fa-meta-grid {
+      position: relative;
+      z-index: 2;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-meta-item {
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 10px 13px;
+      min-width: 0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-meta-item span {
+      display: block;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 700;
+      opacity: 0.85;
+      margin-bottom: 3px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-meta-item strong {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #fff;
+      word-break: break-word;
+    }
+
+    /* Summary KPI Row */
+    body[data-admin-page="farmer-activity"] .fa-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-kpi-card {
+      background: #fff;
+      border: 1.5px solid #e2ece5;
+      border-radius: 14px;
+      padding: 14px 12px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
+    }
+    body[data-admin-page="farmer-activity"] .fa-kpi-card b {
+      display: block;
+      font-size: 1.48rem;
+      font-weight: 800;
+      color: #183b2c;
+      line-height: 1.1;
+    }
+    body[data-admin-page="farmer-activity"] .fa-kpi-card span {
+      display: block;
+      margin-top: 4px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: #64736b;
+    }
+    body[data-admin-page="farmer-activity"] .fa-kpi-card i {
+      font-size: 0.96rem;
+      margin-bottom: 5px;
+      display: inline-block;
+    }
+
+    /* Filter Bar */
+    body[data-admin-page="farmer-activity"] .fa-filter-panel {
+      background: #fff;
+      border: 1px solid #d8e6dc;
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 6px 20px rgba(24, 59, 44, 0.045);
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 150px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-field.grow {
+      flex: 1 1 260px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-field label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-field input {
+      height: 38px;
+      padding: 0 12px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-family: inherit;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    body[data-admin-page="farmer-activity"] .fa-filter-field input:focus {
+      outline: none;
+      border-color: #15803d;
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.12);
+    }
+    body[data-admin-page="farmer-activity"] .fa-section-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #e6eee8;
+    }
+    body[data-admin-page="farmer-activity"] .fa-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1.5px solid #dce8df;
+      background: #f8faf9;
+      color: #334155;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    body[data-admin-page="farmer-activity"] .fa-tab-btn:hover {
+      background: #ecfdf5;
+      border-color: #86efac;
+      color: #166534;
+    }
+    body[data-admin-page="farmer-activity"] .fa-tab-btn.active {
+      background: #15803d;
+      border-color: #15803d;
+      color: #fff;
+    }
+    body[data-admin-page="farmer-activity"] .fa-tab-count {
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      background: rgba(15, 23, 42, 0.08);
+      color: inherit;
+    }
+    body[data-admin-page="farmer-activity"] .fa-tab-btn.active .fa-tab-count {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    /* Section Cards */
+    body[data-admin-page="farmer-activity"] .fa-section-card {
+      background: #fff;
+      border: 1px solid #d8e6dc;
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(24, 59, 44, 0.045);
+    }
+    body[data-admin-page="farmer-activity"] .fa-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #e6eee8;
+    }
+    body[data-admin-page="farmer-activity"] .fa-section-head h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: #183b2c;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-section-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.92rem;
+    }
+    body[data-admin-page="farmer-activity"] .fa-count-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      font-size: 0.74rem;
+      font-weight: 800;
+    }
+
+    /* Tables */
+    body[data-admin-page="farmer-activity"] .fa-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid #dce8df;
+      border-radius: 12px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      min-width: 780px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-table thead th {
+      background: #e6f2e8;
+      color: #166534;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1.5px solid #cfe3d3;
+      white-space: nowrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-table tbody td {
+      padding: 11px 12px;
+      border-bottom: 1px solid #edf3ee;
+      color: #1e293b;
+      vertical-align: top;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    body[data-admin-page="farmer-activity"] .fa-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    body[data-admin-page="farmer-activity"] .fa-table tbody tr:hover {
+      background: #f8fbf8;
+    }
+
+    /* Thread / Advisory / Forum cards */
+    body[data-admin-page="farmer-activity"] .fa-record-card {
+      border: 1px solid #dce8df;
+      border-radius: 14px;
+      background: #fbfdfb;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-record-card:last-child {
+      margin-bottom: 0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-record-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px dashed #d6e4da;
+    }
+    body[data-admin-page="farmer-activity"] .fa-record-title {
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-record-meta {
+      margin-top: 4px;
+      font-size: 0.78rem;
+      color: #64748b;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble {
+      border-radius: 12px;
+      padding: 11px 14px;
+      margin-bottom: 9px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble:last-child {
+      margin-bottom: 0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble.role-farmer {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble.role-officer {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble.role-admin {
+      background: #f5f3ff;
+      border-color: #ddd6fe;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble.role-system {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble.role-alert {
+      background: #fff7ed;
+      border-color: #fed7aa;
+    }
+    body[data-admin-page="farmer-activity"] .fa-bubble-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.74rem;
+      color: #475569;
+      margin-bottom: 5px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-attachment {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      font-size: 0.74rem;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    /* Status & Module Badges */
+    body[data-admin-page="farmer-activity"] .fa-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-badge.green  { background: #dcfce7; color: #166534; }
+    body[data-admin-page="farmer-activity"] .fa-badge.blue   { background: #dbeafe; color: #1d4ed8; }
+    body[data-admin-page="farmer-activity"] .fa-badge.purple { background: #ede9fe; color: #6d28d9; }
+    body[data-admin-page="farmer-activity"] .fa-badge.amber  { background: #fef3c7; color: #b45309; }
+    body[data-admin-page="farmer-activity"] .fa-badge.red    { background: #fee2e2; color: #b91c1c; }
+    body[data-admin-page="farmer-activity"] .fa-badge.teal   { background: #ccfbf1; color: #0f766e; }
+    body[data-admin-page="farmer-activity"] .fa-badge.gray   { background: #f1f5f9; color: #475569; }
+
+    body[data-admin-page="farmer-activity"] .fa-conf-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    body[data-admin-page="farmer-activity"] .fa-conf-track {
+      width: 64px;
+      height: 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    body[data-admin-page="farmer-activity"] .fa-conf-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #16a34a, #15803d);
+    }
+
+    body[data-admin-page="farmer-activity"] .fa-subsection-title {
+      margin: 16px 0 10px 0;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #183b2c;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-state-box {
+      background: #fff;
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 16px;
+      padding: 40px 24px;
+      text-align: center;
+      color: #475569;
+      margin-bottom: 20px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-state-box i {
+      font-size: 2rem;
+      color: #15803d;
+      margin-bottom: 10px;
+      display: block;
+    }
+    body[data-admin-page="farmer-activity"] .fa-state-box.error i {
+      color: #dc2626;
+    }
+    body[data-admin-page="farmer-activity"] .fa-empty-inline {
+      padding: 24px 16px;
+      text-align: center;
+      color: #64748b;
+      font-size: 0.86rem;
+      background: #f8faf9;
+      border: 1px dashed #d6e4da;
+      border-radius: 12px;
+    }
+    body[data-admin-page="farmer-activity"] .fa-empty-inline i {
+      margin-right: 6px;
+      color: #94a3b8;
+    }
+    body[data-admin-page="farmer-activity"] .fa-hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 1100px) {
+      body[data-admin-page="farmer-activity"] .fa-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      body[data-admin-page="farmer-activity"] .fa-meta-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 640px) {
+      body[data-admin-page="farmer-activity"] .fa-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      body[data-admin-page="farmer-activity"] .fa-meta-grid {
+        grid-template-columns: 1fr;
+      }
+      body[data-admin-page="farmer-activity"] .fa-profile-card {
+        padding: 18px;
+      }
+      body[data-admin-page="farmer-activity"] .fa-section-card {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body class="dash-body" data-admin-page="farmer-activity">
+  <div class="dash-wrap">
+    <!-- Top Header -->
+    <div class="dash-top">
+      <div class="dash-brand">
+        <a href="dashboard-admin.html" class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2);text-decoration:none"><i class="fa-solid fa-shield-halved"></i></a>
+        <h2>Smart Agriculture<small>Admin &mdash; Farmer Activity Details</small></h2>
+      </div>
+      <div class="dash-user">
+        <span class="role-chip admin">Admin</span>
+        <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
+        <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Navigation Bar -->
+    <div class="adm-subpage-bar" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <a href="admin-farmer-details.html" class="adm-btn ghost sm"><i class="fa-solid fa-arrow-left"></i> Back to Farmers</a>
+      <a href="dashboard-admin.html" class="adm-btn ghost sm"><i class="fa-solid fa-table-cells-large"></i> Back to Dashboard</a>
+    </div>
+
+    <!-- Loading / Error Placeholder -->
+    <div class="fa-state-box" id="faStateBox">
+      <i class="fa-solid fa-spinner fa-spin"></i>
+      <strong>Loading farmer profile and complete activity history...</strong>
+    </div>
+
+    <!-- Main Activity Content -->
+    <div id="faContent" class="fa-hidden">
+      <!-- 1. Farmer Profile -->
+      <section class="fa-profile-card" id="faProfileCard" aria-label="Farmer Profile"></section>
+
+      <!-- Live Summary KPI Strip -->
+      <div class="fa-kpi-grid" id="faKpiGrid"></div>
+
+      <!-- Search, Date Range & Section Filters -->
+      <div class="fa-filter-panel">
+        <div class="fa-filter-row">
+          <div class="fa-filter-field grow">
+            <label for="faSearchInput"><i class="fa-solid fa-magnifying-glass"></i> Search Activity</label>
+            <input type="text" id="faSearchInput" placeholder="Search conversations, advisories, forum posts, diseases, crops, officer names...">
+          </div>
+          <div class="fa-filter-field">
+            <label for="faDateFrom"><i class="fa-regular fa-calendar"></i> From Date</label>
+            <input type="date" id="faDateFrom">
+          </div>
+          <div class="fa-filter-field">
+            <label for="faDateTo"><i class="fa-regular fa-calendar"></i> To Date</label>
+            <input type="date" id="faDateTo">
+          </div>
+          <button type="button" class="adm-btn ghost sm" style="height:38px" id="faClearFilters"><i class="fa-solid fa-filter-circle-xmark"></i> Clear</button>
+          <button type="button" class="adm-btn soft sm" style="height:38px" id="faRefreshBtn"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        </div>
+        <div class="fa-section-tabs" id="faSectionTabs"></div>
+      </div>
+
+      <!-- 2. App Interaction History (Unified Chronological Table) -->
+      <section class="fa-section-card" id="faSectionTimeline">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#f1eafe;color:#6d28d9"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            App Interaction History
+          </h3>
+          <span class="fa-count-pill" id="faCountTimeline">0 events</span>
+        </div>
+        <div id="faTimelineBody"></div>
+      </section>
+
+      <!-- 3. Officer Conversations -->
+      <section class="fa-section-card" id="faSectionConversations">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#e0f4ec;color:#15803d"><i class="fa-solid fa-comments"></i></span>
+            Officer Conversations
+          </h3>
+          <span class="fa-count-pill" id="faCountConversations">0 threads</span>
+        </div>
+        <div id="faConversationsBody"></div>
+      </section>
+
+      <!-- 4. Personal Advisories -->
+      <section class="fa-section-card" id="faSectionAdvisories">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#ccfbf1;color:#0f766e"><i class="fa-solid fa-clipboard-check"></i></span>
+            Personal Advisories
+          </h3>
+          <span class="fa-count-pill" id="faCountAdvisories">0 advisories</span>
+        </div>
+        <div id="faAdvisoriesBody"></div>
+      </section>
+
+      <!-- 5. Community Forum -->
+      <section class="fa-section-card" id="faSectionForum">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#e5f0fa;color:#1d4ed8"><i class="fa-solid fa-users-line"></i></span>
+            Community Forum
+          </h3>
+          <span class="fa-count-pill" id="faCountForum">0 items</span>
+        </div>
+        <div id="faForumBody"></div>
+      </section>
+
+      <!-- 6. Disease Detection History -->
+      <section class="fa-section-card" id="faSectionDisease">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#fee2e2;color:#b91c1c"><i class="fa-solid fa-microscope"></i></span>
+            Disease Detection History
+          </h3>
+          <span class="fa-count-pill" id="faCountDisease">0 scans</span>
+        </div>
+        <div id="faDiseaseBody"></div>
+      </section>
+
+      <!-- 7. Crop Recommendation History -->
+      <section class="fa-section-card" id="faSectionCrops">
+        <div class="fa-section-head">
+          <h3>
+            <span class="fa-section-ic" style="background:#edf6df;color:#4d7c0f"><i class="fa-solid fa-seedling"></i></span>
+            Crop Recommendation History
+          </h3>
+          <span class="fa-count-pill" id="faCountCrops">0 recommendations</span>
+        </div>
+        <div id="faCropsBody"></div>
+      </section>
+    </div>
+
+    <footer style="margin-top:28px;padding:18px 16px;border-top:1px solid #d8e5d8;text-align:center;font-size:0.82rem;color:var(--muted);background:#fff;border-radius:12px;">
+      <b>Smart Agriculture Admin</b> &bull; Complete Farmer Activity &amp; Interaction Record
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/auth.js?v=4"></script>
+  <script src="js/dashboard-admin.js?v=16"></script>
+  <script src="js/cookie-consent.js?v=1"></script>
+  <script src="js/page-transitions.js?v=1"></script>
+</body>
+</html>

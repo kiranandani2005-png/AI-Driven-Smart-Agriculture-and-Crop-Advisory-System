@@ -4,21 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Login | Smart Agriculture</title>
-  <meta name="description" content="Central Administration and System Governance Portal for Smart Agriculture Platform.">
+  <meta name="description" content="Secure Administrator Login Portal for the Smart Agriculture Platform.">
   <link rel="canonical" href="/admin-login">
 
-  <!-- Open Graph / Social Sharing -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="/admin-login">
-  <meta property="og:title" content="System Administration Portal | Smart Agriculture">
-  <meta property="og:description" content="Restricted access platform administration and governance portal.">
+  <meta property="og:title" content="Admin Login | Smart Agriculture">
+  <meta property="og:description" content="Restricted administrator portal for managing information updates, farmers, and officers.">
   <meta property="og:image" content="/images/og-preview.png">
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="System Administration Portal | Smart Agriculture">
-  <meta name="twitter:description" content="Restricted access platform administration and governance portal.">
-  <meta name="twitter:image" content="/images/og-preview.png">
 
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
@@ -26,6 +19,52 @@
   <link rel="stylesheet" href="css/style.css?v=5">
   <link rel="stylesheet" href="css/cookie-consent.css?v=1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    .admin-sec-note {
+      margin-top: 16px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: #f5f3ff;
+      border: 1px solid #ddd6fe;
+      color: #4c1d95;
+      font-size: 0.78rem;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      line-height: 1.4;
+    }
+    .admin-sec-note i { color: #5b21b6; font-size: 0.95rem; flex-shrink: 0; }
+    .admin-portal-links {
+      margin-top: 16px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.80rem;
+    }
+    .admin-portal-links a {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #334155;
+      text-decoration: none;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .admin-portal-links a:hover {
+      border-color: #6d28d9;
+      color: #5b21b6;
+      background: #f5f3ff;
+    }
+    .btn-login-submit:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+  </style>
 </head>
 <body class="auth-page-body theme-admin">
   <!-- Ambient Floating Background Blobs -->
@@ -44,52 +83,52 @@
 
         <div class="visual-content">
           <div class="visual-tag">
-            <i class="fa-solid fa-shield-halved"></i> Master Infrastructure &amp; Security
+            <i class="fa-solid fa-shield-halved"></i> Restricted Admin Console
           </div>
-          <h1>System Command &amp; Central Intelligence ⚙️</h1>
-          <p>Restricted Governance Console: Supervise platform security, enforce cryptographic session integrity, oversee marketplace payment audits, and audit DPDP statutory registers.</p>
+          <h1>Platform Administration &amp; Oversight</h1>
+          <p>Central command portal connecting Farmers and Agricultural Officers with real-time content updates, conversation tracking, and secure role-based access.</p>
 
           <div class="visual-points">
-            <span><i class="fa-solid fa-check"></i> Enterprise RBAC &amp; user role authorization</span>
-            <span><i class="fa-solid fa-check"></i> Razorpay payment gateway &amp; webhook audit trails</span>
-            <span><i class="fa-solid fa-check"></i> DPDP Act 2023 consent &amp; grievance registers</span>
-            <span><i class="fa-solid fa-check"></i> Automated database disaster recovery monitoring</span>
+            <span><i class="fa-solid fa-check"></i> Publish category updates synced live to Farmers &amp; Officers</span>
+            <span><i class="fa-solid fa-check"></i> Inspect Farmer details &amp; full conversation histories</span>
+            <span><i class="fa-solid fa-check"></i> Track Officer logins, activity &amp; farmer responses</span>
+            <span><i class="fa-solid fa-check"></i> Onboard new Officers with dedicated portal credentials</span>
           </div>
         </div>
 
-        <p class="visual-quote">"System governance demands precision, transparency, and data vigilance."</p>
+        <p class="visual-quote">"Trusted oversight keeps farmers informed and officers accountable."</p>
       </div>
 
       <!-- Right Form Panel -->
       <div class="auth-form-panel">
         <div class="role-badge"><i class="fa-solid fa-shield-halved"></i> Admin Portal</div>
         <h2>Admin Login</h2>
-        <p class="sub">Restricted console for verified platform administrators</p>
+        <p class="sub">Sign in with your administrator username and password</p>
 
-        <!-- Quick Demo Autofill Chip -->
-        <button type="button" class="demo-fill-chip" id="btnDemoAdmin" title="Click to fill test credentials">
+        <!-- Demo Autofill Helper -->
+        <button type="button" class="demo-fill-chip" id="btnDemoAdmin" title="Click to fill default admin credentials">
           <i class="fa-solid fa-wand-magic-sparkles"></i>
-          <span>Auto-fill Demo: <b>admin@smartagri.com</b></span>
+          <span>Auto-fill Admin: <b>admin</b> (or <b>admin@smartagri.com</b>)</span>
         </button>
 
-        <div id="alertBox" class="alert"></div>
+        <div id="alertBox" class="alert" role="alert" aria-live="polite"></div>
 
-        <form id="loginForm" novalidate>
+        <form id="loginForm" novalidate autocomplete="on">
           <div class="input-group" id="group-email">
-            <label for="email">Administrator Username or Email</label>
+            <label for="email">Admin Username</label>
             <div class="input-wrapper">
               <i class="fa-solid fa-user-shield"></i>
-              <input type="text" id="email" placeholder="admin / admin@smartagri.com" autocomplete="username" required>
-              <span class="error-msg">Please enter your administrator username or email</span>
+              <input type="text" id="email" name="username" placeholder="Enter admin username (e.g., admin)" autocomplete="username" required autofocus>
+              <span class="error-msg">Please enter your admin username (min 3 characters)</span>
             </div>
           </div>
 
           <div class="input-group" id="group-password">
-            <label for="password">Master Security Key / Password</label>
+            <label for="password">Admin Password</label>
             <div class="input-wrapper">
               <i class="fa-solid fa-lock"></i>
-              <input type="password" id="password" placeholder="Enter your password" autocomplete="current-password" required>
-              <i class="fa-solid fa-eye toggle-pass" id="togglePass" title="Toggle password visibility"></i>
+              <input type="password" id="password" name="password" placeholder="Enter admin password" autocomplete="current-password" required>
+              <i class="fa-solid fa-eye toggle-pass" id="togglePass" title="Toggle password visibility" role="button" tabindex="0" aria-label="Toggle password visibility"></i>
               <span class="error-msg">Password must be at least 6 characters</span>
             </div>
           </div>
@@ -97,30 +136,32 @@
           <div class="form-row">
             <label class="remember">
               <input type="checkbox" id="remember">
-              <span>Enforce persistent session</span>
+              <span>Keep me signed in</span>
             </label>
-            <a href="#" class="link" onclick="alert('Administrator password resets require root server shell access.')">Forgot Password?</a>
+            <a href="#" class="link" onclick="alert('Administrator password resets require server administrator access.'); return false;">Need Help?</a>
           </div>
 
-          <button type="submit" class="btn-primary" id="btnLogin">
-            <i class="fa-solid fa-shield-halved"></i>
-            <span>Authenticate to Admin Console</span>
+          <button type="submit" class="btn-primary btn-login-submit" id="btnLogin">
+            <i class="fa-solid fa-right-to-bracket"></i>
+            <span>Sign In to Admin Dashboard</span>
           </button>
         </form>
 
-        <div class="divider">or authenticate via</div>
-        <div class="social-btns">
-          <button type="button" title="Hardware Security Key / FIDO2"><i class="fa-solid fa-key" style="color:#4338ca"></i></button>
-          <button type="button" title="2FA Authenticator App"><i class="fa-solid fa-qrcode" style="color:#059669"></i></button>
-          <button type="button" title="Terminal SSH Session"><i class="fa-solid fa-terminal" style="color:#0f172a"></i></button>
+        <div class="admin-sec-note">
+          <i class="fa-solid fa-lock"></i>
+          <span>Protected by server-side RBAC session verification. Only authenticated administrators can access the Admin Dashboard.</span>
+        </div>
+
+        <div class="admin-portal-links">
+          <a href="/farmer-login"><i class="fa-solid fa-tractor"></i> Farmer Portal</a>
+          <a href="/officer-login"><i class="fa-solid fa-landmark"></i> Officer Portal</a>
         </div>
 
         <p class="auth-footer">
-          Central System Governance &bull; DPDP 2023 &amp; IT Act 2000 Compliant<br>
-          <span style="display:inline-block;margin-top:14px;font-size:0.80rem;color:var(--muted)">
+          Central System Governance &bull; Smart Agriculture Platform<br>
+          <span style="display:inline-block;margin-top:10px;font-size:0.78rem;color:var(--muted)">
             <a href="privacy-policy" class="link">Privacy Policy</a> &bull;
             <a href="terms-conditions" class="link">Terms of Use</a> &bull;
-            <a href="refund-policy" class="link">Refunds</a> &bull;
             <a href="contact-legal" class="link">Grievance Desk</a>
           </span>
         </p>
@@ -136,12 +177,21 @@
   <script src="js/cookie-consent.js?v=1"></script>
   <script>
     initLogin("admin");
+
+    // Allow keyboard toggle on password eye icon
+    document.getElementById("togglePass")?.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this.click();
+      }
+    });
+
     // Quick Demo Credentials Autofill
     document.getElementById("btnDemoAdmin")?.addEventListener("click", function () {
       const emailInput = document.getElementById("email");
       const passInput = document.getElementById("password");
       if (emailInput && passInput) {
-        emailInput.value = "admin@smartagri.com";
+        emailInput.value = "admin";
         passInput.value = "admin123";
         emailInput.focus();
       }

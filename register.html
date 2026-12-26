@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
   <link rel="stylesheet" href="css/cookie-consent.css?v=1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
@@ -91,8 +91,8 @@
               <label for="fullname">Full Name *</label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-user"></i>
-                <input type="text" id="fullname" placeholder="Ramesh Kumar" required>
-                <span class="error-msg">Please enter your full name</span>
+                <input type="text" id="fullname" placeholder="e.g. Ramesh Kumar" maxlength="50" autocomplete="name" required>
+                <span class="error-msg">Enter a valid full name (letters only, 3–50 characters)</span>
               </div>
             </div>
 
@@ -100,8 +100,8 @@
               <label for="phone">Mobile Number *</label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-phone"></i>
-                <input type="tel" id="phone" placeholder="9876543210" maxlength="10" required>
-                <span class="error-msg">Enter a valid 10-digit mobile number</span>
+                <input type="tel" id="phone" placeholder="e.g. 9876543210" maxlength="10" inputmode="numeric" required>
+                <span class="error-msg">Enter a valid 10-digit mobile number (starts with 6–9)</span>
               </div>
             </div>
 
@@ -109,7 +109,7 @@
               <label for="email">Email Address *</label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-envelope"></i>
-                <input type="email" id="email" placeholder="you@example.com" required>
+                <input type="email" id="email" placeholder="e.g. ramesh.kumar@gmail.com" maxlength="120" autocomplete="email" required>
                 <span class="error-msg">Please enter a valid email address</span>
               </div>
             </div>
@@ -118,9 +118,9 @@
               <label for="password">Password *</label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-lock"></i>
-                <input type="password" id="password" placeholder="6–20 characters (A-Z, a-z, 0-9, @#$)" maxlength="20" required>
+                <input type="password" id="password" placeholder="8–20 chars (A-Z, a-z, 0-9, @#$)" maxlength="20" autocomplete="new-password" required>
                 <i class="fa-solid fa-eye toggle-pass" id="togglePass" title="Toggle password visibility"></i>
-                <span class="error-msg">6–20 characters with uppercase, lowercase, number & special character</span>
+                <span class="error-msg">8–20 chars with uppercase, lowercase, number, special char &amp; no spaces</span>
               </div>
             </div>
 
@@ -128,17 +128,35 @@
               <label for="confirmPassword">Confirm Password *</label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-lock"></i>
-                <input type="password" id="confirmPassword" placeholder="Re-enter password" maxlength="20" required>
+                <input type="password" id="confirmPassword" placeholder="Re-enter password" maxlength="20" autocomplete="new-password" required>
                 <i class="fa-solid fa-eye toggle-pass" id="toggleConfirmPass" title="Toggle password visibility"></i>
                 <span class="error-msg">Passwords do not match</span>
               </div>
+            </div>
+
+            <div class="input-group full pw-strength-wrap" id="pwStrengthWrap">
+              <div class="pw-bar-row">
+                <div class="pw-bar"><div id="pwBarFill" class="pw-bar-fill"></div></div>
+                <span id="pwStrengthLabel" class="pw-label">Password Strength</span>
+              </div>
+              <ul class="pw-checklist" id="pwChecklist">
+                <li data-rule="len"><i class="fa-regular fa-circle"></i> 8–20 characters</li>
+                <li data-rule="upper"><i class="fa-regular fa-circle"></i> Uppercase letter (A–Z)</li>
+                <li data-rule="lower"><i class="fa-regular fa-circle"></i> Lowercase letter (a–z)</li>
+                <li data-rule="num"><i class="fa-regular fa-circle"></i> Number (0–9)</li>
+                <li data-rule="spec"><i class="fa-regular fa-circle"></i> Special character (@#$%!*)</li>
+                <li data-rule="space"><i class="fa-regular fa-circle"></i> No spaces</li>
+                <li data-rule="personal"><i class="fa-regular fa-circle"></i> Not name, email or phone</li>
+                <li data-rule="common"><i class="fa-regular fa-circle"></i> No weak/common sequence</li>
+              </ul>
             </div>
 
             <div class="input-group full" id="group-location">
               <label for="location">Village / Taluk / District * <small style="color:var(--muted)">(Karnataka &amp; Pan-India)</small></label>
               <div class="input-wrapper">
                 <i class="fa-solid fa-location-dot"></i>
-                <input type="text" id="location" placeholder="e.g., Handigund, Raibag, Belagavi" required autocomplete="off">
+                <input type="text" id="location" placeholder="e.g., Handigund, Raibag, Belagavi" maxlength="120" required autocomplete="off">
+                <span class="error-msg">Please enter a valid village, taluk, or district name</span>
               </div>
             </div>
           </div>
@@ -173,11 +191,11 @@
 
   <!-- Scripts -->
   <script src="js/api.js?v=7"></script>
-  <script src="js/auth.js?v=6"></script>
+  <script src="js/auth.js?v=7"></script>
   <script src="js/tilt-effects.js"></script>
   <script src="js/page-transitions.js"></script>
   <script src="js/cookie-consent.js?v=1"></script>
-  <script src="js/places-search.js?v=1"></script>
+  <script src="js/places-search.js?v=5"></script>
   <script>initRegister();</script>
 
   <!-- Floating WhatsApp Support Button -->

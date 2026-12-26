@@ -159,6 +159,72 @@ window.openFeatureView = function(id) {
     window.renderOfficerAgriStore("officer");
     return;
   }
+  if (id === "disease" && typeof window.officerDiseasePage === "function" && document.body.classList.contains("off-body")) {
+    const fDz = DASH_FEATURES_DEF.find(x => x.id === "disease");
+    const boxDz = document.getElementById("moduleView");
+    if (fDz && boxDz) {
+      boxDz.innerHTML = '<div class="feature-content-wrap">' + window.officerDiseasePage(fDz) + '</div>';
+      boxDz.style.display = "block";
+      boxDz.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerDiseaseInitPage === "function") window.officerDiseaseInitPage();
+      return;
+    }
+  }
+  if (id === "cropmatch" && typeof window.officerCropAdvisorPage === "function" && document.body.classList.contains("off-body")) {
+    const fCa = DASH_FEATURES_DEF.find(x => x.id === "cropmatch");
+    const boxCa = document.getElementById("moduleView");
+    if (fCa && boxCa) {
+      boxCa.innerHTML = '<div class="feature-content-wrap">' + window.officerCropAdvisorPage(fCa) + '</div>';
+      boxCa.style.display = "block";
+      boxCa.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerCropAdvisorInitPage === "function") window.officerCropAdvisorInitPage();
+      return;
+    }
+  }
+  if (id === "fertilizer" && typeof window.officerFertilizerPage === "function" && document.body.classList.contains("off-body")) {
+    const fFg = DASH_FEATURES_DEF.find(x => x.id === "fertilizer");
+    const boxFg = document.getElementById("moduleView");
+    if (fFg && boxFg) {
+      boxFg.innerHTML = '<div class="feature-content-wrap">' + window.officerFertilizerPage(fFg) + '</div>';
+      boxFg.style.display = "block";
+      boxFg.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerFertilizerInitPage === "function") window.officerFertilizerInitPage();
+      return;
+    }
+  }
+  if (id === "news" && typeof window.officerNewsPage === "function" && document.body.classList.contains("off-body")) {
+    const fNw = DASH_FEATURES_DEF.find(x => x.id === "news");
+    const boxNw = document.getElementById("moduleView");
+    if (fNw && boxNw) {
+      boxNw.innerHTML = '<div class="feature-content-wrap">' + window.officerNewsPage(fNw) + '</div>';
+      boxNw.style.display = "block";
+      boxNw.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerNewsInitPage === "function") window.officerNewsInitPage();
+      return;
+    }
+  }
+  if (id === "schemes" && typeof window.officerSchemesPage === "function" && document.body.classList.contains("off-body")) {
+    const fSc = DASH_FEATURES_DEF.find(x => x.id === "schemes");
+    const boxSc = document.getElementById("moduleView");
+    if (fSc && boxSc) {
+      boxSc.innerHTML = '<div class="feature-content-wrap">' + window.officerSchemesPage(fSc) + '</div>';
+      boxSc.style.display = "block";
+      boxSc.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerSchemesInitPage === "function") window.officerSchemesInitPage();
+      return;
+    }
+  }
+  if (id === "weather" && typeof window.officerWeatherPage === "function" && document.body.classList.contains("off-body")) {
+    const fWt = DASH_FEATURES_DEF.find(x => x.id === "weather");
+    const boxWt = document.getElementById("moduleView");
+    if (fWt && boxWt) {
+      boxWt.innerHTML = '<div class="feature-content-wrap">' + window.officerWeatherPage(fWt) + '</div>';
+      boxWt.style.display = "block";
+      boxWt.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (typeof window.officerWeatherInitPage === "function") window.officerWeatherInitPage();
+      return;
+    }
+  }
   if (typeof window.renderStaffManagementModule === "function") {
     window.renderStaffManagementModule(id, "officer");
     return;

@@ -14,12 +14,103 @@
 
 const SCHEMES_STATE = {
   rawSchemes: [],
+  dynamicSchemes: [],
   filteredSchemes: [],
   selectedCategory: "ALL",
   searchQuery: "",
   isFetching: false,
-  activeDetailSchemeId: null
+  isDynamicSearching: false,
+  activeDetailSchemeId: null,
+  lastRemoteQuery: "",
+  lastSearchMode: "db",
+  topMatchScore: 0
 };
+
+const SCHEME_CLIENT_ALIASES = {
+  "pmfby": ["pradhan mantri fasal bima yojana", "fasal bima", "crop insurance"],
+  "fasal bima": ["pmfby", "pradhan mantri fasal bima yojana", "crop insurance"],
+  "crop insurance": ["pmfby", "pradhan mantri fasal bima yojana"],
+  "pm kisan": ["pmkisan", "pm-kisan", "pradhan mantri kisan samman nidhi"],
+  "pmkisan": ["pm-kisan", "pradhan mantri kisan samman nidhi"],
+  "pmkmy": ["pm-kmy", "pradhan mantri kisan maandhan yojana", "pension"],
+  "kcc": ["kisan credit card", "crop loan"],
+  "kusum": ["pm-kusum", "solar pump"],
+  "pmksy": ["krishi sinchayee", "drip", "sprinkler", "micro irrigation"],
+  "smam": ["mechanization", "tractor", "yantra dhare"],
+  "pkvy": ["paramparagat krishi vikas yojana", "organic"],
+  "bhoomi": ["pahani", "rtc", "land record"],
+  "vidya nidhi": ["scholarship", "raitha vidya nidhi"],
+  "aif": ["agriculture infrastructure fund", "cold storage", "warehouse"],
+  "nhm": ["horticulture mission", "polyhouse", "greenhouse"],
+  "nlm": ["livestock mission", "dairy", "cattle"],
+  "pmmsy": ["matsya sampada", "fisheries"],
+  "smsp": ["seeds and planting material", "seed subsidy"],
+  "enam": ["e-nam", "national agriculture market"],
+  "rkvy": ["rashtriya krishi vikas yojana"],
+  "nfsm": ["national food security mission"],
+  "ganga kalyana": ["ganga kalyana yojana", "kmdc"],
+  "yashaswini": ["yashasvini", "cooperative farmers health"],
+  "yashasvini": ["yashaswini", "cooperative farmers health"]
+};
+
+function normSchemeStr(val) {
+  return String(val || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function scoreSchemeMatch(scheme, query) {
+  const qn = normSchemeStr(query);
+  if (!qn) return 1;
+  const parsed = parseSchemeContent(scheme.content, scheme.title, scheme.category);
+  const titleN = normSchemeStr(scheme.title);
+  const catN = normSchemeStr(scheme.category);
+  const bodyN = normSchemeStr([scheme.content, parsed.department, parsed.benefits, parsed.eligibility, parsed.documents, parsed.portal].join(" "));
+  const titleWords = new Set(titleN.split(" ").filter(Boolean));
+  const allWords = new Set([...titleWords, ...catN.split(" ").filter(Boolean), ...bodyN.split(" ").filter(Boolean)]);
+
+  const hasPhrase = (hay, phrase) => {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("\\b" + escaped + "\\b").test(hay);
+  };
+
+  const expanded = [qn];
+  Object.keys(SCHEME_CLIENT_ALIASES).forEach(k => {
+    const kn = normSchemeStr(k);
+    if (kn && (kn === qn || hasPhrase(qn, kn) || (qn.length >= 4 && hasPhrase(kn, qn)))) {
+      expanded.push(kn);
+      SCHEME_CLIENT_ALIASES[k].forEach(a => expanded.push(normSchemeStr(a)));
+    }
+  });
+
+  let best = 0;
+  expanded.forEach(term => {
+    if (!term) return;
+    if (term === titleN) best = Math.max(best, 100);
+    else if (hasPhrase(titleN, term)) best = Math.max(best, term === qn ? 92 : 80);
+    const toks = term.split(" ").filter(t => t.length >= 2);
+    if (!toks.length) return;
+    const tHits = toks.filter(t => titleWords.has(t)).length;
+    const allHits = toks.filter(t => allWords.has(t)).length;
+    if (tHits === toks.length) best = Math.max(best, term === qn ? 88 : 76);
+    else if (allHits === toks.length) best = Math.max(best, term === qn ? 64 : 56);
+    else if (tHits > 0 && toks.length >= 2 && (tHits / toks.length) >= 0.65) best = Math.max(best, 44);
+    else if (toks.length === 1 && allWords.has(toks[0]) && toks[0].length >= 4) best = Math.max(best, 35);
+  });
+  return best;
+}
+
+function getAllKnownSchemes() {
+  const seen = new Set();
+  const merged = [];
+  [...SCHEMES_STATE.dynamicSchemes, ...SCHEMES_STATE.rawSchemes].forEach(s => {
+    if (!s) return;
+    const key = normSchemeStr(s.title) || String(s.id);
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(s);
+    }
+  });
+  return merged;
+}
 
 /* ---------- Helper: Parse Structured Key-Value Pairs from Content ---------- */
 function parseSchemeContent(contentStr, schemeTitle = "", category = "") {
@@ -73,8 +164,18 @@ function parseSchemeContent(contentStr, schemeTitle = "", category = "") {
       parsed.process = trimmed.replace(/^(application process|process|enrolment|how to apply|procedure|guidelines|procurement centers in karnataka):\s*/i, '').trim();
       currentKey = "process";
     } else if (["portal:", "website:", "link:", "url:"].some(p => low.startsWith(p))) {
-      parsed.portal = trimmed.replace(/^(portal|website|link|url):\s*/i, '').trim();
+      const rawUrl = trimmed.replace(/^(portal|website|link|url):\s*/i, '').trim();
+      parsed.portal = rawUrl.split(/\s+/)[0] || rawUrl;
       currentKey = "portal";
+    } else if (["source:", "reference:", "circular:"].some(p => low.startsWith(p))) {
+      parsed.source = trimmed.replace(/^(source|reference|circular):\s*/i, '').trim();
+      currentKey = "source";
+    } else if (["priority:", "urgency:"].some(p => low.startsWith(p))) {
+      parsed.priority = trimmed.replace(/^(priority|urgency):\s*/i, '').trim();
+      currentKey = "priority";
+    } else if (["publish time:", "published at:", "published:"].some(p => low.startsWith(p))) {
+      parsed.publish_time = trimmed.replace(/^(publish time|published at|published):\s*/i, '').trim();
+      currentKey = "publish_time";
     } else if (["deadline:", "last date:", "cycle:", "valid until:"].some(p => low.startsWith(p))) {
       parsed.deadline = trimmed.replace(/^(deadline|last date|cycle|valid until):\s*/i, '').trim();
       currentKey = "deadline";
@@ -84,7 +185,7 @@ function parseSchemeContent(contentStr, schemeTitle = "", category = "") {
     } else if (["helpline:", "official support:", "helpline assistance:"].some(p => low.startsWith(p))) {
       parsed.helpline = trimmed.replace(/^(helpline|official support|helpline assistance):\s*/i, '').trim();
       currentKey = "helpline";
-    } else if (currentKey && parsed[currentKey]) {
+    } else if (currentKey && currentKey !== "portal" && parsed[currentKey]) {
       parsed[currentKey] += "\n" + trimmed;
     } else if (!parsed.summary) {
       parsed.summary = trimmed;
@@ -142,14 +243,29 @@ function applySchemeFallbacks(parsed, schemeTitle = "", category = "", contentSt
     parsed.state = "Karnataka (India)";
   }
 
-  // Validate portal URL
+  // Validate & upgrade dead legacy government portal URLs
+  const deadPortalMap = {
+    "agricoop.nic.in": "https://agriwelfare.gov.in",
+    "bhoomionline.karnataka.gov.in": "https://landrecords.karnataka.gov.in",
+    "horticulture.karnataka.gov.in": "https://horticulturedir.karnataka.gov.in",
+    "kredlinfo.in": "https://kredl.karnataka.gov.in/english",
+    "pmkmy.gov.in": "https://maandhan.in",
+    "fert.nic.in": "https://fert.gov.in/"
+  };
   if (parsed.portal) {
-    parsed.portal = parsed.portal.trim();
+    parsed.portal = String(parsed.portal).split(/[\r\n\s]+/)[0].trim();
     if (!parsed.portal.startsWith("http://") && !parsed.portal.startsWith("https://")) {
       if (parsed.portal.includes(".")) {
         parsed.portal = "https://" + parsed.portal;
       } else {
         parsed.portal = "https://fruits.karnataka.gov.in";
+      }
+    }
+    const pLow = parsed.portal.toLowerCase();
+    for (const oldHost of Object.keys(deadPortalMap)) {
+      if (pLow.includes(oldHost)) {
+        parsed.portal = deadPortalMap[oldHost];
+        break;
       }
     }
   } else {
@@ -267,64 +383,137 @@ function formatShortDept(deptStr) {
   return d;
 }
 
+/* ---------- Simple Farmer Category Groups (replaces 18+ raw 1-item chips) ---------- */
+const SCHEME_GROUPS = [
+  { key: "ALL",        label: "All Schemes",        icon: "fa-layer-group",          tone: "all" },
+  { key: "money",      label: "Money & Loans",      icon: "fa-sack-dollar",          tone: "green" },
+  { key: "water",      label: "Water & Pumps",      icon: "fa-droplet",              tone: "sky" },
+  { key: "insurance",  label: "Crop Insurance",     icon: "fa-shield-halved",        tone: "indigo" },
+  { key: "seeds",      label: "Seeds & Soil",       icon: "fa-seedling",             tone: "lime" },
+  { key: "machines",   label: "Machines & Storage", icon: "fa-tractor",              tone: "orange" },
+  { key: "animals",    label: "Animals & Fish",     icon: "fa-cow",                  tone: "amber" },
+  { key: "land",       label: "Land & Govt Info",   icon: "fa-file-contract",        tone: "purple" }
+];
+
+function getSchemeGroupKey(category, title = "") {
+  const c = String(category || "").toLowerCase();
+  const t = String(title || "").toLowerCase();
+  if (c.includes("insurance") || t.includes("fasal bima") || t.includes("pmfby")) return "insurance";
+  if (c.includes("irrigation") || c.includes("water") || c.includes("solar") || t.includes("kusum") || t.includes("krishi bhagya") || t.includes("ganga kalyana")) return "water";
+  if (c.includes("mechaniz") || c.includes("tractor") || c.includes("storage") || c.includes("infrastructure") || t.includes("yantra dhare") || t.includes("drone")) return "machines";
+  if (c.includes("livestock") || c.includes("dairy") || c.includes("fisher") || c.includes("aquaculture")) return "animals";
+  if (c.includes("seed") || c.includes("soil") || c.includes("organic") || c.includes("horticulture") || c.includes("polyhouse") || c === "agriculture") return "seeds";
+  if (c.includes("subsidy") || c.includes("loan") || c.includes("credit") || c.includes("scholarship") || c.includes("price alert") || t.includes("pm-kisan") || t.includes("maandhan") || t.includes("raitha siri")) return "money";
+  if (c.includes("bhoomi") || c.includes("land") || c.includes("e-nam") || c.includes("government")) return "land";
+  return "land";
+}
+
+function getSchemeGroupMeta(groupKey) {
+  return SCHEME_GROUPS.find(g => g.key === groupKey) || SCHEME_GROUPS[0];
+}
+
+function schemesQuickSearch(term) {
+  const input = document.getElementById("schemesSearchInput");
+  const clearBtn = document.getElementById("schemesSearchClearBtn");
+  const q = String(term || "").trim();
+  if (input) input.value = q;
+  if (clearBtn) clearBtn.style.display = q ? "flex" : "none";
+  SCHEMES_STATE.selectedCategory = "ALL";
+  SCHEMES_STATE.searchQuery = q;
+  SCHEMES_STATE.lastRemoteQuery = "";
+  schemesRenderCategoryChips();
+  schemesApplyFilters();
+}
+
 /* ---------- Page Layout Generator for Government Schemes ---------- */
 function schemesPage(feature) {
   return `
-    <div id="schemesMainView" class="schemes-page-container">
-      
-      <!-- Top Hero Banner with Authentic Photographic Backdrop -->
-      <div class="schemes-hero-card">
-        <div class="schemes-hero-content">
-          <span class="schemes-hero-badge">
-            <span class="pulse-green"></span> ⚡ Real-Time Live Central &amp; Karnataka Schemes
-          </span>
-          <h1 class="schemes-hero-title">
-            <i class="fa-solid fa-landmark"></i> Government Agriculture Schemes &amp; Subsidies
-          </h1>
-          <p class="schemes-hero-desc">
-            Direct farmer access to central and Karnataka state agricultural financial grants, crop insurance, solar pumps, drip irrigation subsidies, mechanization schemes, and online land records.
-          </p>
-        </div>
-      </div>
+    <div id="schemesMainView" class="schemes-page-container sch-v2-wrap">
 
-      <!-- Glassmorphism Workspace Search & Filter Card -->
-      <div class="schemes-workspace-card">
-        <div class="schemes-search-row">
-          <div class="schemes-search-bar-wrap">
+      <!-- 1. Hero Banner (Real Photo + Emerald -> Teal Overlay) -->
+      <section class="sch-v2-hero">
+        <div class="sch-v2-hero-top">
+          <div class="sch-v2-hero-left">
+            <span class="sch-v2-eyebrow"><i class="fa-solid fa-circle-check"></i> Official Central &amp; Karnataka Schemes</span>
+            <h1><i class="fa-solid fa-landmark"></i> Government Schemes</h1>
+            <p>Find subsidies, crop insurance, loans, pumps &amp; free farm help — then apply directly on the official portal.</p>
+          </div>
+          <div class="sch-v2-quick-wrap">
+            <span class="sch-v2-quick-lbl">Popular searches:</span>
+            <div class="sch-v2-quick-row">
+              <button type="button" onclick="schemesQuickSearch('PM-KISAN')">PM-KISAN</button>
+              <button type="button" onclick="schemesQuickSearch('PMFBY')">PMFBY Insurance</button>
+              <button type="button" onclick="schemesQuickSearch('KCC')">KCC Loan</button>
+              <button type="button" onclick="schemesQuickSearch('Solar Pump')">Solar Pump</button>
+              <button type="button" onclick="schemesQuickSearch('Bhoomi RTC')">Bhoomi RTC</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Search Bar (Sky Blue Accent) -->
+      <section class="sch-v2-card sch-v2-search-sec">
+        <div class="sch-v2-sec-head">
+          <span class="sch-v2-sec-ico sky"><i class="fa-solid fa-magnifying-glass"></i></span>
+          <div>
+            <h2>Find Any Scheme</h2>
+            <p>Type a short name or topic (example: PMFBY, drip, tractor, Ganga Kalyana).</p>
+          </div>
+        </div>
+        <div class="schemes-search-row sch-v2-search-row">
+          <div class="schemes-search-bar-wrap sch-v2-search-wrap">
             <i class="fa-solid fa-magnifying-glass search-ic"></i>
-            <input type="text" id="schemesSearchInput" class="schemes-search-input" 
-                   placeholder="Search schemes (e.g., PM-KISAN, Bhoomi, Drip, Insurance, KUSUM, Tractor, Scholarship)..." 
+            <input type="text" id="schemesSearchInput" class="schemes-search-input"
+                   placeholder="Search scheme name, subsidy, loan, insurance…"
                    autocomplete="off" aria-label="Search Government Schemes">
             <button type="button" class="schemes-search-clear-btn" id="schemesSearchClearBtn" style="display:none" aria-label="Clear Search Input">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
-          
-          <div class="schemes-count-pill" id="schemesCountPill">
-            <i class="fa-solid fa-circle-check"></i> <span id="schemesActiveCount">0 Active Schemes</span>
+
+          <div class="schemes-count-pill sch-v2-count-pill" id="schemesCountPill">
+            <i class="fa-solid fa-circle-check"></i> <span id="schemesActiveCount">0 Schemes</span>
           </div>
 
-          <button type="button" class="schemes-clear-btn" id="schemesResetBtn" onclick="schemesResetFilters()">
-            <i class="fa-solid fa-rotate-left" style="margin-right:4px"></i> Reset Filters
+          <button type="button" class="sch-v2-reset-btn" id="schemesResetBtn" onclick="schemesResetFilters()">
+            <i class="fa-solid fa-rotate-left"></i> Clear
           </button>
         </div>
+      </section>
 
-        <!-- Dynamic Category Chips Row with Counts -->
-        <div class="schemes-chip-bar" id="schemesCategoryChips">
-          <button type="button" class="schemes-chip-btn active" data-cat="ALL" onclick="schemesSelectCategory('ALL')">
-            <i class="fa-solid fa-border-all"></i> All Schemes
+      <!-- 3. Balanced 4x2 Category Grid (Teal Accent, replaces 18-chip clutter) -->
+      <section class="sch-v2-card sch-v2-cats-sec">
+        <div class="sch-v2-sec-head">
+          <span class="sch-v2-sec-ico teal"><i class="fa-solid fa-layer-group"></i></span>
+          <div>
+            <h2>Pick What You Need</h2>
+            <p>Tap one simple box below to filter schemes.</p>
+          </div>
+        </div>
+        <div class="sch-v2-group-grid" id="schemesCategoryChips">
+          <button type="button" class="sch-v2-group-btn tone-all active" data-cat="ALL" onclick="schemesSelectCategory('ALL')">
+            <span class="g-ico"><i class="fa-solid fa-layer-group"></i></span>
+            <span class="g-txt"><b>All Schemes</b><small>Loading…</small></span>
           </button>
         </div>
-      </div>
+      </section>
 
-      <!-- Uniform Multi-Column Schemes Cards Grid (Matches Reference Layout) -->
-      <div id="schemesGridWrap">
-        <div class="schemes-cards-grid ag-news-grid" id="schemesCardsGrid">
-          <div class="fd-skel card" style="height:240px;border-radius:16px"></div>
-          <div class="fd-skel card" style="height:240px;border-radius:16px"></div>
-          <div class="fd-skel card" style="height:240px;border-radius:16px"></div>
+      <!-- 4. Schemes Grid (Leaf Green Accent + Real Photo Headers) -->
+      <div id="schemesDynamicBanner" class="schemes-dynamic-banner" style="display:none"></div>
+      <section class="sch-v2-card sch-v2-list-sec" id="schemesGridWrap">
+        <div class="sch-v2-sec-head" style="margin-bottom:14px">
+          <span class="sch-v2-sec-ico green"><i class="fa-solid fa-list-check"></i></span>
+          <div>
+            <h2>Available Schemes</h2>
+            <p>Tap <b>Apply Officially</b> to open the government site, or <b>Details</b> to see documents &amp; steps.</p>
+          </div>
         </div>
-      </div>
+        <div class="sch-v2-grid" id="schemesCardsGrid">
+          <div class="fd-skel card" style="height:260px;border-radius:16px"></div>
+          <div class="fd-skel card" style="height:260px;border-radius:16px"></div>
+          <div class="fd-skel card" style="height:260px;border-radius:16px"></div>
+        </div>
+      </section>
 
     </div>
 
@@ -335,12 +524,10 @@ function schemesPage(feature) {
           <h3 id="schemesModalTitle"><i class="fa-solid fa-landmark" style="color:var(--green)"></i> Scheme Details</h3>
           <button type="button" class="scheme-modal-close-btn dz-cam-close-btn" onclick="schemesCloseModal()" aria-label="Close modal"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="schemes-modal-body" id="schemesModalBody">
-          <!-- Dynamic Scheme Information Content -->
-        </div>
+        <div class="schemes-modal-body" id="schemesModalBody"></div>
         <div class="schemes-modal-footer">
           <button type="button" class="fd-btn ghost sm" onclick="schemesCloseModal()">
-            <i class="fa-solid fa-xmark"></i> Close Details
+            <i class="fa-solid fa-xmark"></i> Close
           </button>
           <a id="schemesModalApplyBtn" href="#" target="_blank" rel="noopener noreferrer" class="fd-btn primary sm">
             Apply Officially <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -380,41 +567,31 @@ async function schemesFetchData(query = "", category = "ALL") {
   }
 }
 
-/* ---------- Dynamic Category Filter Chips Renderer with Accurate Counts ---------- */
+/* ---------- Balanced 4x2 Category Group Tiles Renderer ---------- */
 function schemesRenderCategoryChips() {
   const chipsWrap = document.getElementById("schemesCategoryChips");
   if (!chipsWrap) return;
 
-  // Calculate live counts per category from raw master data
-  const catCounts = {};
-  SCHEMES_STATE.rawSchemes.forEach(s => {
-    const cat = (s.category || "Agriculture").trim();
-    catCounts[cat] = (catCounts[cat] || 0) + 1;
+  const allList = getAllKnownSchemes();
+  const counts = { ALL: allList.length };
+  SCHEME_GROUPS.forEach(g => { if (g.key !== "ALL") counts[g.key] = 0; });
+  allList.forEach(s => {
+    const gk = getSchemeGroupKey(s.category, s.title);
+    counts[gk] = (counts[gk] || 0) + 1;
   });
 
-  const categories = Object.keys(catCounts).sort();
-  const totalCount = SCHEMES_STATE.rawSchemes.length;
-
-  let html = `
-    <button type="button" class="schemes-chip-btn ${SCHEMES_STATE.selectedCategory === 'ALL' ? 'active' : ''}" 
-            data-cat="ALL" onclick="schemesSelectCategory('ALL')">
-      <i class="fa-solid fa-border-all"></i> All Schemes (${totalCount})
-    </button>
-  `;
-
-  categories.forEach(cat => {
-    const icon = getSchemeCategoryIcon(cat);
-    const count = catCounts[cat] || 0;
-    const isActive = SCHEMES_STATE.selectedCategory.toLowerCase() === cat.toLowerCase() ? "active" : "";
-    html += `
-      <button type="button" class="schemes-chip-btn ${isActive}" 
-              data-cat="${esc(cat)}" onclick="schemesSelectCategory('${esc(cat).replace(/'/g, "\\'")}')">
-        <i class="fa-solid ${icon}"></i> ${esc(cat)} (${count})
+  chipsWrap.innerHTML = SCHEME_GROUPS.map(g => {
+    const c = counts[g.key] || 0;
+    const isActive = SCHEMES_STATE.selectedCategory === g.key;
+    return `
+      <button type="button" class="sch-v2-group-btn tone-${g.tone}${isActive ? ' active' : ''}"
+              data-cat="${esc(g.key)}" aria-pressed="${isActive ? 'true' : 'false'}"
+              onclick="schemesSelectCategory('${esc(g.key)}')">
+        <span class="g-ico"><i class="fa-solid ${g.icon}"></i></span>
+        <span class="g-txt"><b>${esc(g.label)}</b><small>${c} ${c === 1 ? 'scheme' : 'schemes'}</small></span>
       </button>
     `;
-  });
-
-  chipsWrap.innerHTML = html;
+  }).join("");
 }
 
 function schemesSelectCategory(cat) {
@@ -423,31 +600,113 @@ function schemesSelectCategory(cat) {
   schemesApplyFilters();
 }
 
-/* ---------- Apply Search & Category Filters ---------- */
-function schemesApplyFilters() {
-  let list = [...SCHEMES_STATE.rawSchemes];
+/* ---------- Dynamic Backend Scheme Search (/api/farmer/announcements?q=...) ---------- */
+async function schemesSearchBackend(query, autoOpenIfSingleExact = false) {
+  const q = String(query || "").trim();
+  if (q.length < 2) return;
+  if (SCHEMES_STATE.isDynamicSearching && SCHEMES_STATE.lastRemoteQuery === q) return;
 
-  // 1. Category Filter
-  if (SCHEMES_STATE.selectedCategory && SCHEMES_STATE.selectedCategory !== "ALL") {
-    list = list.filter(s => (s.category || "").toLowerCase() === SCHEMES_STATE.selectedCategory.toLowerCase());
+  SCHEMES_STATE.isDynamicSearching = true;
+  SCHEMES_STATE.lastRemoteQuery = q;
+  const banner = document.getElementById("schemesDynamicBanner");
+  if (banner) {
+    banner.style.display = "flex";
+    banner.className = "schemes-dynamic-banner loading";
+    banner.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Searching official Central &amp; Karnataka schemes for <b>"${esc(q)}"</b>…`;
   }
 
-  // 2. Search Query Filter across Title, Category, Content, and Parsed Structured Fields
-  if (SCHEMES_STATE.searchQuery) {
-    const q = SCHEMES_STATE.searchQuery.toLowerCase().trim();
-    list = list.filter(s => {
-      const parsed = parseSchemeContent(s.content);
-      const titleMatch = (s.title || "").toLowerCase().includes(q);
-      const catMatch = (s.category || "").toLowerCase().includes(q);
-      const contentMatch = (s.content || "").toLowerCase().includes(q);
-      const deptMatch = parsed.department ? parsed.department.toLowerCase().includes(q) : false;
-      const benefitMatch = parsed.benefits ? parsed.benefits.toLowerCase().includes(q) : false;
-      const eligibilityMatch = parsed.eligibility ? parsed.eligibility.toLowerCase().includes(q) : false;
-      const docMatch = parsed.documents ? parsed.documents.toLowerCase().includes(q) : false;
-      const portalMatch = parsed.portal ? parsed.portal.toLowerCase().includes(q) : false;
+  try {
+    const res = await api("/api/farmer/announcements?q=" + encodeURIComponent(q));
+    if (SCHEMES_STATE.searchQuery.trim() !== q) return; // stale response
 
-      return titleMatch || catMatch || contentMatch || deptMatch || benefitMatch || eligibilityMatch || docMatch || portalMatch;
+    if (res.ok && res.data && Array.isArray(res.data.announcements)) {
+      const mode = res.data.search_mode || "db";
+      SCHEMES_STATE.lastSearchMode = mode;
+      const incoming = res.data.announcements.filter(a => !["Market Price", "APMC / Mandi Rates"].includes(a.category));
+
+      incoming.forEach(item => {
+        const key = normSchemeStr(item.title);
+        if (String(item.id).startsWith("ai_")) {
+          if (!SCHEMES_STATE.dynamicSchemes.some(x => normSchemeStr(x.title) === key)) {
+            SCHEMES_STATE.dynamicSchemes.unshift(item);
+          }
+        } else {
+          if (!SCHEMES_STATE.rawSchemes.some(x => String(x.id) === String(item.id))) {
+            SCHEMES_STATE.rawSchemes.unshift(item);
+          }
+        }
+      });
+
+      // Reset group filter if a match was found in another group
+      if (incoming.length > 0 && SCHEMES_STATE.selectedCategory !== "ALL") {
+        const hasInGroup = incoming.some(s => getSchemeGroupKey(s.category, s.title) === SCHEMES_STATE.selectedCategory || (s.category || "").toLowerCase() === SCHEMES_STATE.selectedCategory.toLowerCase());
+        if (!hasInGroup) SCHEMES_STATE.selectedCategory = "ALL";
+      }
+
+      schemesRenderCategoryChips();
+      schemesApplyFilters(true);
+
+      if (banner) {
+        if (SCHEMES_STATE.filteredSchemes.length > 0) {
+          const isAi = mode === "ai_resolved" || mode === "db_plus_ai";
+          banner.style.display = "flex";
+          banner.className = "schemes-dynamic-banner success";
+          banner.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${isAi ? "Live official scheme lookup found exact match" : "Matched official scheme"} for <b>"${esc(q)}"</b> — click <b>Apply Officially</b> or open details.`;
+        } else {
+          banner.style.display = "none";
+        }
+      }
+
+      if (autoOpenIfSingleExact && SCHEMES_STATE.filteredSchemes.length > 0) {
+        const top = SCHEMES_STATE.filteredSchemes[0];
+        if (scoreSchemeMatch(top, q) >= 70 || SCHEMES_STATE.filteredSchemes.length === 1) {
+          schemesOpenModal(String(top.id));
+        }
+      }
+    } else if (banner) {
+      banner.style.display = "none";
+    }
+  } catch (e) {
+    if (banner) banner.style.display = "none";
+  } finally {
+    SCHEMES_STATE.isDynamicSearching = false;
+  }
+}
+
+/* ---------- Apply Search & Category Filters ---------- */
+function schemesApplyFilters(skipRemote = false) {
+  let list = getAllKnownSchemes();
+  const q = (SCHEMES_STATE.searchQuery || "").trim();
+  const banner = document.getElementById("schemesDynamicBanner");
+  if (!q && banner && !SCHEMES_STATE.isDynamicSearching) {
+    banner.style.display = "none";
+  }
+
+  // 1. Search Query Filter with Smart Alias + Exact Relevance Ranking
+  let topScore = 0;
+  if (q) {
+    const scored = [];
+    list.forEach(s => {
+      const sc = scoreSchemeMatch(s, q);
+      if (sc > 0) scored.push({ sc, s });
     });
+    scored.sort((a, b) => b.sc - a.sc);
+    topScore = scored.length ? scored[0].sc : 0;
+    list = scored.map(x => x.s);
+  }
+  SCHEMES_STATE.topMatchScore = topScore;
+
+  // 2. Group / Category Filter
+  if (SCHEMES_STATE.selectedCategory && SCHEMES_STATE.selectedCategory !== "ALL") {
+    const sel = SCHEMES_STATE.selectedCategory;
+    const isGroupKey = SCHEME_GROUPS.some(g => g.key === sel);
+    const inCat = list.filter(s => isGroupKey
+      ? getSchemeGroupKey(s.category, s.title) === sel
+      : (s.category || "").toLowerCase() === sel.toLowerCase()
+    );
+    if (inCat.length > 0 || !q) {
+      list = inCat;
+    }
   }
 
   SCHEMES_STATE.filteredSchemes = list;
@@ -455,7 +714,7 @@ function schemesApplyFilters() {
   // Update Active Count Pill
   const countEl = document.getElementById("schemesActiveCount");
   if (countEl) {
-    if (SCHEMES_STATE.searchQuery || (SCHEMES_STATE.selectedCategory && SCHEMES_STATE.selectedCategory !== "ALL")) {
+    if (q || (SCHEMES_STATE.selectedCategory && SCHEMES_STATE.selectedCategory !== "ALL")) {
       countEl.textContent = `${list.length} Scheme${list.length === 1 ? '' : 's'} Found`;
     } else {
       countEl.textContent = `${list.length} Active Scheme${list.length === 1 ? '' : 's'}`;
@@ -463,6 +722,14 @@ function schemesApplyFilters() {
   }
 
   schemesRenderGrid();
+
+  // Trigger live dynamic backend search if no exact/strong match locally
+  if (!skipRemote && q.length >= 3 && topScore < 75 && SCHEMES_STATE.lastRemoteQuery !== q) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      schemesSearchBackend(q, false);
+    }, 350);
+  }
 }
 
 /* ---------- Render Multi-Column Schemes Grid ---------- */
@@ -471,64 +738,84 @@ function schemesRenderGrid() {
   if (!gridEl) return;
 
   if (SCHEMES_STATE.filteredSchemes.length === 0) {
+    const qEsc = esc(SCHEMES_STATE.searchQuery);
+    const qArg = esc(SCHEMES_STATE.searchQuery).replace(/'/g, "\\'");
     gridEl.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align: center; padding: 56px 24px; background: #ffffff; border-radius: 20px; border: 1.5px dashed #cbd5e1; box-shadow: 0 4px 16px rgba(0,0,0,0.03);">
+      <div style="grid-column: 1 / -1; text-align: center; padding: 52px 24px; background: #ffffff; border-radius: 20px; border: 1.5px dashed #cbd5e1; box-shadow: 0 4px 16px rgba(0,0,0,0.03);">
         <div style="width: 68px; height: 68px; border-radius: 50%; background: #f0fdf4; color: #15803d; display: inline-flex; align-items: center; justify-content: center; font-size: 2rem; margin-bottom: 16px;">
-          <i class="fa-solid fa-landmark"></i>
+          <i class="fa-solid ${SCHEMES_STATE.isDynamicSearching ? 'fa-spinner fa-spin' : 'fa-landmark'}"></i>
         </div>
-        <h3 style="font-size: 1.25rem; font-weight: 800; color: #0f172a; margin-bottom: 8px;">No Matching Schemes Found</h3>
-        <p style="font-size: 0.92rem; color: #64748b; max-width: 520px; margin: 0 auto 20px auto; line-height: 1.55;">
-          No agricultural schemes match your search criteria "${esc(SCHEMES_STATE.searchQuery)}". Try searching for terms like PM-KISAN, Bhoomi, Drip, Insurance, Solar, or Tractor.
+        <h3 style="font-size: 1.25rem; font-weight: 800; color: #0f172a; margin-bottom: 8px;">${SCHEMES_STATE.isDynamicSearching ? 'Searching Official Government Schemes…' : 'No Matching Schemes Found'}</h3>
+        <p style="font-size: 0.92rem; color: #64748b; max-width: 540px; margin: 0 auto 20px auto; line-height: 1.55;">
+          ${SCHEMES_STATE.isDynamicSearching
+            ? `Checking live Central &amp; Karnataka portals for "${qEsc}"…`
+            : `No agricultural scheme matched "${qEsc}". Try searching for PMFBY, PM-KISAN, KCC, PM-KUSUM, Krishi Bhagya, Bhoomi, Soil Health Card, or Ganga Kalyana.`}
         </p>
-        <button type="button" class="fd-btn primary sm" onclick="schemesResetFilters()">
-          <i class="fa-solid fa-rotate-left"></i> Clear All Filters
-        </button>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          ${SCHEMES_STATE.searchQuery && !SCHEMES_STATE.isDynamicSearching ? `<button type="button" class="fd-btn primary sm" onclick="schemesSearchBackend('${qArg}', true)"><i class="fa-solid fa-bolt"></i> Search Official Portals</button>` : ''}
+          <button type="button" class="fd-btn ghost sm" onclick="schemesResetFilters()">
+            <i class="fa-solid fa-rotate-left"></i> Clear All Filters
+          </button>
+        </div>
       </div>
     `;
     return;
   }
 
-  const html = SCHEMES_STATE.filteredSchemes.map(scheme => {
-    const parsed = parseSchemeContent(scheme.content);
-    
+  const activeQuery = (SCHEMES_STATE.searchQuery || "").trim();
+  const html = SCHEMES_STATE.filteredSchemes.map((scheme, idx) => {
+    const parsed = parseSchemeContent(scheme.content, scheme.title, scheme.category);
+    const sid = String(scheme.id);
+    const sidAttr = esc(sid).replace(/'/g, "\\'");
+    const isExact = activeQuery && idx === 0 && scoreSchemeMatch(scheme, activeQuery) >= 75;
+    const isDynamic = scheme.source_mode === "ai_resolved" || sid.startsWith("ai_");
+
     // Clean Title formatting
     const titleParts = (scheme.title || "").split("\n");
     const mainTitle = titleParts[0] || scheme.title;
 
     const categoryStr = scheme.category || "Agriculture";
-    const catIcon = getSchemeCategoryIcon(categoryStr);
+    const groupKey = getSchemeGroupKey(categoryStr, mainTitle);
+    const groupMeta = getSchemeGroupMeta(groupKey);
     const deptStr = parsed.department || "Government of Karnataka & Govt of India";
     const shortDept = formatShortDept(deptStr);
     const deadlineStr = parsed.deadline ? (parsed.deadline.length > 22 ? parsed.deadline.slice(0, 20) + "…" : parsed.deadline) : "Active 2026-27";
-
-    // Status label logic
-    let statusLabel = "Official Scheme";
-    if (parsed.deadline && (parsed.deadline.toLowerCase().includes("seasonal") || parsed.deadline.toLowerCase().includes("window"))) {
-      statusLabel = "Seasonal Window";
-    }
+    const applyUrl = parsed.portal || scheme.portal_url || "https://www.myscheme.gov.in";
 
     // Subsidy percentage & important benefit badge
     const benefitBadge = extractSchemeBenefitBadge(parsed, mainTitle, categoryStr);
 
-    // 2-4 lines short summary (purpose & benefits)
+    // Concise plain summary
     const shortSummary = getSchemeShortSummary(parsed, scheme.content);
 
     return `
-      <article class="scheme-card ag-news-card" onclick="schemesOpenModal(${scheme.id})">
-        <div class="ag-card-meta">
-          <span class="ag-category"><i class="fa-solid ${catIcon}"></i> ${esc(categoryStr)}</span>
-          <span class="ag-verified"><i class="fa-solid fa-landmark"></i> ${esc(statusLabel)}</span>
+      <article class="sch-v2-scheme-card tone-${groupMeta.tone}${isExact ? ' exact-match' : ''}" onclick="schemesOpenModal('${sidAttr}')">
+        <div class="sch-v2-card-head tone-${groupMeta.tone}">
+          <span class="sch-v2-head-left">
+            <span class="sch-v2-head-ico"><i class="fa-solid ${groupMeta.icon}"></i></span>
+            <span class="sch-v2-head-grp">${esc(groupMeta.label)}</span>
+          </span>
+          ${isExact
+            ? '<span class="sch-v2-head-badge exact"><i class="fa-solid fa-circle-check"></i> Exact Match</span>'
+            : (isDynamic ? '<span class="sch-v2-head-badge dynamic"><i class="fa-solid fa-bolt"></i> Official Match</span>' : (benefitBadge ? `<span class="sch-v2-head-badge benefit">${esc(benefitBadge)}</span>` : ''))}
         </div>
-        <h3 class="scheme-card-title">${esc(mainTitle)}</h3>
-        ${benefitBadge ? `<span class="ag-highlight-pill price"><i class="fa-solid fa-tag"></i> ${esc(benefitBadge)}</span>` : ''}
-        <p class="ag-clamp scheme-card-summary">${esc(shortSummary)}</p>
-        <footer>
-          <span class="scheme-footer-dept" title="${esc(deptStr)}"><i class="fa-solid fa-building-columns"></i> ${esc(shortDept)}</span>
-          <span class="scheme-footer-deadline"><i class="fa-regular fa-clock"></i> ${esc(deadlineStr)}</span>
-          <button class="fd-btn ghost sm scheme-btn-view-details" type="button" onclick="event.stopPropagation(); schemesOpenModal(${scheme.id})" aria-label="View Details of ${esc(mainTitle)}">
-            View Details <i class="fa-solid fa-arrow-right"></i>
-          </button>
-        </footer>
+        <div class="sch-v2-card-body">
+          <h3 class="sch-v2-card-title">${esc(mainTitle)}</h3>
+          ${(benefitBadge && (isExact || isDynamic)) ? `<span class="sch-v2-benefit-inline"><i class="fa-solid fa-tag"></i> ${esc(benefitBadge)}</span>` : ''}
+          <p class="sch-v2-card-desc">${esc(shortSummary)}</p>
+          <div class="sch-v2-card-meta">
+            <span title="${esc(deptStr)}"><i class="fa-solid fa-building-columns"></i> ${esc(shortDept)}</span>
+            <span><i class="fa-regular fa-clock"></i> ${esc(deadlineStr)}</span>
+          </div>
+          <div class="sch-v2-card-btns">
+            <a href="${esc(applyUrl)}" target="_blank" rel="noopener noreferrer" class="sch-v2-btn-apply" onclick="event.stopPropagation();" aria-label="Apply officially for ${esc(mainTitle)}">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Apply Now
+            </a>
+            <button class="sch-v2-btn-details" type="button" onclick="event.stopPropagation(); schemesOpenModal('${sidAttr}')" aria-label="View Details of ${esc(mainTitle)}">
+              Details <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
       </article>
     `;
   }).join("");
@@ -555,7 +842,7 @@ function formatModalSectionContent(text, iconClass, iconColor) {
 
 /* ---------- Open Full Dynamic Scheme Details Modal Desk ---------- */
 function schemesOpenModal(schemeId, focusSection = null) {
-  const scheme = SCHEMES_STATE.rawSchemes.find(s => s.id === schemeId);
+  const scheme = getAllKnownSchemes().find(s => String(s.id) === String(schemeId));
   if (!scheme) return;
 
   SCHEMES_STATE.activeDetailSchemeId = schemeId;
@@ -757,9 +1044,12 @@ function schemesResetFilters() {
 
   SCHEMES_STATE.searchQuery = "";
   SCHEMES_STATE.selectedCategory = "ALL";
+  SCHEMES_STATE.lastRemoteQuery = "";
+  const banner = document.getElementById("schemesDynamicBanner");
+  if (banner) banner.style.display = "none";
 
   schemesRenderCategoryChips();
-  schemesApplyFilters();
+  schemesApplyFilters(true);
 }
 
 function schemesRenderError(msg) {
@@ -796,10 +1086,25 @@ function maybeInitSchemes(pageId) {
 
     searchInput.addEventListener("input", () => {
       SCHEMES_STATE.searchQuery = searchInput.value.trim();
+      SCHEMES_STATE.lastRemoteQuery = "";
       if (clearBtn) clearBtn.style.display = SCHEMES_STATE.searchQuery ? "flex" : "none";
-      
-      // Instant local filter for zero latency
       schemesApplyFilters();
+    });
+
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const q = searchInput.value.trim();
+        SCHEMES_STATE.searchQuery = q;
+        if (!q) return;
+        schemesApplyFilters(true);
+        if (SCHEMES_STATE.filteredSchemes.length > 0 && SCHEMES_STATE.topMatchScore >= 70) {
+          schemesOpenModal(String(SCHEMES_STATE.filteredSchemes[0].id));
+        } else {
+          SCHEMES_STATE.lastRemoteQuery = "";
+          schemesSearchBackend(q, true);
+        }
+      }
     });
   }
 
@@ -809,7 +1114,10 @@ function maybeInitSchemes(pageId) {
       if (searchInput) searchInput.value = "";
       clearBtn.style.display = "none";
       SCHEMES_STATE.searchQuery = "";
-      schemesApplyFilters();
+      SCHEMES_STATE.lastRemoteQuery = "";
+      const banner = document.getElementById("schemesDynamicBanner");
+      if (banner) banner.style.display = "none";
+      schemesApplyFilters(true);
     });
   }
 
@@ -834,6 +1142,8 @@ window.schemesPage = schemesPage;
 window.schemesFetchData = schemesFetchData;
 window.schemesSelectCategory = schemesSelectCategory;
 window.schemesResetFilters = schemesResetFilters;
+window.schemesSearchBackend = schemesSearchBackend;
+window.schemesQuickSearch = schemesQuickSearch;
 window.schemesOpenModal = schemesOpenModal;
 window.schemesCloseModal = schemesCloseModal;
 window.maybeInitSchemes = maybeInitSchemes;

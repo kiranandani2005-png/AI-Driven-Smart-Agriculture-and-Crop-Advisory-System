@@ -10,10 +10,10 @@
   <link rel="stylesheet" href="css/style.css?v=5">
   <link rel="stylesheet" href="css/farmer.css?v=24">
   <link rel="stylesheet" href="css/features.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=2">
   <link rel="stylesheet" href="css/cookie-consent.css?v=1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <script>
-    // Fast client-side guard: enforce admin session before rendering page
     (function () {
       try {
         var t = sessionStorage.getItem("sa_token") || localStorage.getItem("sa_token_admin");
@@ -27,201 +27,176 @@
       } catch (e) { window.location.replace("admin-login"); }
     })();
   </script>
+  <style>
+    /* Keep the 3 remaining Admin module cards evenly balanced & responsive */
+    body[data-admin-page="home"] .adm-nav-wrap {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 900px) {
+      body[data-admin-page="home"] .adm-nav-wrap {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .adm-lang-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f4f7fb;
+      border: 1px solid #d5dce6;
+      border-radius: 999px;
+      padding: 3px 6px;
+    }
+    .adm-lang-opt {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #334155;
+      font-family: "Noto Sans", "Noto Sans Kannada", inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .adm-lang-opt:hover { background: #e2e8f0; }
+    .adm-lang-opt.active { background: #0d5c37; color: #fff; }
+    .adm-lang-pipe { color: #94a3b8; font-size: 0.72rem; }
+    @media (max-width: 600px) {
+      body[data-admin-page="home"] .adm-nav-wrap {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
-<body class="dash-body">
+<body class="dash-body" data-admin-page="home">
   <div class="dash-wrap">
+    <!-- Top Header -->
     <div class="dash-top">
       <div class="dash-brand">
         <div class="logo" style="background:linear-gradient(135deg,var(--admin-dark),#7e57c2)"><i class="fa-solid fa-shield-halved"></i></div>
-        <h2>Smart Agriculture<small>Admin Dashboard — Full System Access</small></h2>
+        <h2>Smart Agriculture<small>Admin Dashboard &mdash; Platform Control &amp; Oversight</small></h2>
       </div>
       <div class="dash-user">
+        <div class="adm-lang-inline" role="group" aria-label="Language switch">
+          <button type="button" class="adm-lang-opt active" id="admLangEn" onclick="window.setAdminLanguage('en')">English</button>
+          <span class="adm-lang-pipe" aria-hidden="true">/</span>
+          <button type="button" class="adm-lang-opt" id="admLangKn" onclick="window.setAdminLanguage('kn')">ಕನ್ನಡ</button>
+          <span class="adm-lang-pipe" aria-hidden="true">/</span>
+          <button type="button" class="adm-lang-opt" id="admLangBoth" onclick="window.setAdminLanguage('both')">Both</button>
+        </div>
         <span class="role-chip admin">Admin</span>
         <span id="userName" style="font-weight:600;color:var(--text);font-size:.9rem"></span>
         <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
       </div>
     </div>
 
-    <!-- Admin Infrastructure Banner -->
+    <!-- Admin Banner -->
     <div class="dash-hero-banner admin-banner">
-      <div class="dash-hero-badge"><i class="fa-solid fa-shield-halved"></i> Central Operations &amp; Governance</div>
-      <h1>System Governance &amp; Audit Command Center</h1>
-      <p>RBAC Role Authorization &bull; Payment Integrity Audits &bull; DPDP 2023 Compliance &bull; Platform Telemetry</p>
+      <div class="dash-hero-badge"><i class="fa-solid fa-shield-halved"></i> Central Operations &amp; RBAC Governance</div>
+      <h1>Admin Command Center</h1>
+      <p>Manage category-wise Information Updates (synced live to Farmers &amp; Officers), Farmer conversation histories, Officer login/activity logs, and Officer onboarding.</p>
     </div>
 
-    <!-- System overview -->
-    <div class="stat-cards" id="statCards"></div>
-
-    <!-- Quick Access Section (Primary Landing View) -->
-    <div class="panel" style="margin-bottom:24px">
-      <div class="fd-sec" style="margin:0 0 16px 0">
-        <i class="badge-ic fa-solid fa-bolt"></i>
-        <h3 style="font-size:1.1rem;font-weight:700">Quick Access</h3>
-      </div>
-      <div class="fd-quick">
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('disease')" style="--accent:#c62828">
-          <div class="qi" style="background:#c62828"><i class="fa-solid fa-camera"></i></div>
-          <h4>Disease Detector</h4>
-          <small>Identify crop diseases from photos</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('cropmatch')" style="--accent:#6a1b9a">
-          <div class="qi" style="background:#6a1b9a"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-          <h4>Crop Advisor</h4>
-          <small>Best crop suggestions for your field</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('fertilizer')" style="--accent:#00838f">
-          <div class="qi" style="background:#00838f"><i class="fa-solid fa-flask-vial"></i></div>
-          <h4>Fertilizer Guide</h4>
-          <small>Right fertilizer, right quantity, right time</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('advisory')" style="--accent:#0f766e">
-          <div class="qi" style="background:#0f766e"><i class="fa-solid fa-clipboard-check"></i></div>
-          <h4>Personal Advisory</h4>
-          <small>Personal crop advisory, location &amp; expert guidance</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('weather')" style="--accent:#0277bd">
-          <div class="qi" style="background:#0277bd"><i class="fa-solid fa-cloud-sun-rain"></i></div>
-          <h4>Weather</h4>
-          <small>Forecasts &amp; farming weather alerts</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('marketplace')" style="--accent:#2e7d32">
-          <div class="qi" style="background:#2e7d32"><i class="fa-solid fa-store"></i></div>
-          <h4>Agri Store</h4>
-          <small>Buy &amp; sell produce directly, no middlemen</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('mandi')" style="--accent:#e65100">
-          <div class="qi" style="background:#e65100"><i class="fa-solid fa-chart-line"></i></div>
-          <h4>APMC / Mandi Rates</h4>
-          <small>Live market prices for your produce</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('schemes')" style="--accent:#1565c0">
-          <div class="qi" style="background:#1565c0"><i class="fa-solid fa-landmark"></i></div>
-          <h4>Government Schemes</h4>
-          <small>Subsidies &amp; schemes for farmers</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('community_forum')" style="--accent:#1b5e20">
-          <div class="qi" style="background:#1b5e20"><i class="fa-solid fa-users-line"></i></div>
-          <h4>Community &amp; Advisory Forum</h4>
-          <small>Farmer inquiries, officer advisories &amp; community discussions</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
-        <a class="fd-qcard" href="javascript:void(0)" onclick="openFeatureView('news')" style="--accent:#37474f">
-          <div class="qi" style="background:#37474f"><i class="fa-solid fa-newspaper"></i></div>
-          <h4>Agriculture News</h4>
-          <small>Latest news from the agriculture world</small>
-          <i class="fa-solid fa-arrow-right arr"></i>
-        </a>
+    <!-- 2-Row Summary KPI Grid Container -->
+    <div class="adm-summary-shell" aria-label="Platform Summary Metrics">
+      <div id="statCards">
+        <div class="adm-kpi-row-1" id="statRow1"></div>
+        <div class="adm-kpi-row-2" id="statRow2"></div>
       </div>
     </div>
 
-    <!-- Active Feature View Display Container -->
-    <div id="moduleView" style="display:none;margin-bottom:24px"></div>
-
-    <div class="panel">
-      <h3><i class="fa-solid fa-user-plus"></i> Create Admin / Officer Account
-        <span style="font-size:.68rem;color:var(--muted);font-weight:400">— welcome email sent automatically from kiranandani2005@gmail.com</span></h3>
-      <form id="createAccountForm" class="dash-form">
-        <div class="form-grid">
-          <div class="input-group">
-            <label for="accName">Full Name</label>
-            <div class="input-wrapper"><i class="fa-solid fa-user"></i>
-              <input type="text" id="accName" placeholder="e.g., Ravi Sharma"></div>
-          </div>
-          <div class="input-group">
-            <label for="accRole">Assign Role</label>
-            <div class="input-wrapper"><i class="fa-solid fa-id-badge"></i>
-              <select id="accRole">
-                <option value="officer">Officer</option>
-                <option value="admin">Admin</option>
-              </select></div>
-          </div>
-          <div class="input-group">
-            <label for="accEmail">Registered Gmail Address</label>
-            <div class="input-wrapper"><i class="fa-solid fa-envelope"></i>
-              <input type="email" id="accEmail" placeholder="user@gmail.com"></div>
-          </div>
-          <div class="input-group">
-            <label for="accPhone">Phone Number</label>
-            <div class="input-wrapper"><i class="fa-solid fa-phone"></i>
-              <input type="tel" id="accPhone" placeholder="9876543210" maxlength="10"></div>
-          </div>
-          <div class="input-group">
-            <label for="accPassword">Initial Password <small style="color:var(--muted)">(blank = auto-generate)</small></label>
-            <div class="input-wrapper"><i class="fa-solid fa-key"></i>
-              <input type="text" id="accPassword" placeholder="Min. 6 characters"></div>
-          </div>
-        </div>
-        <button type="submit" class="btn-primary" style="background:var(--admin)"><i class="fa-solid fa-paper-plane"></i> Create Account &amp; Send Welcome Email</button>
-      </form>
-    </div>
-
-    <div class="panel">
-      <h3><i class="fa-solid fa-users-gear"></i> User Management</h3>
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead><tr><th>ID</th><th>Role</th><th>Name</th><th>Email</th><th>Phone</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead>
-          <tbody id="userRows"></tbody>
-        </table>
+    <!-- Main Admin Module Portal Cards -->
+    <div class="adm-modules-shell" aria-label="Admin Modules">
+      <div class="adm-modules-head">
+        <h3><i class="fa-solid fa-table-cells-large" style="color:var(--admin)"></i> Admin Workspace Modules</h3>
+        <span>Click any card to open its dedicated page</span>
       </div>
+      <nav class="adm-nav-wrap" aria-label="Admin Dashboard Modules">
+        <a class="adm-nav-btn mc-purple" href="admin-information-update.html">
+          <div class="adm-nav-top">
+            <span class="adm-nav-icon"><i class="fa-solid fa-layer-group"></i></span>
+            <span class="adm-nav-count" id="navCountInfo">0</span>
+          </div>
+          <div class="adm-nav-text">
+            <span class="adm-nav-title">Information Update</span>
+            <span class="adm-nav-sub">Update categories synced live to Farmers &amp; Officers</span>
+          </div>
+          <div class="adm-nav-footer">
+            <span>Open Module</span>
+            <span class="adm-nav-arrow"><i class="fa-solid fa-arrow-right"></i></span>
+          </div>
+        </a>
+        <a class="adm-nav-btn mc-green" href="admin-farmer-details.html">
+          <div class="adm-nav-top">
+            <span class="adm-nav-icon"><i class="fa-solid fa-tractor"></i></span>
+            <span class="adm-nav-count" id="navCountFarmers">0</span>
+          </div>
+          <div class="adm-nav-text">
+            <span class="adm-nav-title">Farmer Details</span>
+            <span class="adm-nav-sub">Browse farmers &amp; full conversation histories</span>
+          </div>
+          <div class="adm-nav-footer">
+            <span>Open Module</span>
+            <span class="adm-nav-arrow"><i class="fa-solid fa-arrow-right"></i></span>
+          </div>
+        </a>
+        <a class="adm-nav-btn mc-blue" href="admin-officer-details.html">
+          <div class="adm-nav-top">
+            <span class="adm-nav-icon"><i class="fa-solid fa-user-tie"></i></span>
+            <span class="adm-nav-count" id="navCountOfficers">0</span>
+          </div>
+          <div class="adm-nav-text">
+            <span class="adm-nav-title">Officer Details</span>
+            <span class="adm-nav-sub">Track logins, farmer replies &amp; audit logs</span>
+          </div>
+          <div class="adm-nav-footer">
+            <span>Open Module</span>
+            <span class="adm-nav-arrow"><i class="fa-solid fa-arrow-right"></i></span>
+          </div>
+        </a>
+      </nav>
     </div>
-
-    <div class="panel">
-      <h3><i class="fa-solid fa-clipboard-list"></i> Audit Log — Who Changed What &amp; When</h3>
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead><tr><th>Date &amp; Time</th><th>User</th><th>Role</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
-          <tbody id="auditRows"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <footer style="margin-top:36px;padding:24px 16px;border-top:1px solid #d8e5d8;text-align:center;font-size:0.83rem;color:var(--muted);background:#fff;border-radius:12px;">
-      <div><b>Smart Agriculture System Administration</b> &bull; Security, Compliance &amp; Audit Governance</div>
-      <div style="margin-top:8px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;">
-        <a href="privacy-policy" target="_blank" style="color:var(--admin);text-decoration:none;font-weight:600;">Privacy Policy</a> &bull;
-        <a href="terms-conditions" target="_blank" style="color:var(--admin);text-decoration:none;font-weight:600;">Terms of Use</a> &bull;
-        <a href="cookie-policy" target="_blank" style="color:var(--admin);text-decoration:none;font-weight:600;">Cookie Policy</a> &bull;
-        <a href="refund-policy" target="_blank" style="color:var(--admin);text-decoration:none;font-weight:600;">Refund &amp; Return Terms</a> &bull;
-        <a href="contact-legal" target="_blank" style="color:var(--admin);text-decoration:none;font-weight:600;">Grievance Redressal</a> &bull;
-        <a href="javascript:void(0)" onclick="window.openCookieSettings()" style="color:var(--admin);text-decoration:none;font-weight:600;">Cookie Preferences</a>
-      </div>
-    </footer>
-
   </div>
 
   <div class="toast" id="toast"></div>
   <script src="js/api.js?v=7"></script>
+  <script src="js/sa-i18n.js?v=8"></script>
   <script src="js/auth.js?v=4"></script>
-  <script src="js/places-search.js?v=1"></script>
-  <script src="js/disease.js?v=4"></script>
-  <script src="js/mandi.js?v=23"></script>
-  <script src="js/schemes.js?v=20"></script>
-  <script src="js/advisory-admin.js?v=1"></script>
-  <script src="js/community-farmer.js?v=4"></script>
-  <script src="js/features-farmer.js?v=13"></script>
-  <script src="js/features-staff.js?v=1"></script>
-  <script src="js/management-staff.js?v=4"></script>
-  <script src="js/dashboard-admin.js?v=8"></script>
+  <script src="js/dashboard-admin.js?v=13"></script>
+  <script>
+    (function () {
+      function syncAdmLang(l) {
+        l = (l === "kn" || l === "both") ? l : "en";
+        var en = document.getElementById("admLangEn");
+        var kn = document.getElementById("admLangKn");
+        var both = document.getElementById("admLangBoth");
+        if (en) en.classList.toggle("active", l === "en");
+        if (kn) kn.classList.toggle("active", l === "kn");
+        if (both) both.classList.toggle("active", l === "both");
+      }
+      window.setAdminLanguage = function (lang, fromStorage) {
+        var l = (lang === "kn" || lang === "both") ? lang : "en";
+        try { localStorage.setItem("sa_lang", l); } catch (e) {}
+        window.__saLang = l;
+        syncAdmLang(l);
+        if (window.saI18n && typeof window.saI18n.setLang === "function") {
+          window.saI18n.setLang(l, { silent: !!fromStorage });
+        }
+        if (window.saI18n && typeof window.saI18n.refresh === "function") {
+          window.setTimeout(function () { window.saI18n.refresh(); }, 40);
+        }
+      };
+      if (typeof window.setFarmerLanguage !== "function") {
+        window.setFarmerLanguage = window.setAdminLanguage;
+      }
+      var initL = "en";
+      try { initL = localStorage.getItem("sa_lang") || "en"; } catch (e) {}
+      syncAdmLang(initL);
+    })();
+  </script>
   <script src="js/cookie-consent.js?v=1"></script>
   <script src="js/tilt-effects.js?v=1"></script>
   <script src="js/page-transitions.js?v=1"></script>
-  <!-- Floating WhatsApp Support Button -->
-  <a href="https://wa.me/919380448143?text=Hello%20Smart%20Agriculture%20Support%2C%20I%20need%20assistance."
-     class="whatsapp-float" onclick="window.open('https://wa.me/919380448143?text=' + encodeURIComponent('Hello Smart Agriculture Support, I need assistance.'), '_blank'); return false;"
-     target="_blank"
-     rel="noopener noreferrer"
-     aria-label="Contact Smart Agriculture Support on WhatsApp"
-     title="Chat with Agri Support on WhatsApp">
-    <i class="fa-brands fa-whatsapp"></i>
-    <span class="whatsapp-float-text">Need Help? Chat with Us</span>
-  </a>
 </body>
 </html>

@@ -220,7 +220,7 @@
         const host = document.getElementById("mpResults");
         if (host) {
           host.innerHTML = cachedMarketplaceListings.map(marketplaceCard).join("");
-          wireMarketplaceCardEvents(host);
+          if (typeof wireMarketplaceCardEvents === "function") wireMarketplaceCardEvents(host);
         }
       }
       if (typeof window.saI18n === "object" && window.saI18n && typeof window.saI18n.refresh === "function") {
@@ -247,10 +247,10 @@
         statusEl.className = "mp-live-pill " + (isLive ? "live" : "verified");
         statusEl.innerHTML = isLive
           ? '<span class="mp-pulse"></span> ' + esc(mpT("Live AGMARKNET API", "ಲೈವ್ AGMARKNET API"))
-          : '<i class="fa-solid fa-shield-halved"></i> ' + esc(mpT("Verified APMC Snapshot", "ದೃಢೀಕೃತ APMC ದರಗಳು"));
+          : '<i class="fa-solid fa-triangle-exclamation"></i> ' + esc(mpT("Offline Reference (Add API Key)", "ಆಫ್‌ಲೈನ್ ಉಲ್ಲೇಖ (API ಕೀ ಸೇರಿಸಿ)"));
       }
       if (updEl) {
-        updEl.innerHTML = '<i class="fa-regular fa-clock"></i> ' + esc(mpT("Updated: ", "ಅಪ್‌ಡೇಟ್: ")) + esc(mpFmtDateShort(data.last_updated));
+        updEl.innerHTML = '<i class="fa-regular fa-clock"></i> ' + esc(mpT("Arrival: ", "ದಿನಾಂಕ: ")) + esc(data.last_arrival_date || mpFmtDateShort(data.last_updated));
       }
       const notices = [];
       if (data.gokak_notice) notices.push('<div class="mp-notice info"><i class="fa-solid fa-location-dot"></i> ' + esc(data.gokak_notice) + '</div>');
@@ -322,6 +322,7 @@
                 '<div>' +
                   '<small>' + esc(mpT("Modal Price", "ಮಾದರಿ ದರ")) + '</small>' +
                   '<strong>₹' + Number(item.modal_price || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 }) + ' <span>/q</span></strong>' +
+                  '<div style="font-size:0.73rem;color:#334155;font-weight:700">₹' + (Number(item.modal_price || 0) / 100).toFixed(2) + ' / kg</div>' +
                 '</div>' +
                 '<div class="mp-mkt-minmax">' +
                   '<span>' + esc(mpT("Min", "ಕನಿಷ್ಠ")) + ': <b>₹' + Number(item.min_price || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 }) + '</b></span>' +
@@ -434,95 +435,92 @@
     }
 
     window.marketplacePage = function () {
+    const l = mpLang();
     return (
-      '<div id="mpMainView">' +
-        '<!-- 1. Agri Store Welcome Banner -->' +
-        '<div class="ag-hero" style="padding:18px 22px;margin-bottom:16px;background:linear-gradient(135deg, #064E32, #15803d);border-radius:16px;color:#fff;box-shadow:0 6px 18px rgba(6,78,50,0.18);">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">' +
-            '<div style="display:flex;align-items:center;gap:14px;">' +
-              '<div style="width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,0.18);display:grid;place-items:center;font-size:1.45rem;">' +
-                '<i class="fa-solid fa-store"></i>' +
-              '</div>' +
-              '<div>' +
-                '<h1 style="margin:0;font-size:1.35rem;font-weight:800;color:#fff;line-height:1.2;" data-mp-en="Agri Store" data-mp-kn="ಕೃಷಿ ಮಳಿಗೆ">Agri Store</h1>' +
-                '<p style="margin:3px 0 0;font-size:0.84rem;color:rgba(255,255,255,0.92);" data-mp-en="Verified Agricultural Inputs, Seeds, Fertilizers &amp; Equipment" data-mp-kn="ದೃಢೀಕೃತ ಕೃಷಿ ಉತ್ಪನ್ನಗಳು, ಬೀಜಗಳು, ರಸಗೊಬ್ಬರಗಳು ಮತ್ತು ಉಪಕರಣಗಳು">Verified Agricultural Inputs, Seeds, Fertilizers &amp; Equipment</p>' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-              '<div class="ag-fg-lang-toggle" role="group" aria-label="Language toggle">' +
-                '<button type="button" class="ag-fg-lang-btn' + (mpLang() === "en" ? ' active' : '') + '" data-fg-lang="en" onclick="window.setFarmerLanguage(\'en\')">English</button>' +
-                '<span class="ag-fg-lang-sep" aria-hidden="true">/</span>' +
-                '<button type="button" class="ag-fg-lang-btn' + (mpLang() === "kn" ? ' active' : '') + '" data-fg-lang="kn" onclick="window.setFarmerLanguage(\'kn\')">ಕನ್ನಡ</button>' +
-                '<span class="ag-fg-lang-sep" aria-hidden="true">/</span>' +
-                '<button type="button" class="ag-fg-lang-btn' + (mpLang() === "both" ? ' active' : '') + '" data-fg-lang="both" onclick="window.setFarmerLanguage(\'both\')">Both</button>' +
-              '</div>' +
-              '<button type="button" class="ag-hero-btn" id="mpRefreshPricesBtn" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:10px;padding:8px 13px;font-size:0.82rem;font-weight:700;"><i class="fa-solid fa-rotate"></i> <span data-mp-en="Refresh" data-mp-kn="ನವೀಕರಿಸಿ">Refresh</span></button>' +
-              '<button type="button" class="ag-hero-btn" id="mpOrdersBtn" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:10px;padding:8px 13px;font-size:0.82rem;font-weight:700;"><i class="fa-solid fa-box-open"></i> <span data-mp-en="My Orders" data-mp-kn="ನನ್ನ ಆರ್ಡರ್‌ಗಳು">My Orders</span></button>' +
-              '<button type="button" class="ag-hero-btn" id="mpCartBtn" style="background:#ffffff;color:#064E32;border:none;border-radius:10px;padding:8px 16px;font-size:0.84rem;font-weight:800;box-shadow:0 3px 10px rgba(0,0,0,0.12);"><i class="fa-solid fa-cart-shopping"></i> <span data-mp-en="E-Cart" data-mp-kn="ಕಾರ್ಟ್">E-Cart</span> <span id="mpCartBadge" class="ag-cart-count-badge">0</span></button>' +
+      '<div id="mpMainView" class="mp-v3-wrap">' +
+        '<!-- 1. Hero Banner (Emerald -> Teal) -->' +
+        '<section class="mp-v3-hero">' +
+          '<div class="mp-v3-hero-left">' +
+            '<div class="mp-v3-hero-icon"><i class="fa-solid fa-store"></i></div>' +
+            '<div>' +
+              '<h1 data-mp-en="Farmer Marketplace" data-mp-kn="ರೈತರ ಮಾರುಕಟ್ಟೆ">' + esc(mpT("Farmer Marketplace", "ರೈತರ ಮಾರುಕಟ್ಟೆ")) + '</h1>' +
+              '<p data-mp-en="Buy trusted seeds, fertilizers, sprays & farm tools." data-mp-kn="ನಂಬಿಕಸ್ಥ ಬೀಜ, ಗೊಬ್ಬರ, ಸ್ಪ್ರೇ ಮತ್ತು ಕೃಷಿ ಉಪಕರಣಗಳನ್ನು ಸುಲಭವಾಗಿ ಖರೀದಿಸಿ.">' + esc(mpT("Buy trusted seeds, fertilizers, sprays & farm tools.", "ನಂಬಿಕಸ್ಥ ಬೀಜ, ಗೊಬ್ಬರ, ಸ್ಪ್ರೇ ಮತ್ತು ಕೃಷಿ ಉಪಕರಣಗಳನ್ನು ಸುಲಭವಾಗಿ ಖರೀದಿಸಿ.")) + '</p>' +
             '</div>' +
           '</div>' +
-        '</div>' +
-
-        '<!-- Agricultural Products Helpful for Farmers -->' +
-        '<section class="mp-shop-head-banner">' +
-          '<div>' +
-            '<h2><i class="fa-solid fa-bag-shopping"></i> <span data-mp-en="Agricultural Products Helpful for Farmers" data-mp-kn="ರೈತರಿಗೆ ಉಪಯುಕ್ತವಾದ ಕೃಷಿ ಉತ್ಪನ್ನಗಳು">Agricultural Products Helpful for Farmers</span></h2>' +
-            '<p data-mp-en="Shop verified seeds, fertilizers, crop protection, farm equipment, organic inputs &amp; essentials." data-mp-kn="ದೃಢೀಕೃತ ಬೀಜಗಳು, ರಸಗೊಬ್ಬರ, ಬೆಳೆ ರಕ್ಷಣೆ, ಕೃಷಿ ಉಪಕರಣ ಮತ್ತು ಸಾವಯವ ಉತ್ಪನ್ನಗಳನ್ನು ಖರೀದಿಸಿ.">Shop verified seeds, fertilizers, crop protection, farm equipment, organic inputs &amp; essentials.</p>' +
+          '<div class="mp-v3-hero-actions">' +
+            '<div class="ag-fg-lang-toggle" role="group" aria-label="Language toggle">' +
+              '<button type="button" class="ag-fg-lang-btn' + (l === "en" ? ' active' : '') + '" data-fg-lang="en" onclick="window.setFarmerLanguage(\'en\')">English</button>' +
+              '<span class="ag-fg-lang-sep" aria-hidden="true">/</span>' +
+              '<button type="button" class="ag-fg-lang-btn' + (l === "kn" ? ' active' : '') + '" data-fg-lang="kn" onclick="window.setFarmerLanguage(\'kn\')">ಕನ್ನಡ</button>' +
+              '<span class="ag-fg-lang-sep" aria-hidden="true">/</span>' +
+              '<button type="button" class="ag-fg-lang-btn' + (l === "both" ? ' active' : '') + '" data-fg-lang="both" onclick="window.setFarmerLanguage(\'both\')">Both</button>' +
+            '</div>' +
+            '<button type="button" class="mp-v3-hero-btn ghost" id="mpRefreshPricesBtn"><i class="fa-solid fa-rotate"></i> <span data-mp-en="Refresh" data-mp-kn="ನವೀಕರಿಸಿ">' + esc(mpT("Refresh", "ನವೀಕರಿಸಿ")) + '</span></button>' +
+            '<button type="button" class="mp-v3-hero-btn ghost" id="mpOrdersBtn"><i class="fa-solid fa-box-open"></i> <span data-mp-en="My Orders" data-mp-kn="ನನ್ನ ಆರ್ಡರ್‌ಗಳು">' + esc(mpT("My Orders", "ನನ್ನ ಆರ್ಡರ್‌ಗಳು")) + '</span></button>' +
+            '<button type="button" class="mp-v3-hero-btn cart" id="mpCartBtn"><i class="fa-solid fa-cart-shopping"></i> <span data-mp-en="Cart" data-mp-kn="ಕಾರ್ಟ್">' + esc(mpT("Cart", "ಕಾರ್ಟ್")) + '</span> <span id="mpCartBadge" class="ag-cart-count-badge">0</span></button>' +
           '</div>' +
         '</section>' +
 
-        '<!-- Plantix-Style Farming Calculators Bar -->' +
-        '<div class="plantix-tools-bar">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px;">' +
-            '<div style="display:flex;align-items:center;gap:8px;">' +
-              '<span style="background:#e8f5e9;color:#1b5e20;padding:4px 8px;border-radius:6px;font-size:0.75rem;font-weight:800;text-transform:uppercase;"><i class="fa-solid fa-calculator"></i> Farm Calculators</span>' +
-              '<span style="font-size:0.88rem;font-weight:700;color:#1b3d22;" data-mp-en="Easy Calculators for Farmers" data-mp-kn="ರೈತರಿಗಾಗಿ ಸುಲಭ ಕ್ಯಾಲ್ಕುಲೇಟರ್‌ಗಳು">' + esc(mpT("Easy Calculators for Farmers", "ರೈತರಿಗಾಗಿ ಸುಲಭ ಕ್ಯಾಲ್ಕುಲೇಟರ್‌ಗಳು")) + '</span>' +
+        '<!-- 2. Easy Farm Calculators (Purple / Indigo) -->' +
+        '<section class="mp-v3-section mp-v3-tools-sec">' +
+          '<div class="mp-v3-sec-head">' +
+            '<span class="mp-v3-sec-icon purple"><i class="fa-solid fa-calculator"></i></span>' +
+            '<div>' +
+              '<h2 data-mp-en="Easy Farm Calculators" data-mp-kn="ಸುಲಭ ಕೃಷಿ ಕ್ಯಾಲ್ಕುಲೇಟರ್‌ಗಳು">' + esc(mpT("Easy Farm Calculators", "ಸುಲಭ ಕೃಷಿ ಕ್ಯಾಲ್ಕುಲೇಟರ್‌ಗಳು")) + '</h2>' +
+              '<p data-mp-en="Tap a tool to find the right bags, spray mix, or seeds." data-mp-kn="ಸರಿಯಾದ ಗೊಬ್ಬರ ಚೀಲ, ಸ್ಪ್ರೇ ಮಿಶ್ರಣ ಅಥವಾ ಬೀಜ ಪ್ರಮಾಣ ತಿಳಿಯಿರಿ.">' + esc(mpT("Tap a tool to find the right bags, spray mix, or seeds.", "ಸರಿಯಾದ ಗೊಬ್ಬರ ಚೀಲ, ಸ್ಪ್ರೇ ಮಿಶ್ರಣ ಅಥವಾ ಬೀಜ ಪ್ರಮಾಣ ತಿಳಿಯಿರಿ.")) + '</p>' +
             '</div>' +
           '</div>' +
-          '<div class="plantix-tools-grid">' +
-            '<div class="plantix-tool-card fert" onclick="window.openFertilizerCalculatorModal()">' +
-              '<div style="width:42px;height:42px;border-radius:10px;background:#ecfdf5;color:#059669;display:grid;place-items:center;font-size:1.25rem;flex-shrink:0;"><i class="fa-solid fa-flask-vial"></i></div>' +
-              '<div style="flex:1;min-width:0;"><b style="display:block;font-size:0.88rem;color:#064e3b;">Fertilizer Calculator</b><small style="color:#047857;font-size:0.74rem;">Urea, DAP, Potash bags</small></div>' +
-              '<i class="fa-solid fa-chevron-right" style="color:#10b981;font-size:0.82rem;"></i>' +
-            '</div>' +
-            '<div class="plantix-tool-card pest" onclick="window.openPesticideCalculatorModal()">' +
-              '<div style="width:42px;height:42px;border-radius:10px;background:#f0f9ff;color:#0284c7;display:grid;place-items:center;font-size:1.25rem;flex-shrink:0;"><i class="fa-solid fa-spray-can-sparkles"></i></div>' +
-              '<div style="flex:1;min-width:0;"><b style="display:block;font-size:0.88rem;color:#0c4a6e;">Pesticide Calculator</b><small style="color:#0369a1;font-size:0.74rem;">Spray tanks &amp; dose</small></div>' +
-              '<i class="fa-solid fa-chevron-right" style="color:#38bdf8;font-size:0.82rem;"></i>' +
-            '</div>' +
-            '<div class="plantix-tool-card seed" onclick="window.openFarmingCalculatorModal()">' +
-              '<div style="width:42px;height:42px;border-radius:10px;background:#fffbeb;color:#d97706;display:grid;place-items:center;font-size:1.25rem;flex-shrink:0;"><i class="fa-solid fa-seedling"></i></div>' +
-              '<div style="flex:1;min-width:0;"><b style="display:block;font-size:0.88rem;color:#78350f;">Farming / Seed Calculator</b><small style="color:#b45309;font-size:0.74rem;">Seed rate &amp; spacing</small></div>' +
-              '<i class="fa-solid fa-chevron-right" style="color:#f59e0b;font-size:0.82rem;"></i>' +
-            '</div>' +
+          '<div class="mp-v3-tools-grid">' +
+            '<button type="button" class="mp-v3-tool-card green" onclick="window.openFertilizerCalculatorModal()">' +
+              '<span class="mp-v3-tool-ico"><i class="fa-solid fa-flask-vial"></i></span>' +
+              '<span class="mp-v3-tool-txt"><b data-mp-en="Fertilizer Bags" data-mp-kn="ಗೊಬ್ಬರ ಚೀಲ ಲೆಕ್ಕ">' + esc(mpT("Fertilizer Bags", "ಗೊಬ್ಬರ ಚೀಲ ಲೆಕ್ಕ")) + '</b><small data-mp-en="Urea, DAP & Potash count" data-mp-kn="ಯೂರಿಯಾ, DAP, ಪೊಟ್ಯಾಶ್ ಪ್ರಮಾಣ">' + esc(mpT("Urea, DAP & Potash count", "ಯೂರಿಯಾ, DAP, ಪೊಟ್ಯಾಶ್ ಪ್ರಮಾಣ")) + '</small></span>' +
+              '<i class="fa-solid fa-chevron-right mp-v3-tool-arr"></i>' +
+            '</button>' +
+            '<button type="button" class="mp-v3-tool-card blue" onclick="window.openPesticideCalculatorModal()">' +
+              '<span class="mp-v3-tool-ico"><i class="fa-solid fa-spray-can-sparkles"></i></span>' +
+              '<span class="mp-v3-tool-txt"><b data-mp-en="Spray Dose" data-mp-kn="ಸ್ಪ್ರೇ ಪ್ರಮಾಣ ಲೆಕ್ಕ">' + esc(mpT("Spray Dose", "ಸ್ಪ್ರೇ ಪ್ರಮಾಣ ಲೆಕ್ಕ")) + '</b><small data-mp-en="How many tanks to mix" data-mp-kn="ಎಷ್ಟು ಪಂಪ್‌ಗೆ ಎಷ್ಟು ಔಷಧಿ">' + esc(mpT("How many tanks to mix", "ಎಷ್ಟು ಪಂಪ್‌ಗೆ ಎಷ್ಟು ಔಷಧಿ")) + '</small></span>' +
+              '<i class="fa-solid fa-chevron-right mp-v3-tool-arr"></i>' +
+            '</button>' +
+            '<button type="button" class="mp-v3-tool-card amber" onclick="window.openFarmingCalculatorModal()">' +
+              '<span class="mp-v3-tool-ico"><i class="fa-solid fa-seedling"></i></span>' +
+              '<span class="mp-v3-tool-txt"><b data-mp-en="Seed Count" data-mp-kn="ಬೀಜ ಪ್ರಮಾಣ ಲೆಕ್ಕ">' + esc(mpT("Seed Count", "ಬೀಜ ಪ್ರಮಾಣ ಲೆಕ್ಕ")) + '</b><small data-mp-en="Seed needed for your land" data-mp-kn="ನಿಮ್ಮ ಜಮೀನಿಗೆ ಬೇಕಾದ ಬೀಜ">' + esc(mpT("Seed needed for your land", "ನಿಮ್ಮ ಜಮೀನಿಗೆ ಬೇಕಾದ ಬೀಜ")) + '</small></span>' +
+              '<i class="fa-solid fa-chevron-right mp-v3-tool-arr"></i>' +
+            '</button>' +
           '</div>' +
-        '</div>' +
+        '</section>' +
 
-        '<!-- 6. Product Categories -->' +
-        '<div style="margin-bottom:14px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px;">' +
-            '<span style="font-size:0.92rem;font-weight:800;color:#064E32;"><i class="fa-solid fa-layer-group"></i> <span data-mp-en="Product Categories" data-mp-kn="ಉತ್ಪನ್ನ ವಿಭಾಗಗಳು">Product Categories</span></span>' +
+        '<!-- 3. Shop by Category (Teal) -->' +
+        '<section class="mp-v3-section mp-v3-cats-sec">' +
+          '<div class="mp-v3-sec-head">' +
+            '<span class="mp-v3-sec-icon teal"><i class="fa-solid fa-layer-group"></i></span>' +
+            '<div>' +
+              '<h2 data-mp-en="Shop by Category" data-mp-kn="ವಿಭಾಗದ ಪ್ರಕಾರ ಹುಡುಕಿ">' + esc(mpT("Shop by Category", "ವಿಭಾಗದ ಪ್ರಕಾರ ಹುಡುಕಿ")) + '</h2>' +
+              '<p data-mp-en="Tap any box below to see those items." data-mp-kn="ಬೇಕಾದ ವಸ್ತುಗಳನ್ನು ನೋಡಲು ಕೆಳಗಿನ ಬಾಕ್ಸ್ ಒತ್ತಿರಿ.">' + esc(mpT("Tap any box below to see those items.", "ಬೇಕಾದ ವಸ್ತುಗಳನ್ನು ನೋಡಲು ಕೆಳಗಿನ ಬಾಕ್ಸ್ ಒತ್ತಿರಿ.")) + '</p>' +
+            '</div>' +
           '</div>' +
-          '<div class="ag-category-cards-grid" id="mpCategories" aria-label="Marketplace categories"></div>' +
-        '</div>' +
+          '<div class="ag-category-cards-grid mp-v3-cat-grid" id="mpCategories" aria-label="Marketplace categories"></div>' +
+        '</section>' +
 
-        '<!-- 7. Search and Filter -->' +
-        '<section class="ag-panel ag-filter-panel" style="margin-top:12px;">' +
-          '<div class="ag-filter-top">' +
-            '<label class="ag-search">' +
+        '<!-- 4. Search & Filters (Sky Blue, collapsed by default) -->' +
+        '<section class="mp-v3-section mp-v3-filter-sec ag-filter-panel">' +
+          '<div class="mp-v3-filter-top">' +
+            '<label class="mp-v3-search">' +
               '<i class="fa-solid fa-magnifying-glass"></i>' +
-              '<input id="mpSearch" placeholder="Search seeds, fertilizers, pesticides, equipment..." autocomplete="off">' +
+              '<input id="mpSearch" placeholder="Search seeds, urea, spray, tools..." autocomplete="off">' +
               '<button type="button" class="ag-search-clear" id="mpSearchClear" style="display:none;" title="Clear search"><i class="fa-solid fa-xmark"></i></button>' +
             '</label>' +
-            '<button id="mpReset" class="fd-btn ghost sm" type="button"><i class="fa-solid fa-rotate-left"></i> <span data-mp-en="Reset filters" data-mp-kn="ಫಿಲ್ಟರ್ ಮರುಹೊಂದಿಸಿ">Reset filters</span></button>' +
+            '<button id="mpReset" class="mp-v3-reset-btn" type="button"><i class="fa-solid fa-rotate-left"></i> <span data-mp-en="Clear" data-mp-kn="ತೆರವುಗೊಳಿಸಿ">' + esc(mpT("Clear", "ತೆರವುಗೊಳಿಸಿ")) + '</span></button>' +
           '</div>' +
 
-          '<details class="ag-advanced" open>' +
-            '<summary><i class="fa-solid fa-sliders"></i> <span data-mp-en="Filter by Specific Crop, Category, District & Price" data-mp-kn="ಬೆಳೆ, ವಿಭಾಗ, ಜಿಲ್ಲೆ ಮತ್ತು ದರದ ಪ್ರಕಾರ ಫಿಲ್ಟರ್ ಮಾಡಿ">Filter by Specific Crop, Category, District &amp; Price</span></summary>' +
-            '<div class="ag-filter-grid" style="grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px;">' +
-              '<label><span data-mp-en="Specific Crop" data-mp-kn="ನಿರ್ದಿಷ್ಟ ಬೆಳೆ">Specific Crop</span>' +
+          '<details class="ag-advanced mp-v3-more-filters">' +
+            '<summary>' +
+              '<span class="mp-v3-sum-left"><i class="fa-solid fa-sliders"></i> <span data-mp-en="More Filters (Crop, District, Price)" data-mp-kn="ಹೆಚ್ಚಿನ ಫಿಲ್ಟರ್‌ಗಳು (ಬೆಳೆ, ಜಿಲ್ಲೆ, ದರ)">' + esc(mpT("More Filters (Crop, District, Price)", "ಹೆಚ್ಚಿನ ಫಿಲ್ಟರ್‌ಗಳು (ಬೆಳೆ, ಜಿಲ್ಲೆ, ದರ)")) + '</span></span>' +
+              '<span id="mpActiveFilterBadge" class="mp-v3-filter-pill"></span>' +
+            '</summary>' +
+            '<div class="mp-v3-filter-grid">' +
+              '<label><span data-mp-en="Crop" data-mp-kn="ಬೆಳೆ">' + esc(mpT("Crop", "ಬೆಳೆ")) + '</span>' +
                 '<select id="mpCrop" class="ag-input">' +
-                  '<option value="">All Crops (ಎಲ್ಲಾ ಬೆಳೆಗಳು)</option>' +
+                  '<option value="">All Crops</option>' +
                   '<option value="Paddy">Paddy / Rice (ಭತ್ತ)</option>' +
                   '<option value="Sugarcane">Sugarcane (ಕಬ್ಬು)</option>' +
                   '<option value="Cotton">Cotton (ಹತ್ತಿ)</option>' +
@@ -538,33 +536,36 @@
                   '<option value="Turmeric">Turmeric (ಅರಿಶಿಣ)</option>' +
                 '</select>' +
               '</label>' +
-              '<label><span data-mp-en="Category" data-mp-kn="ವಿಭಾಗ">Category</span><select id="mpProductType" class="ag-input"><option value="">All Categories</option></select></label>' +
-              '<label><span data-mp-en="District" data-mp-kn="ಜಿಲ್ಲೆ">District</span><select id="mpDistrict" class="ag-input"><option value="">All Districts</option></select></label>' +
-              '<label><span data-mp-en="State" data-mp-kn="ರಾಜ್ಯ">State</span><select id="mpState" class="ag-input"><option value="">All States</option></select></label>' +
-              '<label><span data-mp-en="Maximum Price (₹)" data-mp-kn="ಗರಿಷ್ಠ ದರ (₹)">Maximum Price (₹)</span><input id="mpMaxPrice" class="ag-input" inputmode="decimal" type="number" min="0" placeholder="Max ₹"></label>' +
-              '<label><span data-mp-en="Sort By" data-mp-kn="ವಿಂಗಡಣೆ">Sort By</span><select id="mpSort" class="ag-input"><option value="newest">Newest Listings</option><option value="price_asc">Lowest Price First</option><option value="price_desc">Highest Price First</option><option value="rating">Top Rated Sellers</option></select></label>' +
+              '<label><span data-mp-en="Category" data-mp-kn="ವಿಭಾಗ">' + esc(mpT("Category", "ವಿಭಾಗ")) + '</span><select id="mpProductType" class="ag-input"><option value="">All Categories</option></select></label>' +
+              '<label><span data-mp-en="District" data-mp-kn="ಜಿಲ್ಲೆ">' + esc(mpT("District", "ಜಿಲ್ಲೆ")) + '</span><select id="mpDistrict" class="ag-input"><option value="">All Districts</option></select></label>' +
+              '<label><span data-mp-en="State" data-mp-kn="ರಾಜ್ಯ">' + esc(mpT("State", "ರಾಜ್ಯ")) + '</span><select id="mpState" class="ag-input"><option value="">All States</option></select></label>' +
+              '<label><span data-mp-en="Max Price (₹)" data-mp-kn="ಗರಿಷ್ಠ ದರ (₹)">' + esc(mpT("Max Price (₹)", "ಗರಿಷ್ಠ ದರ (₹)")) + '</span><input id="mpMaxPrice" class="ag-input" inputmode="decimal" type="number" min="0" placeholder="e.g. 1500"></label>' +
+              '<label><span data-mp-en="Sort By" data-mp-kn="ವಿಂಗಡಣೆ">' + esc(mpT("Sort By", "ವಿಂಗಡಣೆ")) + '</span><select id="mpSort" class="ag-input"><option value="newest">Newest First</option><option value="price_asc">Low Price First</option><option value="price_desc">High Price First</option><option value="rating">Top Rated Shops</option></select></label>' +
             '</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid #e2ece3;flex-wrap:wrap;gap:8px;">' +
-              '<label class="ag-check" style="margin:0;"><input id="mpVerified" type="checkbox"> <i class="fa-solid fa-certificate" style="color:#0e6b27;"></i> <span data-mp-en="Verified sellers only" data-mp-kn="ದೃಢೀಕೃತ ಮಾರಾಟಗಾರರು ಮಾತ್ರ">Verified sellers only</span></label>' +
-              '<span id="mpActiveFilterBadge" style="font-size:0.75rem;color:#556c5c;"></span>' +
+            '<div class="mp-v3-filter-foot">' +
+              '<label class="ag-check mp-v3-check"><input id="mpVerified" type="checkbox"> <i class="fa-solid fa-circle-check"></i> <span data-mp-en="Verified shops only" data-mp-kn="ದೃಢೀಕೃತ ಅಂಗಡಿಗಳು ಮಾತ್ರ">' + esc(mpT("Verified shops only", "ದೃಢೀಕೃತ ಅಂಗಡಿಗಳು ಮಾತ್ರ")) + '</span></label>' +
             '</div>' +
           '</details>' +
         '</section>' +
 
-        '<!-- 8 & 9. Available Marketplace Listings -->' +
-        '<section class="ag-list-head">' +
-          '<div>' +
-            '<h2 data-mp-en="Available Marketplace Listings" data-mp-kn="ಲಭ್ಯವಿರುವ ಕೃಷಿ ಉತ್ಪನ್ನಗಳು">Available Marketplace Listings</h2>' +
-            '<p id="mpMatch">Loading published marketplace listings from database…</p>' +
+        '<!-- 5. Farm Products Grid (Leaf Green) -->' +
+        '<section class="mp-v3-list-sec">' +
+          '<div class="mp-v3-list-head">' +
+            '<div class="mp-v3-sec-head">' +
+              '<span class="mp-v3-sec-icon green"><i class="fa-solid fa-basket-shopping"></i></span>' +
+              '<div>' +
+                '<h2 data-mp-en="Farm Products" data-mp-kn="ಕೃಷಿ ಉತ್ಪನ್ನಗಳು">' + esc(mpT("Farm Products", "ಕೃಷಿ ಉತ್ಪನ್ನಗಳು")) + '</h2>' +
+                '<p id="mpMatch">' + esc(mpT("Loading products…", "ಉತ್ಪನ್ನಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…")) + '</p>' +
+              '</div>' +
+            '</div>' +
+            '<span class="mp-v3-trust-chip"><i class="fa-solid fa-shield-halved"></i> <span data-mp-en="Trusted Shops" data-mp-kn="ನಂಬಿಕಸ್ಥ ಅಂಗಡಿಗಳು">' + esc(mpT("Trusted Shops", "ನಂಬಿಕಸ್ಥ ಅಂಗಡಿಗಳು")) + '</span></span>' +
           '</div>' +
-          '<span class="ag-neutral"><i class="fa-solid fa-shield-halved"></i> <span data-mp-en="Verified Farm Inputs & Equipment" data-mp-kn="ದೃಢೀಕೃತ ಕೃಷಿ ಉತ್ಪನ್ನಗಳು">Verified Farm Inputs &amp; Equipment</span></span>' +
+          '<div id="mpResults" class="mp-v3-grid">' +
+            emptyStateHtml("Loading farm products", "Please wait a moment...", "fa-spinner fa-spin") +
+          '</div>' +
         '</section>' +
 
-        '<div id="mpResults" class="ag-card-grid">' +
-          emptyStateHtml("Loading marketplace listings", "Connecting to database records...", "fa-spinner fa-spin") +
-        '</div>' +
-
-        '<!-- Nearby Verified Suppliers Directory -->' +
+        '<!-- 6. Trusted Shops Near You (Warm Amber / Orange) -->' +
         '<div id="mpNearbySellersContainer"></div>' +
       '</div>' +
 
@@ -597,36 +598,35 @@
   function getPriceTypeBadge(priceType) {
     const pt = (priceType || "").toLowerCase();
     if (pt === "statutory_mrp") {
-      return '<span class="ag-price-badge mrp" style="background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;font-weight:800;padding:2px 8px;border-radius:6px;font-size:0.75rem;" title="Govt MRP"><i class="fa-solid fa-shield-halved"></i> ಸರ್ಕಾರಿ ದರ (Govt MRP)</span>';
+      return '<span class="mp-v3-price-pill mrp"><i class="fa-solid fa-shield-halved"></i> ' + esc(mpT("Govt MRP", "ಸರ್ಕಾರಿ ದರ")) + '</span>';
     }
     if (pt === "subsidized_price") {
-      return '<span class="ag-price-badge subsidy" style="background:#e3f2fd;color:#0d47a1;border:1px solid #90caf9;font-weight:800;padding:2px 8px;border-radius:6px;font-size:0.75rem;" title="Subsidized"><i class="fa-solid fa-award"></i> ಸಬ್ಸಿಡಿ ದರ (Subsidized)</span>';
+      return '<span class="mp-v3-price-pill subsidy"><i class="fa-solid fa-award"></i> ' + esc(mpT("Subsidized", "ಸಬ್ಸಿಡಿ ದರ")) + '</span>';
     }
     if (pt === "apmc_benchmark" || pt === "verified_market_rate") {
-      return '<span class="ag-price-badge apmc" style="background:#f3e5f5;color:#4a148c;border:1px solid #ce93d8;font-weight:800;padding:2px 8px;border-radius:6px;font-size:0.75rem;" title="APMC"><i class="fa-solid fa-building-columns"></i> ಮಾರುಕಟ್ಟೆ ದರ (APMC)</span>';
+      return '<span class="mp-v3-price-pill apmc"><i class="fa-solid fa-building-columns"></i> ' + esc(mpT("APMC Rate", "APMC ದರ")) + '</span>';
     }
     if (pt === "fpo_price") {
-      return '<span class="ag-price-badge fpo" style="background:#fff3e0;color:#e65100;border:1px solid #ffb74d;font-weight:800;padding:2px 8px;border-radius:6px;font-size:0.75rem;" title="FPO"><i class="fa-solid fa-users"></i> ರೈತ ಸಂಘದ ದರ (FPO)</span>';
+      return '<span class="mp-v3-price-pill fpo"><i class="fa-solid fa-users"></i> ' + esc(mpT("FPO Rate", "FPO ದರ")) + '</span>';
     }
     if (pt === "seller_price") {
-      return '<span class="ag-price-badge direct" style="background:#f5f5f5;color:#37474f;border:1px solid #cfd8dc;font-weight:700;padding:2px 8px;border-radius:6px;font-size:0.75rem;" title="Seller Price"><i class="fa-solid fa-tag"></i> ಮಾರಾಟಗಾರರ ದರ</span>';
+      return '<span class="mp-v3-price-pill seller"><i class="fa-solid fa-tag"></i> ' + esc(mpT("Shop Price", "ಅಂಗಡಿ ದರ")) + '</span>';
     }
-    return '<span class="ag-price-badge retail" style="background:#f5f5f5;color:#37474f;border:1px solid #cfd8dc;font-weight:700;padding:2px 8px;border-radius:6px;font-size:0.75rem;"><i class="fa-solid fa-tag"></i> ಮಾರುಕಟ್ಟೆ ದರ</span>';
+    return '<span class="mp-v3-price-pill seller"><i class="fa-solid fa-tag"></i> ' + esc(mpT("Market Rate", "ಮಾರುಕಟ್ಟೆ ದರ")) + '</span>';
   }
 
   function getStockChip(availability, qty, unit, stockQty) {
     const avail = (availability || "available").toLowerCase();
     const effectiveStock = (stockQty != null) ? Number(stockQty) : (qty && !isNaN(qty) ? Number(qty) : null);
-    const unitLabel = unit ? esc(unit) : "bags";
+    const unitRaw = unit ? String(unit) : "left";
 
     if (avail === "unavailable" || (effectiveStock != null && effectiveStock <= 0)) {
-      return '<span class="ag-stock out-of-stock" style="color:#dc2626;font-weight:800;font-size:0.76rem;"><i class="fa-solid fa-circle-xmark"></i> Out of Stock (ದಾಸ್ತಾನು ಇಲ್ಲ)</span>';
+      return '<span class="mp-v3-stock-pill out"><i class="fa-solid fa-circle-xmark"></i> ' + esc(mpT("Out of Stock", "ಸ್ಟಾಕ್ ಇಲ್ಲ")) + '</span>';
     }
     if (effectiveStock != null && effectiveStock > 0 && effectiveStock < 10) {
-      return '<span class="ag-stock limited" style="color:#b45309;font-weight:800;font-size:0.76rem;"><i class="fa-solid fa-clock" style="color:#d97706;"></i> Only ' + effectiveStock + ' ' + unitLabel + ' available</span>';
+      return '<span class="mp-v3-stock-pill low"><i class="fa-solid fa-clock"></i> ' + esc(mpT("Only " + effectiveStock + " " + unitRaw, effectiveStock + " ಮಾತ್ರ")) + '</span>';
     }
-    const qtyText = effectiveStock != null ? ' (' + effectiveStock + ' ' + unitLabel + ' In Stock)' : (qty ? ' (' + esc(qty) + ' ' + unitLabel + ')' : '');
-    return '<span class="ag-stock in-stock" style="color:#166534;font-weight:800;font-size:0.76rem;"><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Available' + qtyText + '</span>';
+    return '<span class="mp-v3-stock-pill ok"><i class="fa-solid fa-circle-check"></i> ' + esc(mpT("In Stock", "ಲಭ್ಯವಿದೆ")) + '</span>';
   }
 
   function formatListingPrice(item) {
@@ -824,43 +824,40 @@
 
   function marketplaceCard(item) {
     const visual = getMarketplaceProductVisual(item);
-    const pkgText = item.package_size || item.price_unit || item.unit || "Standard Pack";
+    const pkgText = item.package_size || item.price_unit || item.unit || "";
     const brandText = item.brand ? esc(item.brand) : "";
-    const sellerShort = esc(textOr(item.seller_name, "Authorized Seller"));
-    const locText = esc([item.district, item.state].filter(Boolean).join(", ") || textOr(item.location_name, "Karnataka"));
-    const descShort = esc((item.description || "").length > 96 ? item.description.slice(0, 96) + "…" : (item.description || ""));
+    const metaParts = [pkgText ? esc(pkgText) : "", brandText].filter(Boolean);
+    const sellerShort = esc(textOr(item.seller_name, "Authorized Shop"));
+    const locShort = esc(item.district || textOr(item.location_name, item.state || "Karnataka"));
     const isOutOfStock = item.availability === "unavailable" || (item.stock_quantity != null && Number(item.stock_quantity) <= 0);
     const stockChip = getStockChip(item.availability, item.quantity, item.unit, item.stock_quantity);
-    const verifiedBadge = item.verified
-      ? '<span class="ag-verified"><i class="fa-solid fa-circle-check"></i> ' + esc(mpT("Verified", "ದೃಢೀಕೃತ")) + '</span>'
+    const verifiedPill = item.verified
+      ? '<span class="mp-v3-ver-pill"><i class="fa-solid fa-circle-check"></i> ' + esc(mpT("Verified", "ದೃಢೀಕೃತ")) + '</span>'
       : '';
 
     return (
-      '<article class="ag-market-card ag-compact-card" data-listing="' + item.id + '" data-listing-open="' + item.id + '">' +
-        visual +
-        '<div class="ag-card-body">' +
-          '<div class="ag-compact-meta">' +
-            '<span class="ag-pkg-pill"><i class="fa-solid fa-box"></i> ' + esc(pkgText) + '</span>' +
-            (brandText ? '<span class="ag-brand-pill"><i class="fa-solid fa-tag"></i> ' + brandText + '</span>' : '') +
-            verifiedBadge +
-          '</div>' +
-          '<h3 class="ag-compact-title">' + esc(textOr(item.title)) + '</h3>' +
-          (descShort ? '<p class="mp-prod-desc">' + descShort + '</p>' : '') +
-          '<div class="ag-compact-price-row">' +
+      '<article class="ag-market-card mp-v3-card" data-listing="' + item.id + '" data-listing-open="' + item.id + '">' +
+        '<div class="mp-v3-media-wrap">' +
+          visual +
+          verifiedPill +
+          stockChip +
+        '</div>' +
+        '<div class="mp-v3-card-body">' +
+          '<h3 class="mp-v3-card-title">' + esc(textOr(item.title)) + '</h3>' +
+          (metaParts.length ? '<div class="mp-v3-card-meta"><i class="fa-solid fa-box"></i> ' + metaParts.join(" · ") + '</div>' : '') +
+          '<div class="mp-v3-price-row">' +
             formatListingPrice(item) +
             getPriceTypeBadge(item.price_type) +
           '</div>' +
-          '<div class="ag-compact-info-row">' +
-            stockChip +
-            '<span class="ag-seller-text" title="' + sellerShort + '"><i class="fa-solid fa-store" style="color:#064E32;"></i> ' + sellerShort + '</span>' +
+          '<div class="mp-v3-shop-line" title="' + sellerShort + ' · ' + locShort + '">' +
+            '<i class="fa-solid fa-store"></i> <span>' + sellerShort + '</span> <span class="mp-v3-dot">•</span> <i class="fa-solid fa-location-dot"></i> <span>' + locShort + '</span>' +
           '</div>' +
-          '<div class="mp-seller-loc"><i class="fa-solid fa-location-dot"></i> ' + locText + '</div>' +
-          '<div class="mp-card-actions">' +
-            '<button class="mp-btn-view" type="button" data-listing-open="' + item.id + '"><i class="fa-solid fa-eye"></i> ' + esc(mpT("Details", "ವಿವರ")) + '</button>' +
+          '<div class="mp-v3-card-actions">' +
+            '<button class="mp-v3-btn-details" type="button" data-listing-open="' + item.id + '"><i class="fa-solid fa-eye"></i> ' + esc(mpT("Details", "ವಿವರ")) + '</button>' +
             (isOutOfStock
-              ? '<button class="fd-btn ag-btn-cart sm disabled" type="button" disabled>' + esc(mpT("Out of Stock", "ಸ್ಟಾಕ್ ಇಲ್ಲ")) + '</button>'
-              : '<button class="mp-btn-cart" type="button" data-listing-id="' + item.id + '" data-listing-addcart="' + item.id + '" onclick="event.stopPropagation();window.addMarketplaceItemToCart(' + item.id + ', this)"><i class="fa-solid fa-cart-plus"></i> ' + esc(mpT("Add to Cart", "ಕಾರ್ಟ್")) + '</button>' +
-                '<button class="mp-btn-buy" type="button" data-listing-id="' + item.id + '" data-listing-buy="' + item.id + '" onclick="event.stopPropagation();window.openCheckoutView({ listing_id: ' + item.id + ', quantity: 1 })"><i class="fa-solid fa-bag-shopping"></i> ' + esc(mpT("Buy Now", "ಖರೀದಿಸಿ")) + '</button>'
+              ? '<button class="mp-v3-btn-out" type="button" disabled>' + esc(mpT("Out of Stock", "ಸ್ಟಾಕ್ ಇಲ್ಲ")) + '</button>'
+              : '<button class="mp-v3-btn-cart" type="button" data-listing-id="' + item.id + '" data-listing-addcart="' + item.id + '" onclick="event.stopPropagation();window.addMarketplaceItemToCart(' + item.id + ', this)"><i class="fa-solid fa-cart-plus"></i> ' + esc(mpT("Add", "ಸೇರಿಸಿ")) + '</button>' +
+                '<button class="mp-v3-btn-buy" type="button" data-listing-id="' + item.id + '" data-listing-buy="' + item.id + '" onclick="event.stopPropagation();window.openCheckoutView({ listing_id: ' + item.id + ', quantity: 1 })"><i class="fa-solid fa-bag-shopping"></i> ' + esc(mpT("Buy", "ಖರೀದಿ")) + '</button>'
             ) +
           '</div>' +
         '</div>' +
@@ -893,27 +890,54 @@
     if (verifiedCountEl) verifiedCountEl.textContent = data.verified_total != null ? data.verified_total : data.total;
     if (matchedEl) {
       matchedEl.textContent = data.total === 0
-        ? "The marketplace database is currently empty. Verified listings will appear here when published."
-        : "Showing " + data.matched + " of " + data.total + " active listings from the verified database.";
+        ? mpT("No products added yet. Check back soon.", "ಸದ್ಯಕ್ಕೆ ಯಾವುದೇ ಉತ್ಪನ್ನಗಳಿಲ್ಲ. ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿವೆ.")
+        : mpT("Showing " + data.matched + " of " + data.total + " products", data.total + " ರಲ್ಲಿ " + data.matched + " ಉತ್ಪನ್ನಗಳು");
     }
 
-    // Dynamic Category Cards Grid
+    const activeFilterBadge = document.getElementById("mpActiveFilterBadge");
+    if (activeFilterBadge) {
+      const activeCount = [s.crop, s.product_type, s.district, s.state, s.max_price, s.verified ? "1" : "", (s.sort && s.sort !== "newest") ? s.sort : ""].filter(Boolean).length;
+      activeFilterBadge.textContent = activeCount > 0 ? activeCount + " active" : "";
+      activeFilterBadge.style.display = activeCount > 0 ? "inline-flex" : "none";
+    }
+
+    // Dynamic Category Cards Grid (no legacy .ag-cat-card class to avoid !important white-on-white override)
     const catsContainer = document.getElementById("mpCategories");
     if (catsContainer) {
       const activeCat = s.category;
+      const catLabel = (name) => {
+        const key = String(name || "").toLowerCase().trim();
+        const kn = MP_CAT_KN[key] || name;
+        return mpT(name, kn);
+      };
+      const getCategoryTone = (name) => {
+        const k = String(name || "").toLowerCase();
+        if (k.includes("bio-pesticide") || k.includes("protect") || k.includes("pest")) return "tone-rose";
+        if (k.includes("bio-fertiliz")) return "tone-teal";
+        if (k.includes("organic")) return "tone-emerald";
+        if (k.includes("fertiliz")) return "tone-green";
+        if (k.includes("seed")) return "tone-lime";
+        if (k.includes("tool") || k.includes("equip")) return "tone-indigo";
+        if (k.includes("machin")) return "tone-orange";
+        if (k.includes("irrigat")) return "tone-sky";
+        if (k.includes("soil")) return "tone-amber";
+        if (k.includes("produce") || k.includes("crop")) return "tone-gold";
+        return "tone-all";
+      };
       let catHtml =
-        '<div class="ag-cat-card' + (!activeCat ? ' active' : '') + '" data-mp-category="">' +
-          '<i class="fa-solid fa-boxes-stacked"></i>' +
-          '<span class="ag-cat-title">All Products</span>' +
-          '<span class="ag-cat-count">' + data.total + '</span>' +
-        '</div>';
+        '<button type="button" class="mp-v3-cat-card tone-all' + (!activeCat ? ' active' : '') + '" data-mp-category="" aria-pressed="' + (!activeCat ? 'true' : 'false') + '">' +
+          '<span class="mp-v3-cat-ico"><i class="fa-solid fa-boxes-stacked"></i></span>' +
+          '<span class="mp-v3-cat-title">' + esc(mpT("All Items", "ಎಲ್ಲಾ ವಸ್ತುಗಳು")) + '</span>' +
+          '<span class="mp-v3-cat-count">' + data.total + ' ' + esc(mpT("items", "ವಸ್ತು")) + '</span>' +
+        '</button>';
       (data.categories || []).forEach((c) => {
+        const isActive = activeCat === c.name;
         catHtml +=
-          '<div class="ag-cat-card' + (activeCat === c.name ? ' active' : '') + '" data-mp-category="' + esc(c.name) + '">' +
-            '<i class="fa-solid ' + getCategoryIcon(c.name) + '"></i>' +
-            '<span class="ag-cat-title">' + esc(c.name) + '</span>' +
-            '<span class="ag-cat-count">' + c.count + '</span>' +
-          '</div>';
+          '<button type="button" class="mp-v3-cat-card ' + getCategoryTone(c.name) + (isActive ? ' active' : '') + '" data-mp-category="' + esc(c.name) + '" aria-pressed="' + (isActive ? 'true' : 'false') + '">' +
+            '<span class="mp-v3-cat-ico"><i class="fa-solid ' + getCategoryIcon(c.name) + '"></i></span>' +
+            '<span class="mp-v3-cat-title">' + esc(catLabel(c.name)) + '</span>' +
+            '<span class="mp-v3-cat-count">' + c.count + ' ' + esc(c.count === 1 ? mpT("item", "ವಸ್ತು") : mpT("items", "ವಸ್ತು")) + '</span>' +
+          '</button>';
       });
       catsContainer.innerHTML = catHtml;
       catsContainer.querySelectorAll("[data-mp-category]").forEach((b) => {
@@ -992,46 +1016,50 @@
       });
     } else {
       host.innerHTML = emptyStateHtml(
-        "No verified marketplace listings available",
-        "There are currently no active listings matching your filters. Agriculture Officers and verified suppliers publish listings directly. Check back soon or reset active filters.",
+        mpT("No products found", "ಯಾವುದೇ ಉತ್ಪನ್ನಗಳು ಸಿಗಲಿಲ್ಲ"),
+        mpT("Try another word or clear your filters to see all farm products.", "ಬೇರೆ ಪದದಿಂದ ಹುಡುಕಿ ಅಥವಾ ಎಲ್ಲಾ ಫಿಲ್ಟರ್ ತೆರವುಗೊಳಿಸಿ."),
         "fa-store",
-        '<button type="button" class="fd-btn ghost sm" onclick="window.resetMarketplaceFilters()"><i class="fa-solid fa-rotate-left"></i> Reset all filters</button>'
+        '<button type="button" class="mp-v3-reset-btn" onclick="window.resetMarketplaceFilters()"><i class="fa-solid fa-rotate-left"></i> ' + esc(mpT("Show All Products", "ಎಲ್ಲಾ ಉತ್ಪನ್ನಗಳನ್ನು ನೋಡಿ")) + '</button>'
       );
     }
 
-    // Nearby Verified Suppliers Section
+    // Nearby Verified Suppliers Section (Warm Amber / Orange)
     const nearbyContainer = document.getElementById("mpNearbySellersContainer");
-    if (nearbyContainer && data.nearby_sellers && data.nearby_sellers.length > 0) {
-      nearbyContainer.innerHTML =
-        '<section class="ag-nearby-sellers-section">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
-            '<div>' +
-              '<h2 style="font-size:1.15rem;font-weight:800;color:#17371f;margin:0;"><i class="fa-solid fa-location-dot" style="color:#2e7d32;"></i> Nearby Verified Suppliers &amp; Centers</h2>' +
-              '<p style="font-size:0.8rem;color:#556c5c;margin:3px 0 0;">Authorized agricultural suppliers, Raitha Samparka Kendras, and FPOs serving your region.</p>' +
+    if (nearbyContainer) {
+      if (data.nearby_sellers && data.nearby_sellers.length > 0) {
+        nearbyContainer.innerHTML =
+          '<section class="mp-v3-section mp-v3-sellers-sec">' +
+            '<div class="mp-v3-list-head">' +
+              '<div class="mp-v3-sec-head">' +
+                '<span class="mp-v3-sec-icon amber"><i class="fa-solid fa-location-dot"></i></span>' +
+                '<div>' +
+                  '<h2 data-mp-en="Trusted Shops Near You" data-mp-kn="ನಿಮ್ಮ ಹತ್ತಿರದ ನಂಬಿಕಸ್ಥ ಅಂಗಡಿಗಳು">' + esc(mpT("Trusted Shops Near You", "ನಿಮ್ಮ ಹತ್ತಿರದ ನಂಬಿಕಸ್ಥ ಅಂಗಡಿಗಳು")) + '</h2>' +
+                  '<p data-mp-en="Local shops, Raitha Samparka Kendras & FPOs." data-mp-kn="ಸ್ಥಳೀಯ ಅಂಗಡಿಗಳು, ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರಗಳು ಮತ್ತು ರೈತ ಸಂಘಗಳು.">' + esc(mpT("Local shops, Raitha Samparka Kendras & FPOs.", "ಸ್ಥಳೀಯ ಅಂಗಡಿಗಳು, ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರಗಳು ಮತ್ತು ರೈತ ಸಂಘಗಳು.")) + '</p>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
-            '<span class="ag-neutral"><i class="fa-solid fa-shield-halved"></i> Direct Provider Network</span>' +
-          '</div>' +
-          '<div class="ag-nearby-grid">' +
-            data.nearby_sellers.map((s) =>
-              '<div class="ag-seller-card">' +
-                '<div class="ag-seller-header">' +
-                  '<div>' +
-                    '<h4 class="ag-seller-name">' + esc(s.seller_name) + '</h4>' +
-                    '<div class="ag-seller-meta">' +
-                      '<span><i class="fa-solid fa-map-pin"></i> ' + esc(s.location_name) + (s.district ? ', ' + esc(s.district) : '') + '</span>' +
+            '<div class="mp-v3-sellers-grid">' +
+              data.nearby_sellers.map((sl) =>
+                '<div class="mp-v3-seller-card">' +
+                  '<div class="mp-v3-seller-top">' +
+                    '<div>' +
+                      '<h4>' + esc(sl.seller_name) + '</h4>' +
+                      '<div class="mp-v3-seller-loc"><i class="fa-solid fa-map-pin"></i> ' + esc(sl.location_name) + (sl.district ? ', ' + esc(sl.district) : '') + '</div>' +
                     '</div>' +
+                    '<span class="mp-v3-dist-pill"><i class="fa-solid fa-route"></i> ' + esc(sl.distance_text || 'Nearby') + '</span>' +
                   '</div>' +
-                  '<span class="ag-dist-chip"><i class="fa-solid fa-route"></i> ' + esc(s.distance_text || 'Nearby') + '</span>' +
-                '</div>' +
-                '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:0.75rem;">' +
-                  '<span><b style="color:#1b6b2b;">' + s.product_count + '</b> Active Products</span>' +
-                  (s.rating ? '<span style="color:#eab308;"><i class="fa-solid fa-star"></i> ' + Number(s.rating).toFixed(1) + '</span>' : '<span style="color:#718075;">Unrated</span>') +
-                  (s.seller_contact ? '<a class="fd-btn ghost sm" href="tel:' + esc(s.seller_contact.replace(/[^0-9+]/g, '')) + '" style="padding:3px 8px;font-size:0.7rem;"><i class="fa-solid fa-phone"></i> Call</a>' : '') +
-                '</div>' +
-              '</div>'
-            ).join("") +
-          '</div>' +
-        '</section>';
+                  '<div class="mp-v3-seller-foot">' +
+                    '<span class="mp-v3-seller-count"><b>' + sl.product_count + '</b> ' + esc(mpT("items", "ವಸ್ತುಗಳು")) + '</span>' +
+                    (sl.rating ? '<span class="mp-v3-seller-rate"><i class="fa-solid fa-star"></i> ' + Number(sl.rating).toFixed(1) + '</span>' : '<span class="mp-v3-seller-rate muted">' + esc(mpT("Verified", "ದೃಢೀಕೃತ")) + '</span>') +
+                    (sl.seller_contact ? '<a class="mp-v3-call-btn" href="tel:' + esc(sl.seller_contact.replace(/[^0-9+]/g, '')) + '"><i class="fa-solid fa-phone"></i> ' + esc(mpT("Call", "ಕರೆ")) + '</a>' : '') +
+                  '</div>' +
+                '</div>'
+              ).join("") +
+            '</div>' +
+          '</section>';
+      } else {
+        nearbyContainer.innerHTML = "";
+      }
     }
   }
 
@@ -1071,9 +1099,9 @@
 
   async function refreshMarketplacePrices() {
     const btn = document.getElementById("mpRefreshPricesBtn");
-    if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Refreshing…';
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + esc(mpT("Updating…", "ನವೀಕರಿಸುತ್ತಿದೆ…"));
     const res = await api("/api/farmer/marketplace/refresh-prices", { method: "POST" });
-    if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Refresh Prices';
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate"></i> <span data-mp-en="Refresh" data-mp-kn="ನವೀಕರಿಸಿ">' + esc(mpT("Refresh", "ನವೀಕರಿಸಿ")) + '</span>';
     if (res.ok) {
       typeof toast === "function" && toast("success", res.data.message || "Prices synchronized against official Government benchmarks.");
       loadMarketplace();
@@ -1360,7 +1388,7 @@
   /* ============================================================
      MARKETPLACE PRODUCT DETAILS VIEW
      ============================================================ */
-  window.__mpdState = { qty: 1, maxQty: 999, thumbIdx: 0, thumbs: [] };
+  window.__mpdState = { qty: 1, maxQty: 999, thumbIdx: 0, thumbs: [], slides: [] };
 
   window.mpdStepQty = function (delta) {
     const st = window.__mpdState;
@@ -1372,13 +1400,53 @@
 
   window.mpdSelectThumb = function (idx) {
     const st = window.__mpdState;
-    if (!st.thumbs || !st.thumbs.length) return;
-    st.thumbIdx = ((idx % st.thumbs.length) + st.thumbs.length) % st.thumbs.length;
+    const slides = st.slides && st.slides.length ? st.slides : [];
+    const total = slides.length || (st.thumbs ? st.thumbs.length : 0);
+    if (!total) return;
+    st.thumbIdx = ((idx % total) + total) % total;
+    const slide = slides[st.thumbIdx];
     const mainImg = document.getElementById("mpdMainImg");
-    if (mainImg) mainImg.src = st.thumbs[st.thumbIdx];
+    if (mainImg) {
+      mainImg.src = slide ? slide.src : st.thumbs[st.thumbIdx];
+      if (slide) mainImg.alt = slide.alt || slide.title || "Product view";
+    }
     document.querySelectorAll(".mpd-thumb").forEach((el, i) => {
-      el.classList.toggle("active", i === st.thumbIdx);
+      const active = i === st.thumbIdx;
+      el.classList.toggle("active", active);
+      el.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    if (!slide) return;
+
+    const chipEl = document.getElementById("mpdSlideChip");
+    if (chipEl) {
+      chipEl.className = "mpd-slide-chip " + (slide.tone || "green");
+      chipEl.innerHTML = '<i class="fa-solid ' + esc(slide.icon || "fa-image") + '"></i> ' + esc(slide.badge || slide.label || "");
+    }
+    const counterEl = document.getElementById("mpdSlideCounter");
+    if (counterEl) counterEl.textContent = (st.thumbIdx + 1) + " / " + total;
+
+    const capEl = document.getElementById("mpdSlideCaption");
+    if (capEl) {
+      capEl.className = "mpd-slide-caption " + (slide.tone || "green");
+      capEl.innerHTML =
+        '<b><i class="fa-solid ' + esc(slide.icon || "fa-image") + '"></i> ' + esc(slide.title || "") + '</b>' +
+        '<span>' + esc(slide.caption || "") + '</span>';
+    }
+
+    const infoTagEl = document.getElementById("mpdInfoSlideTag");
+    if (infoTagEl) {
+      infoTagEl.className = "mpd-info-slide-tag " + (slide.tone || "green");
+      infoTagEl.innerHTML = '<i class="fa-solid ' + esc(slide.icon || "fa-circle-info") + '"></i> ' + esc(slide.infoHeading || slide.title || "");
+    }
+
+    const descEl = document.getElementById("mpdDesc");
+    if (descEl && slide.desc) descEl.textContent = slide.desc;
+
+    const boxEl = document.getElementById("mpdBenchmarkBox");
+    if (boxEl && slide.boxHtml) {
+      boxEl.className = "mpd-benchmark mpd-slide-box " + (slide.tone || "green");
+      boxEl.innerHTML = slide.boxHtml;
+    }
   };
 
   window.mpdStepThumb = function (delta) {
@@ -1449,26 +1517,8 @@
     const detailImgSrc = item.image_url || (item.image_available ? tokenUrl("/api/farmer/marketplace/listings/" + item.id + "/image") : getVerifiedProductPhoto(item));
     const fallbackImg = detailImgSrc || "/images/agrismart-crop.jpg";
 
-    // Build clean gallery thumbnails (primary product photo + related local agri imagery)
-    const thumbPool = [
-      fallbackImg,
-      getVerifiedProductPhoto({ category: item.category, title: item.title }) || fallbackImg,
-      "/images/agrismart-hero.jpg",
-      "/images/agrismart-crop.jpg"
-    ];
-    const thumbs = [];
-    thumbPool.forEach((src) => {
-      if (src && !thumbs.includes(src)) thumbs.push(src);
-    });
-    if (thumbs.length < 4) {
-      ["/images/agristore-hero.jpg", "/images/agrismart-advisory.jpg"].forEach((s) => {
-        if (thumbs.length < 4 && !thumbs.includes(s)) thumbs.push(s);
-      });
-    }
-
     const parsedStock = parseInt(item.stock_quantity != null ? item.stock_quantity : item.quantity, 10);
     const maxQty = (!isNaN(parsedStock) && parsedStock > 0) ? parsedStock : 999;
-    window.__mpdState = { qty: 1, maxQty: maxQty, thumbIdx: 0, thumbs: thumbs };
 
     const isOutOfStock = item.availability === "unavailable" || (item.stock_quantity != null && Number(item.stock_quantity) <= 0);
     const isWishlisted = (() => {
@@ -1479,6 +1529,16 @@
     const priceVal = Number(item.price_min != null ? item.price_min : (item.price_max || 0));
     const priceDisplay = "₹" + priceVal.toLocaleString("en-IN", { maximumFractionDigits: 0 });
     const unitLabel = item.package_size || item.price_unit || item.unit || "Unit";
+    const locSummary = [textOr(item.location_name, ""), item.district || ""].filter(Boolean).join(", ") || "Karnataka";
+    const priceTypeText = (() => {
+      const pt = String(item.price_type || "").toLowerCase();
+      if (pt === "statutory_mrp") return mpT("Govt MRP", "ಸರ್ಕಾರಿ ದರ");
+      if (pt === "subsidized_price") return mpT("Subsidized Rate", "ಸಬ್ಸಿಡಿ ದರ");
+      if (pt === "apmc_benchmark" || pt === "verified_market_rate") return mpT("APMC Market Rate", "APMC ಮಾರುಕಟ್ಟೆ ದರ");
+      if (pt === "fpo_price") return mpT("FPO Rate", "FPO ದರ");
+      if (pt === "seller_price") return mpT("Shop Price", "ಅಂಗಡಿ ದರ");
+      return mpT("Market Rate", "ಮಾರುಕಟ್ಟೆ ದರ");
+    })();
 
     const isFertilizer = (item.category || "").toLowerCase().includes("fertiliz");
     const buyButtonLabel = isFertilizer ? "Buy Fertilizer<br><small>(Direct Checkout)</small>" : "Buy Now<br><small>(Direct Checkout)</small>";
@@ -1490,6 +1550,118 @@
     const stockText = item.quantity
       ? item.quantity + (item.unit ? " " + item.unit : "")
       : (item.stock_quantity != null ? item.stock_quantity + " Units" : "Available on inquiry");
+
+    // Pick 4 distinct images mapped to real, dynamic product-information slides
+    const usedSrcs = new Set([fallbackImg]);
+    const pickImg = (candidates) => {
+      for (const c of candidates) {
+        if (c && !usedSrcs.has(c)) {
+          usedSrcs.add(c);
+          return c;
+        }
+      }
+      return fallbackImg;
+    };
+    const qualityImg = pickImg(["/images/agrismart-hero.jpg", "/images/agrismart-advisory.jpg", "/images/agrismart-fertilizer.jpg"]);
+    const stockImg = pickImg(["/images/agrismart-crop.jpg", "/images/agrismart-fertilizer.jpg", "/images/agrismart-mandi.jpg"]);
+    const shopImg = pickImg(["/images/agristore-hero.jpg", "/images/feature-direct-marketplace.jpg", "/images/agrismart-community.jpg"]);
+
+    const slide1Box =
+      '<div class="mpd-box-line"><i class="fa-solid fa-location-dot"></i> ' +
+      '<span>Price Benchmark Source: <b>' + esc(textOr(item.price_source, "Official Agricultural Register")) + '</b> &bull; Synchronized: ' + esc(fmtDate(item.updated_at || item.created_at)) + '</span></div>' +
+      officialLink;
+
+    const slide2Box =
+      '<div class="mpd-slide-kv">' +
+        '<div><small>' + esc(mpT("Category", "ವಿಭಾಗ")) + '</small><b>' + esc(textOr(item.category, "Farm Input")) + '</b></div>' +
+        '<div><small>' + esc(mpT("Brand / Maker", "ಬ್ರ್ಯಾಂಡ್")) + '</small><b>' + esc(textOr(item.brand, "Direct Producer")) + '</b></div>' +
+        '<div><small>' + esc(mpT("Listing Check", "ಪರಿಶೀಲನೆ")) + '</small><b>' + esc(item.verified ? mpT("Verified Listing", "ದೃಢೀಕೃತ ಪಟ್ಟಿ") : mpT("Catalog Listing", "ಕ್ಯಾಟಲಾಗ್ ಪಟ್ಟಿ")) + '</b></div>' +
+        (item.composition ? '<div><small>' + esc(mpT("Composition", "ಘಟಕಗಳು")) + '</small><b>' + esc(item.composition) + '</b></div>' : '<div><small>' + esc(mpT("Price Rule", "ದರ ನಿಯಮ")) + '</small><b>' + esc(priceTypeText) + '</b></div>') +
+      '</div>';
+
+    const slide3Box =
+      '<div class="mpd-slide-kv">' +
+        '<div><small>' + esc(mpT("Rate", "ದರ")) + '</small><b>' + esc(priceDisplay) + ' / ' + esc(unitLabel) + '</b></div>' +
+        '<div><small>' + esc(mpT("Price Type", "ದರ ವಿಧ")) + '</small><b>' + esc(priceTypeText) + '</b></div>' +
+        '<div><small>' + esc(mpT("Pack Size", "ಪ್ಯಾಕ್ ಗಾತ್ರ")) + '</small><b>' + esc(unitLabel) + '</b></div>' +
+        '<div><small>' + esc(mpT("Current Stock", "ಲಭ್ಯ ದಾಸ್ತಾನು")) + '</small><b>' + esc(isOutOfStock ? mpT("Out of Stock", "ಸ್ಟಾಕ್ ಇಲ್ಲ") : stockText) + '</b></div>' +
+      '</div>';
+
+    const slide4Box =
+      '<div class="mpd-slide-kv">' +
+        '<div><small>' + esc(mpT("Shop / Provider", "ಅಂಗಡಿ / ಪೂರೈಕೆದಾರ")) + '</small><b>' + esc(textOr(item.seller_name, "Authorized Shop")) + '</b></div>' +
+        '<div><small>' + esc(mpT("Provider Type", "ವಿಧ")) + '</small><b>' + esc(textOr(item.seller_type, item.source || "Registered Supplier")) + '</b></div>' +
+        '<div><small>' + esc(mpT("Location", "ಸ್ಥಳ")) + '</small><b>' + esc(locSummary) + '</b></div>' +
+        '<div><small>' + esc(mpT("Rating", "ರೇಟಿಂಗ್")) + '</small><b>' + (item.rating ? ('★ ' + Number(item.rating).toFixed(1) + ' / 5.0') : esc(mpT("Verified Network", "ದೃಢೀಕೃತ ಜಾಲ"))) + '</b></div>' +
+      '</div>' +
+      (/^\+?[0-9]{8,15}$/.test(phone) ? '<a class="mpd-slide-call" href="tel:' + esc(phone) + '"><i class="fa-solid fa-phone"></i> ' + esc(mpT("Call Shop", "ಅಂಗಡಿಗೆ ಕರೆ")) + ' (' + esc(phone) + ')</a>' : '');
+
+    const slides = [
+      {
+        src: fallbackImg,
+        alt: item.title,
+        label: mpT("Photo", "ಚಿತ್ರ"),
+        badge: mpT("Product Photo", "ಉತ್ಪನ್ನ ಚಿತ್ರ"),
+        icon: "fa-box-open",
+        tone: "green",
+        title: mpT("Product Photo & Overview", "ಉತ್ಪನ್ನದ ಚಿತ್ರ ಮತ್ತು ವಿವರ"),
+        caption: item.title + " — " + unitLabel,
+        infoHeading: mpT("Slide 1: Product Overview", "ಸ್ಲೈಡ್ 1: ಉತ್ಪನ್ನದ ವಿವರ"),
+        desc: item.description || mpT("Verified agricultural product ready for direct farmer ordering.", "ರೈತರ ನೇರ ಖರೀದಿಗೆ ದೃಢೀಕೃತ ಕೃಷಿ ಉತ್ಪನ್ನ."),
+        boxHtml: slide1Box
+      },
+      {
+        src: qualityImg,
+        alt: item.title + " — Quality & verification details",
+        label: mpT("Quality", "ಗುಣಮಟ್ಟ"),
+        badge: mpT("Quality Info", "ಗುಣಮಟ್ಟ ವಿವರ"),
+        icon: "fa-shield-halved",
+        tone: "blue",
+        title: mpT("Quality Check & Composition", "ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆ ಮತ್ತು ಘಟಕಗಳು"),
+        caption: (item.brand ? item.brand + " · " : "") + (item.verified ? mpT("Verified listing details", "ದೃಢೀಕೃತ ಪಟ್ಟಿ ವಿವರ") : textOr(item.category, "Agricultural Input")),
+        infoHeading: mpT("Slide 2: Quality & Verification", "ಸ್ಲೈಡ್ 2: ಗುಣಮಟ್ಟ ಮತ್ತು ಪರಿಶೀಲನೆ"),
+        desc: item.composition
+          ? mpT("Composition / Contents: ", "ಘಟಕಗಳು: ") + item.composition + ". " + mpT("Category: ", "ವಿಭಾಗ: ") + textOr(item.category, "Farm Input") + (item.brand ? " • " + mpT("Brand: ", "ಬ್ರ್ಯಾಂಡ್: ") + item.brand : "") + "."
+          : mpT("This ", "ಈ ") + textOr(item.category, "agricultural") + mpT(" listing from ", " ಉತ್ಪನ್ನವು ") + textOr(item.brand, textOr(item.seller_name, "authorized supplier")) + (item.verified ? mpT(" is verified under statutory agricultural quality and pricing checks.", " ಮೂಲಕ ದೃಢೀಕೃತ ಗುಣಮಟ್ಟ ಮತ್ತು ದರ ಪರಿಶೀಲನೆಗೆ ಒಳಪಟ್ಟಿದೆ.") : mpT(" is listed in the marketplace catalog.", " ಮೂಲಕ ಮಾರುಕಟ್ಟೆ ಪಟ್ಟಿಯಲ್ಲಿದೆ.")),
+        boxHtml: slide2Box
+      },
+      {
+        src: stockImg,
+        alt: item.title + " — Pack size, rate and stock",
+        label: mpT("Stock", "ದಾಸ್ತಾನು"),
+        badge: mpT("Pack & Stock", "ಪ್ಯಾಕ್ ಮತ್ತು ದಾಸ್ತಾನು"),
+        icon: "fa-cubes",
+        tone: "amber",
+        title: mpT("Pack Size, Rate & Availability", "ಪ್ಯಾಕ್ ಗಾತ್ರ, ದರ ಮತ್ತು ಲಭ್ಯತೆ"),
+        caption: priceDisplay + " / " + unitLabel + " — " + (isOutOfStock ? mpT("Out of Stock", "ಸ್ಟಾಕ್ ಇಲ್ಲ") : stockText),
+        infoHeading: mpT("Slide 3: Pack Size, Rate & Stock", "ಸ್ಲೈಡ್ 3: ಪ್ಯಾಕ್, ದರ ಮತ್ತು ದಾಸ್ತಾನು"),
+        desc: isOutOfStock
+          ? mpT("Currently out of stock at this supplier. Use Compare to check other verified shops near you.", "ಪ್ರಸ್ತುತ ಈ ಅಂಗಡಿಯಲ್ಲಿ ದಾಸ್ತಾನು ಇಲ್ಲ. ಹತ್ತಿರದ ಬೇರೆ ಅಂಗಡಿಗಳನ್ನು ನೋಡಲು Compare ಒತ್ತಿರಿ.")
+          : mpT("Sold in ", "ಪ್ಯಾಕ್ ಗಾತ್ರ: ") + unitLabel + mpT(" pack at ", ", ದರ: ") + priceDisplay + " (" + priceTypeText + "). " + mpT("Current available stock: ", "ಲಭ್ಯ ದಾಸ್ತಾನು: ") + stockText + ".",
+        boxHtml: slide3Box
+      },
+      {
+        src: shopImg,
+        alt: item.title + " — Authorized shop and contact",
+        label: mpT("Shop", "ಅಂಗಡಿ"),
+        badge: mpT("Shop & Contact", "ಅಂಗಡಿ ಮತ್ತು ಸಂಪರ್ಕ"),
+        icon: "fa-store",
+        tone: "purple",
+        title: mpT("Authorized Shop & Farmer Support", "ಅಂಗಡಿ ಮತ್ತು ರೈತರ ಸಂಪರ್ಕ"),
+        caption: textOr(item.seller_name, "Authorized Shop") + " — " + locSummary,
+        infoHeading: mpT("Slide 4: Seller & Contact Info", "ಸ್ಲೈಡ್ 4: ಮಾರಾಟಗಾರರು ಮತ್ತು ಸಂಪರ್ಕ"),
+        desc: mpT("Supplied by ", "ಪೂರೈಕೆದಾರರು: ") + textOr(item.seller_name, "Authorized Shop") + " (" + textOr(item.seller_type, item.source || "Registered Dealer") + "), " + locSummary + (item.rating ? " • " + mpT("Rating ", "ರೇಟಿಂಗ್ ") + Number(item.rating).toFixed(1) + "/5.0." : "."),
+        boxHtml: slide4Box
+      }
+    ];
+
+    window.__mpdState = {
+      qty: 1,
+      maxQty: maxQty,
+      thumbIdx: 0,
+      thumbs: slides.map((s) => s.src),
+      slides: slides
+    };
 
     // Alternatives section
     let altsHtml = '';
@@ -1540,15 +1712,24 @@
         '<div class="mpd-hero-grid">' +
           '<!-- Left: Gallery + Thumbnails -->' +
           '<div class="mpd-gallery-card">' +
-            '<div class="mpd-main-media">' +
-              '<img id="mpdMainImg" src="' + esc(thumbs[0]) + '" alt="' + esc(item.title) + '" onerror="window.handleMarketplaceImgError(this);">' +
+            '<div class="mpd-media-frame">' +
+              '<div class="mpd-main-media">' +
+                '<img id="mpdMainImg" src="' + esc(slides[0].src) + '" alt="' + esc(slides[0].alt) + '" onerror="window.handleMarketplaceImgError(this);">' +
+              '</div>' +
+              '<span id="mpdSlideChip" class="mpd-slide-chip green"><i class="fa-solid ' + esc(slides[0].icon) + '"></i> ' + esc(slides[0].badge) + '</span>' +
+              '<span id="mpdSlideCounter" class="mpd-slide-counter">1 / ' + slides.length + '</span>' +
+            '</div>' +
+            '<div id="mpdSlideCaption" class="mpd-slide-caption green">' +
+              '<b><i class="fa-solid ' + esc(slides[0].icon) + '"></i> ' + esc(slides[0].title) + '</b>' +
+              '<span>' + esc(slides[0].caption) + '</span>' +
             '</div>' +
             '<div class="mpd-thumb-bar">' +
               '<button type="button" class="mpd-thumb-nav" onclick="window.mpdStepThumb(-1)" aria-label="Previous image"><i class="fa-solid fa-chevron-left"></i></button>' +
               '<div class="mpd-thumb-list">' +
-                thumbs.map((src, i) =>
-                  '<button type="button" class="mpd-thumb' + (i === 0 ? ' active' : '') + '" onclick="window.mpdSelectThumb(' + i + ')" aria-label="View image ' + (i + 1) + '">' +
-                    '<img src="' + esc(src) + '" alt="">' +
+                slides.map((sl, i) =>
+                  '<button type="button" class="mpd-thumb' + (i === 0 ? ' active' : '') + '" onclick="window.mpdSelectThumb(' + i + ')" title="' + esc(sl.title) + '" aria-label="View ' + esc(sl.title) + '" aria-pressed="' + (i === 0 ? 'true' : 'false') + '">' +
+                    '<img src="' + esc(sl.src) + '" alt="">' +
+                    '<span class="mpd-thumb-lbl">' + esc(sl.label) + '</span>' +
                   '</button>'
                 ).join("") +
               '</div>' +
@@ -1565,7 +1746,8 @@
             '</div>' +
 
             '<h1 class="mpd-title">' + esc(item.title) + '</h1>' +
-            '<p class="mpd-desc">' + esc(item.description) + '</p>' +
+            '<div id="mpdInfoSlideTag" class="mpd-info-slide-tag green"><i class="fa-solid ' + esc(slides[0].icon) + '"></i> ' + esc(slides[0].infoHeading) + '</div>' +
+            '<p id="mpdDesc" class="mpd-desc">' + esc(slides[0].desc) + '</p>' +
 
             '<div class="mpd-price-row">' +
               '<div class="mpd-price-left">' +
@@ -1578,10 +1760,8 @@
               '</button>' +
             '</div>' +
 
-            '<div class="mpd-benchmark">' +
-              '<i class="fa-solid fa-location-dot"></i> ' +
-              '<span>Price Benchmark Source: <b>' + esc(textOr(item.price_source, "Official Agricultural Register")) + '</b> &bull; Synchronized: ' + esc(fmtDate(item.updated_at || item.created_at)) + '</span>' +
-              officialLink +
+            '<div id="mpdBenchmarkBox" class="mpd-benchmark mpd-slide-box green">' +
+              slides[0].boxHtml +
             '</div>' +
 
             '<div class="mpd-actions-row">' +
@@ -1992,7 +2172,7 @@
           '<div class="mpco-banner-left">' +
             '<span class="mpco-banner-ic"><i class="fa-solid fa-leaf"></i></span>' +
             '<div>' +
-              '<h2>Agri Store</h2>' +
+              '<h2>Farmer Marketplace</h2>' +
               '<p>Smart Products for Sustainable Agriculture</p>' +
             '</div>' +
           '</div>' +
@@ -2084,7 +2264,7 @@
             '<div class="mpco-trust-strip">' +
               '<span><i class="fa-solid fa-shield-halved"></i> Secure &amp; Trusted Transactions</span>' +
               '<span><i class="fa-solid fa-leaf"></i> Support for Farmers</span>' +
-              '<span><i class="fa-solid fa-handshake"></i> Direct from Agri Store</span>' +
+              '<span><i class="fa-solid fa-handshake"></i> Direct from Farmer Marketplace</span>' +
             '</div>' +
           '</form>' +
         '</div>' +
@@ -2477,7 +2657,7 @@
     ).join("");
 
     const listHtml = filtered.length === 0
-      ? '<div class="mpord-empty"><i class="fa-solid fa-box-open"></i><h3>No orders in this filter</h3><p>Try switching tabs or browse Agri Store products.</p><button type="button" class="mpord-buy-btn" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-store"></i> Browse Agri Store</button></div>'
+      ? '<div class="mpord-empty"><i class="fa-solid fa-box-open"></i><h3>No orders in this filter</h3><p>Try switching tabs or browse Farmer Marketplace products.</p><button type="button" class="mpord-buy-btn" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-store"></i> Browse Farmer Marketplace</button></div>'
       : filtered.map((ord) => {
           const firstItem = (ord.items && ord.items[0]) || null;
           const extraCount = (ord.items || []).length > 1 ? ' +' + ((ord.items || []).length - 1) + ' more' : '';
@@ -2504,7 +2684,7 @@
                 '<div class="mpord-item">' +
                   '<img src="' + esc(mpOrdThumb(firstItem)) + '" alt="" class="mpord-thumb" onerror="window.handleMarketplaceImgError(this);">' +
                   '<div class="mpord-item-info">' +
-                    '<h4>' + esc((firstItem && firstItem.product_title) || "Agri Store Order") + esc(extraCount) + '</h4>' +
+                    '<h4>' + esc((firstItem && firstItem.product_title) || "Farmer Marketplace Order") + esc(extraCount) + '</h4>' +
                     '<div class="mpord-qty-price">Qty: ' + esc(firstItem ? firstItem.quantity : 1) + ' | ₹' + Number(firstItem ? firstItem.subtotal : sub).toLocaleString("en-IN") + '</div>' +
                     (canCancel || isOnlinePending
                       ? '<div class="mpord-quick-links">' +
@@ -2555,8 +2735,8 @@
 
         '<div class="mpco-trust-strip">' +
           '<span><i class="fa-solid fa-shield-halved"></i> Your orders are safe &amp; secure</span>' +
-          '<span><i class="fa-solid fa-leaf"></i> Direct from Agri Store</span>' +
-          '<button type="button" class="mpord-back-link" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-arrow-left"></i> Back to Agri Store</button>' +
+          '<span><i class="fa-solid fa-leaf"></i> Direct from Farmer Marketplace</span>' +
+          '<button type="button" class="mpord-back-link" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-arrow-left"></i> Back to Farmer Marketplace</button>' +
         '</div>' +
       '</div>';
     updateMarketplaceCartBadge();
@@ -2683,7 +2863,7 @@
             '</div>'
           );
         }).join("")
-      : '<div class="mpod-prod-row"><div class="mpod-prod-info"><h3>Agri Store Order</h3></div></div>';
+      : '<div class="mpod-prod-row"><div class="mpod-prod-info"><h3>Farmer Marketplace Order</h3></div></div>';
 
     const statusPillText = isCancelled
       ? "Order Cancelled"
@@ -2829,7 +3009,7 @@
 
           '<div class="mpod-help-strip">' +
             '<button type="button" class="mpod-help-btn" onclick="location.hash=\'community_forum\'"><i class="fa-solid fa-headset"></i> Need Help? <strong>Chat with us</strong> <i class="fa-solid fa-chevron-right"></i></button>' +
-            '<button type="button" class="mpord-back-link" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-store"></i> Back to Agri Store</button>' +
+            '<button type="button" class="mpord-back-link" onclick="window.showMarketplaceMain()"><i class="fa-solid fa-store"></i> Back to Farmer Marketplace</button>' +
           '</div>' +
         '</div>';
       updateMarketplaceCartBadge();
@@ -2984,92 +3164,100 @@
 
     window.cropMatchPage = function () {
     return (
-      '<div data-sa-no-i18n="1">' +
-      '<div class="ag-hero" style="padding:14px 18px;margin-bottom:12px;background:linear-gradient(135deg, #1b5e20, #2e7d32);border-radius:12px;color:#fff;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">' +
-          '<div style="display:flex;align-items:center;gap:10px;">' +
-            '<div style="width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,0.2);display:grid;place-items:center;font-size:1.3rem;">' +
-              '<i class="fa-solid fa-seedling"></i>' +
-            '</div>' +
-            '<div>' +
-              '<h1 style="margin:0;font-size:1.25rem;font-weight:800;color:#fff;line-height:1.2;">' + esc(cmT("Crop Advisor", "ಸೂಕ್ತ ಬೆಳೆ ಶಿಫಾರಸು")) + '</h1>' +
-              '<p style="margin:2px 0 0;font-size:0.8rem;color:rgba(255,255,255,0.92);">' + esc(cmT("Find the best crops for your farm", "ನಿಮ್ಮ ಜಮೀನಿಗೆ ಸೂಕ್ತವಾದ ಬೆಳೆಗಳನ್ನು ಸುಲಭವಾಗಿ ತಿಳಿಯಿರಿ")) + '</p>' +
-            '</div>' +
+      '<div class="cm-v2-root" data-sa-no-i18n="1">' +
+      '<div class="cm-v2-hero">' +
+        '<div class="cm-v2-hero-left">' +
+          '<div class="cm-v2-hero-ic"><i class="fa-solid fa-seedling"></i></div>' +
+          '<div>' +
+            '<h1>' + esc(cmT("Crop Recommendation", "ಬೆಳೆ ಶಿಫಾರಸು")) + '</h1>' +
+            '<p>' + esc(cmT("Pick your place, soil and water — see the best crops to grow.", "ನಿಮ್ಮ ಊರು, ಮಣ್ಣು ಮತ್ತು ನೀರು ಆಯ್ಕೆಮಾಡಿ — ಉತ್ತಮ ಬೆಳೆಗಳನ್ನು ತಿಳಿಯಿರಿ.")) + '</p>' +
           '</div>' +
-          '<span id="cmCoveredCount" style="display:none;">35,000+</span>' +
         '</div>' +
+        '<button type="button" id="cmAutofillBtn" class="cm-v2-hero-btn">' +
+          '<i class="fa-solid fa-wand-magic-sparkles"></i> ' + esc(cmT("Use My Profile", "ನನ್ನ ವಿವರ ತುಂಬಿ")) +
+        '</button>' +
+        '<span id="cmCoveredCount" style="display:none;">35,000+</span>' +
       '</div>' +
 
-      '<div class="ag-two-col">' +
-        '<!-- Field Inputs Form -->' +
-        '<section class="ag-panel" style="padding:16px;">' +
-          '<div class="ag-panel-title" style="margin-bottom:10px;">' +
-            '<i class="fa-solid fa-sliders"></i>' +
+      '<div class="cm-v2-layout">' +
+        '<!-- Left: Simple 3-Step Color-Coded Form -->' +
+        '<section class="cm-v2-form-card">' +
+          '<div class="cm-v2-card-h">' +
+            '<span class="cm-v2-ic teal"><i class="fa-solid fa-sliders"></i></span>' +
             '<div>' +
-              '<h2 style="margin:0;font-size:1.05rem;">' + esc(cmT("Farm Details", "ಜಮೀನಿನ ವಿವರ")) + '</h2>' +
-              '<p style="margin:2px 0 0;font-size:0.78rem;">' + esc(cmT("Select your village, soil type, and water source", "ನಿಮ್ಮ ಊರು, ಮಣ್ಣು ಮತ್ತು ನೀರಿನ ವಿವರ ಆಯ್ಕೆಮಾಡಿ")) + '</p>' +
+              '<h2>' + esc(cmT("Tell Us About Your Farm", "ನಿಮ್ಮ ಜಮೀನಿನ ವಿವರ")) + '</h2>' +
+              '<p>' + esc(cmT("3 easy steps — takes 20 seconds", "3 ಸುಲಭ ಹಂತಗಳು — 20 ಸೆಕೆಂಡ್ ಸಾಕು")) + '</p>' +
             '</div>' +
           '</div>' +
 
-          '<button type="button" id="cmAutofillBtn" class="ag-autofill-btn" style="margin-bottom:12px;padding:8px 12px;font-size:0.8rem;">' +
-            '<i class="fa-solid fa-wand-magic"></i> ' + esc(cmT("Auto-fill From Profile", "ನನ್ನ ವಿವರ ತುಂಬಿ")) +
-          '</button>' +
-
-          '<form id="cmForm" class="ag-form" autocomplete="off">' +
-            '<div class="ag-span2" style="position:relative;">' +
-              '<label>' + esc(cmT("Farm Location", "ಊರು / ಸ್ಥಳ")) + ' *' +
-                '<input id="cmLocation" class="ag-input" required minlength="2" placeholder="' + esc(cmT("Search village, taluk, district...", "ಊರು, ತಾಲೂಕು, ಜಿಲ್ಲೆ ಹುಡುಕಿ...")) + '" autocomplete="off">' +
-              '</label>' +
-              '<div id="cmSuggestions" class="ag-suggestions" style="display:none;"></div>' +
-              '<small id="cmLocationNote" style="display:block;margin-top:4px;font-size:0.72rem;color:#556c5c;"></small>' +
+          '<form id="cmForm" class="cm-v2-steps" autocomplete="off">' +
+            '<!-- Step 1: Location (Sky Blue) -->' +
+            '<div class="cm-v2-step step-blue">' +
+              '<div class="cm-v2-step-h"><span class="cm-v2-step-num">1</span><b>' + esc(cmT("Where is Your Farm?", "ನಿಮ್ಮ ಜಮೀನು ಎಲ್ಲಿದೆ?")) + '</b></div>' +
+              '<div style="position:relative;">' +
+                '<label class="cm-v2-lbl" for="cmLocation">' + esc(cmT("Village, Taluk or District", "ಊರು, ತಾಲೂಕು ಅಥವಾ ಜಿಲ್ಲೆ")) + ' *</label>' +
+                '<input id="cmLocation" class="ag-input cm-v2-input" required minlength="2" placeholder="' + esc(cmT("e.g. Gokak, Belagavi, Mysuru…", "ಉದಾ: ಗೋಕಾಕ, ಬೆಳಗಾವಿ, ಮೈಸೂರು…")) + '" autocomplete="off">' +
+                '<div id="cmSuggestions" class="ag-suggestions" style="display:none;"></div>' +
+                '<small id="cmLocationNote" class="cm-v2-note"></small>' +
+              '</div>' +
             '</div>' +
 
-            '<label>' + esc(cmT("Soil Type", "ಮಣ್ಣಿನ ವಿಧ")) + ' *' +
-              '<select id="cmSoil" class="ag-input" required>' +
-                '<option value="">' + esc(cmT("Loading soil types…", "ಮಣ್ಣಿನ ವಿಧಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…")) + '</option>' +
-              '</select>' +
-            '</label>' +
-
-            '<input id="cmSoilPh" class="ag-input" type="hidden" value="">' +
-
-            '<label>' + esc(cmT("Water Availability", "ನೀರಿನ ಸೌಲಭ್ಯ")) + ' *' +
-              '<select id="cmWater" class="ag-input" required>' +
-                '<option value="">' + esc(cmT("Loading water sources…", "ನೀರಿನ ಮೂಲಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…")) + '</option>' +
-              '</select>' +
-            '</label>' +
-
-            '<label>' + esc(cmT("Cultivation Season", "ಋತು / ಕಾಲ")) + ' *' +
-              '<select id="cmSeason" class="ag-input" required>' +
-                '<option value="">' + esc(cmT("Loading seasons…", "ಋತುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…")) + '</option>' +
-              '</select>' +
-            '</label>' +
-
-            '<label>' + esc(cmT("Crop Duration (Optional)", "ಬೆಳೆ ಅವಧಿ (ಐಚ್ಛಿಕ)")) +
-              '<select id="cmDuration" class="ag-input">' +
-                '<option value="any">' + esc(cmT("All Durations", "ಎಲ್ಲಾ ಅವಧಿಗಳು")) + '</option>' +
-                '<option value="early">' + esc(cmT("Early-Maturing (<90 days)", "ಬೇಗ ಬರುವ ಬೆಳೆ (<90 ದಿನಗಳು)")) + '</option>' +
-                '<option value="short">' + esc(cmT("Short Duration (90–110 days)", "ಅಲ್ಪಾವಧಿ (90–110 ದಿನಗಳು)")) + '</option>' +
-                '<option value="medium">' + esc(cmT("Medium Duration (110–140 days)", "ಮಧ್ಯಮ ಅವಧಿ (110–140 ದಿನಗಳು)")) + '</option>' +
-                '<option value="long">' + esc(cmT("Long Duration (>140 days)", "ದೀರ್ಘಾವಧಿ (>140 ದಿನಗಳು)")) + '</option>' +
-              '</select>' +
-            '</label>' +
-
-            '<div class="ag-span2 ag-form-action" style="margin-top:6px;">' +
-              '<button class="fd-btn primary" type="submit" style="width:100%;padding:10px;font-size:0.92rem;font-weight:700;">' +
-                '<i class="fa-solid fa-magnifying-glass"></i> ' + esc(cmT("Find Best Crops", "ಸೂಕ್ತ ಬೆಳೆ ನೋಡಿ")) +
-              '</button>' +
+            '<!-- Step 2: Soil & Water (Warm Amber) -->' +
+            '<div class="cm-v2-step step-amber">' +
+              '<div class="cm-v2-step-h"><span class="cm-v2-step-num">2</span><b>' + esc(cmT("Soil & Water", "ಮಣ್ಣು ಮತ್ತು ನೀರು")) + '</b></div>' +
+              '<div class="cm-v2-grid2">' +
+                '<label class="cm-v2-lbl">' + esc(cmT("Soil Type", "ಮಣ್ಣಿನ ವಿಧ")) + ' *' +
+                  '<select id="cmSoil" class="ag-input cm-v2-input" required>' +
+                    '<option value="">' + esc(cmT("Choose soil…", "ಮಣ್ಣು ಆಯ್ಕೆಮಾಡಿ…")) + '</option>' +
+                  '</select>' +
+                '</label>' +
+                '<label class="cm-v2-lbl">' + esc(cmT("Water Source", "ನೀರಿನ ಸೌಲಭ್ಯ")) + ' *' +
+                  '<select id="cmWater" class="ag-input cm-v2-input" required>' +
+                    '<option value="">' + esc(cmT("Choose water…", "ನೀರು ಆಯ್ಕೆಮಾಡಿ…")) + '</option>' +
+                  '</select>' +
+                '</label>' +
+              '</div>' +
+              '<input id="cmSoilPh" class="ag-input" type="hidden" value="">' +
             '</div>' +
+
+            '<!-- Step 3: Season & Time (Soft Purple) -->' +
+            '<div class="cm-v2-step step-purple">' +
+              '<div class="cm-v2-step-h"><span class="cm-v2-step-num">3</span><b>' + esc(cmT("Season & Harvest Time", "ಋತು ಮತ್ತು ಕಟಾವು ಅವಧಿ")) + '</b></div>' +
+              '<div class="cm-v2-grid2">' +
+                '<label class="cm-v2-lbl">' + esc(cmT("Season", "ಬೆಳೆ ಋತು")) + ' *' +
+                  '<select id="cmSeason" class="ag-input cm-v2-input" required>' +
+                    '<option value="">' + esc(cmT("Choose season…", "ಋತು ಆಯ್ಕೆಮಾಡಿ…")) + '</option>' +
+                  '</select>' +
+                '</label>' +
+                '<label class="cm-v2-lbl">' + esc(cmT("Crop Time (optional)", "ಬೆಳೆ ಅವಧಿ (ಐಚ್ಛಿಕ)")) +
+                  '<select id="cmDuration" class="ag-input cm-v2-input">' +
+                    '<option value="any">' + esc(cmT("Any time", "ಯಾವುದೇ ಅವಧಿ")) + '</option>' +
+                    '<option value="early">' + esc(cmT("Quick (<90 days)", "ಬೇಗ (<90 ದಿನ)")) + '</option>' +
+                    '<option value="short">' + esc(cmT("Short (90–110 days)", "ಅಲ್ಪ (90–110 ದಿನ)")) + '</option>' +
+                    '<option value="medium">' + esc(cmT("Medium (110–140 days)", "ಮಧ್ಯಮ (110–140 ದಿನ)")) + '</option>' +
+                    '<option value="long">' + esc(cmT("Long (>140 days)", "ದೀರ್ಘ (>140 ದಿನ)")) + '</option>' +
+                  '</select>' +
+                '</label>' +
+              '</div>' +
+            '</div>' +
+
+            '<button class="cm-v2-submit" type="submit">' +
+              '<i class="fa-solid fa-magnifying-glass"></i> ' + esc(cmT("Show Best Crops", "ಸೂಕ್ತ ಬೆಳೆಗಳನ್ನು ತೋರಿಸಿ")) +
+            '</button>' +
           '</form>' +
         '</section>' +
 
-        '<!-- Analysis Results Area -->' +
-        '<section class="ag-panel ag-result-placeholder" id="cmResults" style="padding:16px;">' +
-          '<div class="ag-crop-ready-state" style="padding:24px 16px;text-align:center;">' +
-            '<div class="ag-crop-ready-icon-wrap" style="width:52px;height:52px;margin:0 auto 10px;font-size:1.5rem;">' +
-              '<i class="fa-solid fa-wheat-awn"></i>' +
+        '<!-- Right: Friendly Results Area -->' +
+        '<section class="cm-v2-results-card" id="cmResults">' +
+          '<div class="cm-v2-ready">' +
+            '<div class="cm-v2-ready-ic"><i class="fa-solid fa-wheat-awn"></i></div>' +
+            '<h3>' + esc(cmT("Your Best Crops Will Appear Here", "ನಿಮ್ಮ ಉತ್ತಮ ಬೆಳೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ")) + '</h3>' +
+            '<p>' + esc(cmT("Complete the 3 easy steps on the left and tap \"Show Best Crops\".", "ಎಡಭಾಗದ 3 ಸುಲಭ ಹಂತಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ \"ಸೂಕ್ತ ಬೆಳೆಗಳನ್ನು ತೋರಿಸಿ\" ಒತ್ತಿ.")) + '</p>' +
+            '<div class="cm-v2-ready-pills">' +
+              '<span class="p-blue"><i class="fa-solid fa-location-dot"></i> ' + esc(cmT("1. Your Place", "1. ಊರು")) + '</span>' +
+              '<span class="p-amber"><i class="fa-solid fa-droplet"></i> ' + esc(cmT("2. Soil & Water", "2. ಮಣ್ಣು & ನೀರು")) + '</span>' +
+              '<span class="p-green"><i class="fa-solid fa-seedling"></i> ' + esc(cmT("3. Best Crops", "3. ಉತ್ತಮ ಬೆಳೆ")) + '</span>' +
             '</div>' +
-            '<h3 style="margin:0 0 4px;font-size:1.02rem;color:#1e3a1e;">' + esc(cmT("Ready to Find Crops", "ಬೆಳೆ ಶಿಫಾರಸು ಪಡೆಯಲು ಸಿದ್ಧ")) + '</h3>' +
-            '<p style="margin:0;font-size:0.8rem;color:#556c5c;">' + esc(cmT('Select your village, soil, and water source above and click "Find Best Crops".', 'ಮೇಲಿನ ಫಾರ್ಮ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಊರು, ಮಣ್ಣು ಮತ್ತು ನೀರು ಆಯ್ಕೆಮಾಡಿ "ಸೂಕ್ತ ಬೆಳೆ ನೋಡಿ" ಕ್ಲಿಕ್ ಮಾಡಿ.')) + '</p>' +
           '</div>' +
         '</section>' +
       '</div>' +
@@ -3097,28 +3285,27 @@
     const waterSupply = pickTxt(cond.water_availability, "Selected Water", "ಆಯ್ಕೆಯ ನೀರು");
     const season = pickTxt(cond.cultivation_season, "Selected Season", "ಆಯ್ಕೆಯ ಋತು");
 
-    // Compact Clean Summary Header
+    // Vivid Farm Summary Strip
     const summaryBannerHtml =
-      '<div class="ag-field-summary-card" style="padding:10px 14px;margin-bottom:12px;background:#fbfdfa;border:1px solid #d1e7d4;border-radius:10px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
-          '<div>' +
-            '<h3 style="margin:0;font-size:1.05rem;color:#166534;"><i class="fa-solid fa-location-dot" style="color:#2e7d32;"></i> ' + esc(locationName) + '</h3>' +
-            '<span style="font-size:0.76rem;color:#556c5c;">' + esc(agroZone) + '</span>' +
-          '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<span style="background:#e8f5e9;color:#1b5e20;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:700;"><i class="fa-solid fa-layer-group"></i> ' + esc(soilType) + '</span>' +
-            '<span style="background:#e0f2fe;color:#0369a1;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:700;"><i class="fa-solid fa-droplet"></i> ' + esc(waterSupply) + '</span>' +
-            '<span style="background:#fef3c7;color:#92400e;padding:3px 8px;border-radius:6px;font-size:0.75rem;font-weight:700;"><i class="fa-solid fa-sun"></i> ' + esc(season) + '</span>' +
-          '</div>' +
+      '<div class="cm-v2-summary">' +
+        '<div>' +
+          '<h3><i class="fa-solid fa-location-dot"></i> ' + esc(locationName) + '</h3>' +
+          '<small>' + esc(agroZone) + '</small>' +
+        '</div>' +
+        '<div class="cm-v2-summary-chips">' +
+          '<span class="cm-chip green"><i class="fa-solid fa-layer-group"></i> ' + esc(soilType) + '</span>' +
+          '<span class="cm-chip blue"><i class="fa-solid fa-droplet"></i> ' + esc(waterSupply) + '</span>' +
+          '<span class="cm-chip amber"><i class="fa-solid fa-sun"></i> ' + esc(season) + '</span>' +
         '</div>' +
       '</div>';
 
-    // Crop Cards
+    // Friendly Color-Coded Crop Cards
     const cardsHtml = crops.map((crop) => {
-      const score = crop.suitability_score || 0;
-      const fallbackLabel = score >= 82
-        ? cmT("Highly Suitable", "ಅತ್ಯಂತ ಸೂಕ್ತ")
-        : (score >= 65 ? cmT("Moderately Suitable", "ಮಧ್ಯಮವಾಗಿ ಸೂಕ್ತ") : cmT("Marginally Suitable", "ಕಡಿಮೆ ಸೂಕ್ತ"));
+      const score = Math.max(0, Math.min(100, Number(crop.suitability_score || 0)));
+      const scoreTier = score >= 80 ? "tier-high" : (score >= 65 ? "tier-mid" : "tier-low");
+      const fallbackLabel = score >= 80
+        ? cmT("Best Fit", "ಅತ್ಯುತ್ತಮ")
+        : (score >= 65 ? cmT("Good Fit", "ಉತ್ತಮ") : cmT("Okay Fit", "ಸಾಧಾರಣ"));
       const label = crop.suitability_label ? (l === "en" ? cmCleanEn(crop.suitability_label) : crop.suitability_label) : fallbackLabel;
       const cropName = l === "en" ? cmCleanEn(crop.crop_name || "") : (crop.crop_name || "");
 
@@ -3127,161 +3314,164 @@
       const durationSpec = pickTxt(crop.crop_duration || crop.duration, "Standard", "ಪ್ರಮಾಣಿತ");
       const sowingSpec = pickTxt(crop.sowing_window, "Seasonal", "ಋತುಮಾನಕ್ಕೆ ತಕ್ಕಂತೆ");
 
-      const sourceRaw = (crop.verified_source && crop.verified_source.name) || crop.source_institute || crop.source || "";
-      const sourceName = pickTxt(sourceRaw, "ICAR & Karnataka Agricultural Universities", "ICAR ಮತ್ತು ಕರ್ನಾಟಕ ಕೃಷಿ ವಿಶ್ವವಿದ್ಯಾಲಯಗಳು");
-
       const isCommon = crop.crop_type_category === "commonly_cultivated";
       const catBadgeText = pickTxt(
         crop.crop_type_label,
-        isCommon ? "Common Crop" : "Alternative Crop",
+        isCommon ? "Popular Here" : "Good Option",
         isCommon ? "ಸ್ಥಳೀಯ ಬೆಳೆ" : "ಪರ್ಯಾಯ ಬೆಳೆ"
       );
-      const catBadge = isCommon
-        ? '<span style="background:#e8f5e9;color:#15803d;padding:4px 10px;border-radius:14px;font-size:0.75rem;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><i class="fa-solid fa-medal"></i> ' + esc(catBadgeText) + '</span>'
-        : '<span style="background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:14px;font-size:0.75rem;font-weight:700;display:inline-flex;align-items:center;gap:4px;"><i class="fa-solid fa-arrows-split-up-and-left"></i> ' + esc(catBadgeText) + '</span>';
-
-      const badgeBarHtml =
-        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' +
-          catBadge +
-          '<span style="background:#dcfce7;color:#166534;padding:4px 10px;border-radius:14px;font-size:0.75rem;font-weight:800;border:1px solid #bbf7d0;">' +
-            '⭐ ' + esc(score) + '/100 ' + esc(label) +
-          '</span>' +
-        '</div>';
-
-      const imgHtml =
-        '<div class="ag-crop-card-img-wrap" style="width:100%;height:180px;background:#f8fafc;border-radius:10px;overflow:hidden;margin-bottom:12px;border:1px solid #e2e8f0;">' +
-          '<img src="' + esc(crop.image_url || ('/images/crops/' + crop.crop_key + '.jpg')) + '" alt="' + esc(cropName) + '" class="ag-crop-card-img" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';" />' +
-          '<div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:#e8f5e9;font-size:3.5rem;">' + esc(crop.icon || "🌱") + '</div>' +
-        '</div>';
 
       const whyText = pickTxt(
         crop.why_suitable || crop.match_reasons,
-        "Well suited to your farm soil, water availability, and climate.",
-        "ನಿಮ್ಮ ಜಮೀನಿನ ಮಣ್ಣು, ನೀರಿನ ಲಭ್ಯತೆ ಮತ್ತು ವಾತಾವರಣಕ್ಕೆ ಸೂಕ್ತವಾಗಿದೆ."
+        "Matches your soil, water, and local weather.",
+        "ನಿಮ್ಮ ಮಣ್ಣು, ನೀರು ಮತ್ತು ಹವಾಮಾನಕ್ಕೆ ಹೊಂದಿಕೆಯಾಗುತ್ತದೆ."
       );
 
       return (
-        '<article class="ag-crop-card" style="padding:14px;border-radius:12px;margin-bottom:14px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(0,0,0,0.04);">' +
-          badgeBarHtml +
-          imgHtml +
+        '<article class="cm-v2-crop-card ' + scoreTier + '">' +
+          '<div class="cm-v2-crop-top">' +
+            '<span class="cm-v2-tag ' + (isCommon ? "green" : "amber") + '">' +
+              '<i class="fa-solid ' + (isCommon ? "fa-medal" : "fa-leaf") + '"></i> ' + esc(catBadgeText) +
+            '</span>' +
+            '<span class="cm-v2-score ' + scoreTier + '"><i class="fa-solid fa-star"></i> ' + esc(score) + '/100</span>' +
+          '</div>' +
 
-          '<div class="ag-crop-top" style="margin-bottom:8px;">' +
-            '<span class="ag-crop-icon-badge" style="font-size:1.25rem;background:#f1f8e9;border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">' + esc(crop.icon || "🌱") + '</span>' +
-            '<div style="flex:1;min-width:0;">' +
-              '<h3 style="margin:0;font-size:1.08rem;font-weight:800;color:#0f2913;">' + esc(cropName) + '</h3>' +
-              '<span style="font-size:0.72rem;color:#556c5c;"><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> ' + esc(label) + '</span>' +
+          '<div class="cm-v2-img-wrap">' +
+            '<img src="' + esc(crop.image_url || ('/images/crops/' + crop.crop_key + '.jpg')) + '" alt="' + esc(cropName) + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';" />' +
+            '<div class="cm-v2-img-fb">' + esc(crop.icon || "🌱") + '</div>' +
+          '</div>' +
+
+          '<div class="cm-v2-crop-head">' +
+            '<span class="cm-v2-emoji">' + esc(crop.icon || "🌱") + '</span>' +
+            '<div>' +
+              '<h3>' + esc(cropName) + '</h3>' +
+              '<small>' + esc(label) + '</small>' +
             '</div>' +
           '</div>' +
 
-          '<div class="ag-crop-spec" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:0.78rem;">' +
-            '<span><b><i class="fa-solid fa-droplet" style="color:#2563eb;"></i> ' + esc(cmT("Water", "ನೀರು")) + ':</b> <span style="color:#1e40af;">' + esc(waterSpec) + '</span></span>' +
-            '<span><b><i class="fa-solid fa-sun" style="color:#d97706;"></i> ' + esc(cmT("Season", "ಋತು")) + ':</b> <span style="color:#b45309;">' + esc(seasonSpec) + '</span></span>' +
-            '<span><b><i class="fa-solid fa-stopwatch" style="color:#475569;"></i> ' + esc(cmT("Duration", "ಅವಧಿ")) + ':</b> ' + esc(durationSpec) + '</span>' +
-            '<span><b><i class="fa-solid fa-calendar-check" style="color:#16a34a;"></i> ' + esc(cmT("Sowing", "ಬಿತ್ತನೆ")) + ':</b> <span style="color:#15803d;font-weight:600;">' + esc(sowingSpec) + '</span></span>' +
+          '<div class="cm-v2-meter"><div class="cm-v2-meter-fill ' + scoreTier + '" style="width:' + score + '%"></div></div>' +
+
+          '<div class="cm-v2-stats">' +
+            '<div class="st blue"><i class="fa-solid fa-droplet"></i><small>' + esc(cmT("Water", "ನೀರು")) + '</small><b>' + esc(waterSpec) + '</b></div>' +
+            '<div class="st amber"><i class="fa-solid fa-sun"></i><small>' + esc(cmT("Season", "ಋತು")) + '</small><b>' + esc(seasonSpec) + '</b></div>' +
+            '<div class="st purple"><i class="fa-solid fa-clock"></i><small>' + esc(cmT("Days", "ಅವಧಿ")) + '</small><b>' + esc(durationSpec) + '</b></div>' +
+            '<div class="st green"><i class="fa-solid fa-calendar-check"></i><small>' + esc(cmT("Sow Time", "ಬಿತ್ತನೆ")) + '</small><b>' + esc(sowingSpec) + '</b></div>' +
           '</div>' +
 
-          '<div class="ag-why-box" style="margin:8px 0;padding:8px 10px;font-size:0.78rem;background:#f0fdf4;border-radius:6px;border-left:3px solid #16a34a;">' +
-            '<b><i class="fa-solid fa-check" style="color:#16a34a;"></i> ' + esc(cmT("Why recommended", "ಶಿಫಾರಸಿಗೆ ಕಾರಣ")) + ':</b> ' +
-            esc(whyText) +
+          '<div class="cm-v2-why">' +
+            '<i class="fa-solid fa-circle-check"></i> <span>' + esc(whyText) + '</span>' +
           '</div>' +
 
-          '<div class="ag-source-bar" style="margin:6px 0 10px;font-size:0.72rem;color:#556c5c;display:flex;align-items:center;justify-content:space-between;">' +
-            '<span><i class="fa-solid fa-certificate" style="color:#2e7d32;"></i> <b>' + esc(cmT("Authority", "ಪ್ರಾಧಿಕಾರ")) + ':</b> ' + esc(sourceName) + '</span>' +
-            '<span class="ag-verif-badge" style="font-size:0.68rem;"><i class="fa-solid fa-shield-check"></i> ' + esc(cmT("Verified", "ದೃಢೀಕೃತ")) + '</span>' +
-          '</div>' +
-
-          '<div style="margin-top:10px;">' +
-            '<button class="fd-btn ghost sm" type="button" data-crop-detail="' + esc(crop.crop_key) + '" style="width:100%;padding:8px;font-weight:700;font-size:0.82rem;"><i class="fa-solid fa-book-open"></i> ' + esc(cmT("View Agronomy", "ಸಾಗುವಳಿ ವಿವರ")) + '</button>' +
+          '<div class="cm-v2-card-btns">' +
+            '<button class="cm-v2-btn-grow" type="button" data-crop-detail="' + esc(crop.crop_key) + '">' +
+              '<i class="fa-solid fa-book-open"></i> ' + esc(cmT("How to Grow", "ಬೆಳೆಯುವ ವಿಧಾನ")) +
+            '</button>' +
+            '<button class="cm-v2-btn-plan" type="button" data-crop-plan="' + esc(crop.crop_key) + '">' +
+              '<i class="fa-solid fa-clipboard-check"></i> ' + esc(cmT("Start Plan", "ಯೋಜನೆ ಆರಂಭಿಸಿ")) +
+            '</button>' +
           '</div>' +
         '</article>'
       );
     }).join("");
 
-    // Minimal Intercrop Advisory Tip
+    // Friendly Intercrop Tip Banner (Gold/Amber)
     let intercroppingHtml = "";
     const adv = data.intercropping_advisory;
     if (adv && adv.is_applicable && adv.recommended_intercrops && adv.recommended_intercrops.length > 0) {
       const topIc = adv.recommended_intercrops[0];
       intercroppingHtml =
-        '<div style="margin-top:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 12px;font-size:0.78rem;color:#166534;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-          '<span><i class="fa-solid fa-lightbulb" style="color:#16a34a;"></i> <b>' + esc(cmT("Intercrop Tip", "ಮಿಶ್ರ ಬೆಳೆ ಸಲಹೆ")) + ':</b> ' +
-            esc(pickTxt(topIc.intercrop_name, "", "")) +
-            ' (' + esc(pickTxt(topIc.spacing, "Companion crop", "ಸಹ-ಬೆಳೆ")) + ')</span>' +
-          '<span style="font-weight:700;color:#15803d;background:#dcfce7;padding:2px 8px;border-radius:6px;font-size:0.72rem;"><i class="fa-solid fa-arrow-trend-up"></i> ' +
-            esc(pickTxt(topIc.additional_income, "More Yield", "ಹೆಚ್ಚಿನ ಇಳುವರಿ")) + '</span>' +
+        '<div class="cm-v2-intercrop">' +
+          '<span class="cm-v2-ic amber"><i class="fa-solid fa-lightbulb"></i></span>' +
+          '<div style="flex:1">' +
+            '<b>' + esc(cmT("Extra Income Tip (Mixed Crop)", "ಹೆಚ್ಚುವರಿ ಆದಾಯ ಸಲಹೆ (ಮಿಶ್ರ ಬೆಳೆ)")) + '</b>' +
+            '<p>' + esc(cmT("Grow ", "ಜೊತೆಯಲ್ಲಿ ")) + '<b>' + esc(pickTxt(topIc.intercrop_name, "", "")) + '</b>' +
+              ' (' + esc(pickTxt(topIc.spacing, "side by side", "ಸಹ-ಬೆಳೆ")) + ')' + '</p>' +
+          '</div>' +
+          '<span class="cm-chip green"><i class="fa-solid fa-arrow-trend-up"></i> ' + esc(pickTxt(topIc.additional_income, "More Yield", "ಹೆಚ್ಚು ಇಳುವರಿ")) + '</span>' +
         '</div>';
     }
 
     const matchedLine = l === "kn"
-      ? (crops.length + " ಬೆಳೆಗಳು ನಿಮ್ಮ ಜಮೀನಿನ ಪರಿಸ್ಥಿತಿಗೆ ಹೊಂದಿಕೆಯಾಗಿವೆ")
+      ? (crops.length + " ಉತ್ತಮ ಬೆಳೆಗಳು ಸಿಕ್ಕಿವೆ")
       : (l === "both"
-          ? (crops.length + " crops matched for your farm conditions / " + crops.length + " ಬೆಳೆಗಳು ನಿಮ್ಮ ಜಮೀನಿನ ಪರಿಸ್ಥಿತಿಗೆ ಹೊಂದಿಕೆಯಾಗಿವೆ")
-          : (crops.length + " crops matched for your farm conditions"));
+          ? (crops.length + " crops found / " + crops.length + " ಬೆಳೆಗಳು ಸಿಕ್ಕಿವೆ")
+          : (crops.length + " crops match your farm"));
 
     host.innerHTML =
       summaryBannerHtml +
-      '<div class="ag-panel-title" style="margin:12px 0 8px;">' +
-        '<i class="fa-solid fa-wheat-awn"></i>' +
+      '<div class="cm-v2-results-h">' +
         '<div>' +
-          '<h2 style="font-size:1.05rem;margin:0;">' + esc(cmT("Recommended Crops", "ಸೂಕ್ತ ಬೆಳೆಗಳು")) + '</h2>' +
-          '<p style="font-size:0.76rem;margin:2px 0 0;">' + esc(matchedLine) + '</p>' +
+          '<h2><i class="fa-solid fa-wheat-awn"></i> ' + esc(cmT("Best Crops for You", "ನಿಮಗೆ ಉತ್ತಮ ಬೆಳೆಗಳು")) + '</h2>' +
+          '<small>' + esc(matchedLine) + '</small>' +
         '</div>' +
       '</div>' +
       (cardsHtml
-        ? '<div class="ag-crop-results" style="padding-bottom:90px;">' + cardsHtml + '</div>'
+        ? '<div class="cm-v2-cards-grid">' + cardsHtml + '</div>'
         : emptyStateHtml(
-            cmT("No Compatible Crops Found", "ಸೂಕ್ತ ಬೆಳೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ"),
-            cmT("None of the crops met the scientific suitability criteria for this specific combination. Try adjusting parameters.", "ಈ ಸಂಯೋಜನೆಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಬೆಳೆಗಳು ಕಂಡುಬಂದಿಲ್ಲ. ದಯವಿಟ್ಟು ವಿವರಗಳನ್ನು ಬದಲಾಯಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."),
+            cmT("No Matching Crops", "ಬೆಳೆಗಳು ಸಿಗಲಿಲ್ಲ"),
+            cmT("Try changing soil, water, or season on the left.", "ಎಡಭಾಗದಲ್ಲಿ ಮಣ್ಣು, ನೀರು ಅಥವಾ ಋತು ಬದಲಿಸಿ ನೋಡಿ."),
             "fa-seedling"
           )) +
       intercroppingHtml;
 
-    // Wire View Agronomy button
+    // Wire "Start Plan" handoff to My Advisory Plans (keeps existing __saAdvisoryPrefill contract)
+    host.querySelectorAll("[data-crop-plan]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const crop = crops.find((c) => c.crop_key === btn.dataset.cropPlan);
+        if (!crop) return;
+        const cleanCrop = cmCleanEn(crop.crop_name || "");
+        window.__saAdvisoryPrefill = {
+          crop_name: cleanCrop || crop.crop_name || "",
+          location_name: cond.location_display || loc.name || "",
+          soil_type: cond.soil_type || "",
+          water_supply: cond.water_availability || "",
+        };
+        if (typeof navigate === "function") navigate("advisory");
+        else location.hash = "#advisory";
+      });
+    });
+
+    // Wire "How to Grow" modal (color-coded & plain language)
     host.querySelectorAll("[data-crop-detail]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const cropKey = btn.dataset.cropDetail;
         const crop = crops.find((c) => c.crop_key === cropKey);
         if (!crop) return;
         const cropName = l === "en" ? cmCleanEn(crop.crop_name || "") : (crop.crop_name || "");
-        const suitLbl = pickTxt(crop.suitability_label, "Suitable", "ಸೂಕ್ತ");
-        const sourceRaw = (crop.verified_source && crop.verified_source.name) || crop.source_institute || crop.source || "";
-        const sourceName = pickTxt(sourceRaw, "ICAR & Karnataka Agricultural Universities", "ICAR ಮತ್ತು ಕರ್ನಾಟಕ ಕೃಷಿ ವಿಶ್ವವಿದ್ಯಾಲಯಗಳು");
+        const suitLbl = pickTxt(crop.suitability_label, "Good Fit", "ಉತ್ತಮ");
 
         openModal(
-          cropName + " — " + cmT("Agronomy Guide", "ಸಾಗುವಳಿ ವಿವರ"),
-          '<div class="ag-detail" data-sa-no-i18n="1">' +
-            '<div class="ag-card-meta">' +
-              '<span class="ag-category">' + esc(cropName) + '</span>' +
-              '<span class="ag-verified"><i class="fa-solid fa-certificate"></i> ' + esc(cmT("Verified Package of Practices", "ದೃಢೀಕೃತ ಸಾಗುವಳಿ ಪದ್ಧತಿಗಳು")) + '</span>' +
+          cropName + " — " + cmT("How to Grow", "ಬೆಳೆಯುವ ವಿಧಾನ"),
+          '<div class="cm-v2-modal" data-sa-no-i18n="1">' +
+            '<div class="cm-v2-modal-hero">' +
+              '<span class="cm-v2-emoji lg">' + esc(crop.icon || "🌱") + '</span>' +
+              '<div><h2>' + esc(cropName) + '</h2><span class="cm-chip green">' + esc(suitLbl) + ' · ' + esc(crop.suitability_score || "—") + '/100</span></div>' +
             '</div>' +
-            '<h2>' + esc(cropName) + ' (' + esc(suitLbl) + ')</h2>' +
-            '<p style="font-size:0.86rem;color:#2f4e36;line-height:1.5;">' + esc(pickTxt(crop.why_suitable || crop.match_reasons, "", "")) + '</p>' +
+            '<p class="cm-v2-modal-why">' + esc(pickTxt(crop.why_suitable || crop.match_reasons, "", "")) + '</p>' +
 
-            '<div class="ag-detail-grid" style="margin-top:14px;">' +
-              '<div><b>' + esc(cmT("Optimal Soils", "ಸೂಕ್ತ ಮಣ್ಣು")) + '</b><span>' + esc(pickTxt(crop.compatible_soil || (Array.isArray(crop.soil_compatibility) ? crop.soil_compatibility.join(", ") : ""), "", "")) + '</span></div>' +
-              '<div><b>' + esc(cmT("Water Requirement", "ನೀರಿನ ಅವಶ್ಯಕತೆ")) + '</b><span>' + esc(pickTxt(crop.water_requirement, "", "")) + '</span></div>' +
-              '<div><b>' + esc(cmT("Cropping Season", "ಬೆಳೆ ಋತು")) + '</b><span>' + esc(pickTxt(crop.best_season || (Array.isArray(crop.season) ? crop.season.join(", ") : ""), "", "")) + '</span></div>' +
-              '<div><b>' + esc(cmT("Lifecycle Duration", "ಬೆಳೆ ಅವಧಿ")) + '</b><span>' + esc(pickTxt(crop.crop_duration || crop.duration, "Verified", "ದೃಢೀಕೃತ")) + '</span></div>' +
-              '<div><b>' + esc(cmT("Suitability Index", "ಸೂಕ್ತತೆ ಸೂಚ್ಯಂಕ")) + '</b><span style="font-weight:700;color:#1b5e20;">' + esc(suitLbl) + ' (' + (crop.suitability_score || "—") + ' / 100)</span></div>' +
-              '<div><b>' + esc(cmT("Authority / Institution", "ಪ್ರಾಧಿಕಾರ / ಸಂಸ್ಥೆ")) + '</b><span>' + esc(sourceName) + '</span></div>' +
+            '<div class="cm-v2-modal-grid">' +
+              '<div class="st green"><small>' + esc(cmT("Best Soil", "ಸೂಕ್ತ ಮಣ್ಣು")) + '</small><b>' + esc(pickTxt(crop.compatible_soil || (Array.isArray(crop.soil_compatibility) ? crop.soil_compatibility.join(", ") : ""), "", "")) + '</b></div>' +
+              '<div class="st blue"><small>' + esc(cmT("Water Needed", "ನೀರು")) + '</small><b>' + esc(pickTxt(crop.water_requirement, "", "")) + '</b></div>' +
+              '<div class="st amber"><small>' + esc(cmT("Season", "ಋತು")) + '</small><b>' + esc(pickTxt(crop.best_season || (Array.isArray(crop.season) ? crop.season.join(", ") : ""), "", "")) + '</b></div>' +
+              '<div class="st purple"><small>' + esc(cmT("Harvest Time", "ಅವಧಿ")) + '</small><b>' + esc(pickTxt(crop.crop_duration || crop.duration, "—", "—")) + '</b></div>' +
             '</div>' +
 
             (crop.practical_recommendation
-              ? '<div style="margin-top:14px;background:#f0fdf4;border-left:3px solid #16a34a;padding:10px 12px;border-radius:0 8px 8px 0;">' +
-                  '<b style="color:#14532d;font-size:0.85rem;"><i class="fa-solid fa-seedling"></i> ' + esc(cmT("Agronomic Guidelines & Varieties", "ಸಾಗುವಳಿ ಮಾರ್ಗಸೂಚಿ ಮತ್ತು ತಳಿಗಳು")) + ':</b>' +
-                  '<p style="margin:4px 0 0;font-size:0.8rem;color:#166534;line-height:1.4;">' + esc(pickTxt(crop.practical_recommendation, "", "")) + '</p>' +
+              ? '<div class="cm-v2-modal-box green">' +
+                  '<b><i class="fa-solid fa-seedling"></i> ' + esc(cmT("Growing Tips & Good Seeds", "ಸಾಗುವಳಿ ಸಲಹೆ ಮತ್ತು ತಳಿಗಳು")) + '</b>' +
+                  '<p>' + esc(pickTxt(crop.practical_recommendation, "", "")) + '</p>' +
                 '</div>'
               : '') +
 
             (crop.environmental_considerations
-              ? '<div style="margin-top:10px;background:#fdfbf7;border-left:3px solid #d97706;padding:10px 12px;border-radius:0 8px 8px 0;">' +
-                  '<b style="color:#78350f;font-size:0.85rem;"><i class="fa-solid fa-cloud-sun-rain"></i> ' + esc(cmT("Environmental Factors", "ಹವಾಮಾನ ಮತ್ತು ಪರಿಸರ ಅಂಶಗಳು")) + ':</b>' +
-                  '<p style="margin:4px 0 0;font-size:0.8rem;color:#92400e;line-height:1.4;">' + esc(pickTxt(crop.environmental_considerations, "", "")) + '</p>' +
+              ? '<div class="cm-v2-modal-box amber">' +
+                  '<b><i class="fa-solid fa-cloud-sun-rain"></i> ' + esc(cmT("Weather Tips", "ಹವಾಮಾನ ಸಲಹೆ")) + '</b>' +
+                  '<p>' + esc(pickTxt(crop.environmental_considerations, "", "")) + '</p>' +
                 '</div>'
               : '') +
 
-            '<div style="margin-top:18px;display:flex;justify-content:flex-end;">' +
-              '<button type="button" class="fd-btn primary" onclick="closeModal();"><i class="fa-solid fa-check"></i> ' + esc(cmT("Close", "ಮುಚ್ಚಿ")) + '</button>' +
+            '<div style="margin-top:16px;display:flex;justify-content:flex-end;">' +
+              '<button type="button" class="fd-btn primary" onclick="closeModal();"><i class="fa-solid fa-check"></i> ' + esc(cmT("Got It", "ಸರಿ")) + '</button>' +
             '</div>' +
           '</div>'
         );
@@ -3654,35 +3844,28 @@
 
   function fgDeficiencySectionHtml() {
     const kn = fgIsKn();
-    const rows = FG_DEFICIENCY_GUIDE.map((item) => {
+    const cards = FG_DEFICIENCY_GUIDE.map((item) => {
       const d = kn ? item.kn : item.en;
       return (
-        '<tr>' +
-          '<td><span class="ag-deficiency-badge">' + esc(item.symbol) + '</span><br><small style="font-weight:700;color:#1b5e20;">' + esc(d.nutrient) + '</small></td>' +
-          '<td>' + esc(d.symptoms) + '</td>' +
-          '<td>' + esc(d.dosage) + '</td>' +
-          '<td>' + esc(d.method) + '</td>' +
-        '</tr>'
+        '<article class="fg-def-card" data-sym="' + esc(item.symbol) + '">' +
+          '<div class="fg-def-card-head">' +
+            '<span class="fg-def-sym">' + esc(item.symbol) + '</span>' +
+            '<strong style="font-size:0.95rem;color:#0f172a;">' + esc(d.nutrient) + '</strong>' +
+          '</div>' +
+          '<div class="fg-def-row"><b><i class="fa-solid fa-eye" style="color:#a21caf"></i> ' + fgT("See on Leaves:", "ಎಲೆಗಳ ಮೇಲಿನ ಲಕ್ಷಣ:") + '</b> ' + esc(d.symptoms) + '</div>' +
+          '<div class="fg-def-row"><b><i class="fa-solid fa-prescription-bottle-medical" style="color:#15803d"></i> ' + fgT("What to Give:", "ಎಷ್ಟು ಹಾಕಬೇಕು:") + '</b> ' + esc(d.dosage) + '</div>' +
+          '<div class="fg-def-row"><b><i class="fa-solid fa-hand-holding-droplet" style="color:#0369a1"></i> ' + fgT("How to Apply:", "ಹೇಗೆ ಬಳಸಬೇಕು:") + '</b> ' + esc(d.method) + '</div>' +
+        '</article>'
       );
     }).join("");
     return (
-      '<details class="ag-calculator" style="margin-top:14px;">' +
-        '<summary><i class="fa-solid fa-leaf"></i> ' + fgT("Nutrient Deficiency Symptoms &amp; Corrective Management", "ಪೋಷಕಾಂಶ ಕೊರತೆಯ ಲಕ್ಷಣಗಳು ಮತ್ತು ಪರಿಹಾರ ನಿರ್ವಹಣೆ") + '</summary>' +
-        '<p>' + fgT(
-          "Identify major macro- and micronutrient deficiencies in the field along with recommended corrective fertilizer dosage and application methods.",
-          "ಹೊಲದಲ್ಲಿ ಪ್ರಮುಖ ಮತ್ತು ಸೂಕ್ಷ್ಮ ಪೋಷಕಾಂಶಗಳ ಕೊರತೆಯನ್ನು ಗುರುತಿಸುವ ಲಕ್ಷಣಗಳು, ಶಿಫಾರಿತ ರಸಗೊಬ್ಬರ ಪ್ರಮಾಣ ಮತ್ತು ಬಳಸುವ ವಿಧಾನಗಳು."
+      '<details class="fg-sec-plum" id="fgLeafHelper" open>' +
+        '<summary><i class="fa-solid fa-stethoscope"></i> ' + fgT("Yellow or Weak Leaves? Quick Leaf Problem Helper", "ಎಲೆಗಳು ಹಳದಿ ಅಥವಾ ದುರ್ಬಲವಾಗಿದೆಯೇ? ಸರಳ ಪರಿಹಾರ ಮಾರ್ಗದರ್ಶಿ") + ' <span style="margin-left:auto;font-size:0.75rem;background:#fae8ff;color:#86198f;padding:3px 10px;border-radius:999px;">' + FG_DEFICIENCY_GUIDE.length + ' ' + fgT("Guides", "ಸಲಹೆಗಳು") + '</span></summary>' +
+        '<p style="margin:8px 0 0;font-size:0.86rem;color:#6b21a8;">' + fgT(
+          "Match what your crop leaves look like to see what food is missing and how much to give.",
+          "ನಿಮ್ಮ ಬೆಳೆಯ ಎಲೆಗಳ ಬಣ್ಣ ನೋಡಿ, ಯಾವ ಪೋಷಕಾಂಶ ಕಡಿಮೆ ಇದೆ ಮತ್ತು ಎಷ್ಟು ಹಾಕಬೇಕು ಎಂದು ಸುಲಭವಾಗಿ ತಿಳಿಯಿರಿ."
         ) + '</p>' +
-        '<div class="ag-deficiency-table-wrap">' +
-          '<table class="ag-table" style="font-size:0.78rem;">' +
-            '<thead><tr>' +
-              '<th>' + fgT("Nutrient", "ಪೋಷಕಾಂಶ") + '</th>' +
-              '<th>' + fgT("Deficiency Symptoms", "ಕೊರತೆಯ ಲಕ್ಷಣಗಳು") + '</th>' +
-              '<th>' + fgT("Corrective Dosage", "ಪರಿಹಾರ ಪ್ರಮಾಣ (Dosage)") + '</th>' +
-              '<th>' + fgT("Application Method", "ಬಳಸುವ ವಿಧಾನ") + '</th>' +
-            '</tr></thead>' +
-            '<tbody>' + rows + '</tbody>' +
-          '</table>' +
-        '</div>' +
+        '<div class="fg-def-grid">' + cards + '</div>' +
       '</details>'
     );
   }
@@ -3798,43 +3981,45 @@
       '<div class="ag-hero ag-hero-fertilizer' + knClass + '">' +
         '<div class="ag-hero-main">' +
           '<div class="ag-hero-fert-head-row">' +
-            '<span class="ag-eyebrow"><i class="fa-solid fa-flask-vial"></i> ' + fgT("Two-Step Crop Selection &amp; Nutrient Planner", "ಎರಡು ಹಂತದ ಬೆಳೆ ಆಯ್ಕೆ ಮತ್ತು ಪೋಷಕಾಂಶ ಯೋಜಕ") + '</span>' +
+            '<span class="ag-eyebrow"><i class="fa-solid fa-seedling"></i> ' + fgT("Simple Crop Care &amp; Fertilizer Guide", "ಸರಳ ಬೆಳೆ ಪೋಷಣೆ ಮತ್ತು ರಸಗೊಬ್ಬರ ಮಾರ್ಗದರ್ಶಿ") + '</span>' +
             fgLangToggleHtml(false) +
           '</div>' +
-          '<h1>' + fgT("Fertilizer and Nutrient Management Guide", "ರಸಗೊಬ್ಬರ ಮತ್ತು ಪೋಷಕಾಂಶ ನಿರ್ವಹಣಾ ಮಾರ್ಗದರ್ಶಿ") + '</h1>' +
+          '<h1>' + fgT("Fertilizer &amp; Treatment Guide", "ರಸಗೊಬ್ಬರ ಮತ್ತು ಚಿಕಿತ್ಸಾ ಮಾರ್ಗದರ್ಶಿ") + '</h1>' +
           '<p>' + fgT(
-            "Explore authentic crop cards, select your crop and verified ICAR variety, and generate a location-adapted dated management timeline with official nutrient splits and soil adaptations.",
-            "ದೃಢೀಕೃತ ಬೆಳೆ ಮಾಹಿತಿಯನ್ನು ನೋಡಿ, ನಿಮ್ಮ ಬೆಳೆ ಮತ್ತು ICAR ತಳಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ, ಅಧಿಕೃತ ಪೋಷಕಾಂಶ ಕಂತುಗಳು ಮತ್ತು ಮಣ್ಣಿಗೆ ಹೊಂದಿಕೊಂಡ ದಿನಾಂಕ-ಆಧಾರಿತ ನಿರ್ವಹಣಾ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಪಡೆಯಿರಿ."
+            "Pick your crop, add your farm size and sowing date, and get a simple step-by-step fertilizer &amp; care plan.",
+            "ನಿಮ್ಮ ಬೆಳೆಯನ್ನು ಆರಿಸಿ, ಜಮೀನಿನ ಅಳತೆ ಮತ್ತು ಬಿತ್ತನೆ ದಿನಾಂಕ ನೀಡಿ — ಸುಲಭ ಹಂತ-ಹಂತದ ಗೊಬ್ಬರ ಮತ್ತು ಆರೈಕೆ ವೇಳಾಪಟ್ಟಿ ಪಡೆಯಿರಿ."
           ) + '</p>' +
-          '<div class="ag-hero-meta">' +
-            '<span class="ag-live-pill"><i class="fa-solid fa-calculator"></i> ' + fgT("Stoichiometric Calculations", "ನಿಖರ ರಸಗೊಬ್ಬರ ಲೆಕ್ಕಾಚಾರ") + '</span>' +
-            '<span style="font-size:0.75rem;color:#c9e7cc;"><i class="fa-solid fa-leaf"></i> ' + fgT("Chemical &amp; Organic Soil Health Practices", "ರಾಸಾಯನಿಕ ಮತ್ತು ಸಾವಯವ ಮಣ್ಣಿನ ಆರೋಗ್ಯ ವಿಧಾನಗಳು") + '</span>' +
-            '<span style="font-size:0.75rem;color:#c9e7cc;"><i class="fa-solid fa-calendar-check"></i> ' + fgT("ICAR &amp; IMD Seasonal Timeline", "ICAR ಮತ್ತು IMD ಋತುಮಾನ ವೇಳಾಪಟ್ಟಿ") + '</span>' +
+          '<div class="fg-hero-steps">' +
+            '<span class="fg-hero-step"><span class="fg-hero-step-num">1</span> ' + fgT("Pick Your Crop", "ಬೆಳೆ ಆರಿಸಿ") + '</span>' +
+            '<i class="fa-solid fa-arrow-right fg-hero-arrow"></i>' +
+            '<span class="fg-hero-step"><span class="fg-hero-step-num">2</span> ' + fgT("Enter Farm Details", "ಜಮೀನಿನ ವಿವರ ನೀಡಿ") + '</span>' +
+            '<i class="fa-solid fa-arrow-right fg-hero-arrow"></i>' +
+            '<span class="fg-hero-step"><span class="fg-hero-step-num">3</span> ' + fgT("Get Easy Bag &amp; Date Plan", "ಚೀಲ ಮತ್ತು ದಿನಾಂಕ ಯೋಜನೆ ಪಡೆಯಿರಿ") + '</span>' +
           '</div>' +
         '</div>' +
       '</div>' +
 
-      '<!-- Filter & Search Bar -->' +
+      '<!-- Search & Crop Filter Bar -->' +
       '<section class="ag-panel' + knClass + '" id="fgSearchPanel">' +
         '<div class="ag-filter-top">' +
           '<label class="ag-search">' +
-            '<i class="fa-solid fa-magnifying-glass"></i>' +
+            '<i class="fa-solid fa-magnifying-glass" style="color:#15803d;"></i>' +
             '<input id="fgSearch" placeholder="' + esc(fgT(
-              "Search crop or variety (e.g. Maize, Sugarcane, Co 0238, Samba Mahsuri, TMV 2, Kufri...)",
-              "ಬೆಳೆ ಅಥವಾ ತಳಿ ಹುಡುಕಿ (ಉದಾ: ಮೆಕ್ಕೆಜೋಳ, ಕಬ್ಬು, ಭತ್ತ, ಅರಿಶಿನ, Co 0238, TMV 2...)"
+              "Type your crop name (e.g. Paddy, Maize, Onion, Sugarcane, Tomato…)",
+              "ನಿಮ್ಮ ಬೆಳೆ ಹೆಸರು ಬರೆಯಿರಿ (ಉದಾ: ಭತ್ತ, ಮೆಕ್ಕೆಜೋಳ, ಈರುಳ್ಳಿ, ಕಬ್ಬು, ಟೊಮೇಟೊ…)"
             )) + '" autocomplete="off">' +
             '<button type="button" class="ag-search-clear" id="fgSearchClear" style="display:none;" title="' + esc(fgT("Clear search", "ಹುಡುಕಾಟ ಅಳಿಸಿ")) + '"><i class="fa-solid fa-xmark"></i></button>' +
           '</label>' +
         '</div>' +
         '<div id="fgCategories" class="ag-chips" style="margin-top:12px;"></div>' +
-        '<p id="fgSource" class="ag-source-note" style="margin-top:10px;font-size:0.75rem;color:#5c7064;">' + fgT("Loading crop references…", "ಬೆಳೆ ಮಾಹಿತಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ…") + '</p>' +
+        '<p id="fgSource" class="ag-source-note" style="margin-top:10px;font-size:0.76rem;color:#475569;"></p>' +
       '</section>' +
 
       '<!-- Main Dynamic Container (Switches between Step 1 Catalogue and Step 2 Planner) -->' +
       '<div id="fgMainContainer" class="' + (fgIsKn() ? "ag-fg-kn" : "") + '">' +
         '<div id="fgLoadingInitial" style="padding:40px 20px;text-align:center;">' +
-          '<i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#2e7d32;margin-bottom:12px;"></i>' +
-          '<p style="color:#5c7064;font-size:0.9rem;">' + fgT("Loading verified crop catalogue and genuine images…", "ದೃಢೀಕೃತ ಬೆಳೆ ಪಟ್ಟಿ ಮತ್ತು ಚಿತ್ರಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ…") + '</p>' +
+          '<i class="fa-solid fa-spinner fa-spin" style="font-size:2rem;color:#16a34a;margin-bottom:12px;"></i>' +
+          '<p style="color:#475569;font-size:0.92rem;">' + fgT("Loading crops for you…", "ಬೆಳೆಗಳ ಪಟ್ಟಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ…") + '</p>' +
         '</div>' +
       '</div>'
     );
@@ -3883,9 +4068,9 @@
         );
       }
 
-      // Render variety tag pills
-      const varietyPills = allVars.slice(0, 4).map((v) =>
-        '<button type="button" class="ag-card-var-pill" data-fg-crop="' + esc(crop.key) + '" data-variety-id="' + esc(v.id) + '" title="' + esc(fgT("Plan with variety ", "ಈ ತಳಿಯೊಂದಿಗೆ ಯೋಜಿಸಿ: ") + v.name) + '">' +
+      // Render up to 3 compact variety pills
+      const varietyPills = allVars.slice(0, 3).map((v) =>
+        '<button type="button" class="ag-card-var-pill" data-fg-crop="' + esc(crop.key) + '" data-variety-id="' + esc(v.id) + '" title="' + esc(fgT("Open plan for ", "ಯೋಜನೆ ತೆರೆಯಿರಿ: ") + v.name) + '">' +
           esc(v.name) +
         '</button>'
       ).join("");
@@ -3907,11 +4092,15 @@
       }
 
       const imgPath = crop.image_url || ("/images/crops/" + crop.key + ".jpg");
+      const officerBadge = crop.officer_verified
+        ? '<span style="position:absolute;top:10px;right:10px;background:#059669;color:#fff;font-size:0.68rem;font-weight:900;padding:4px 9px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,0.25);z-index:2;"><i class="fa-solid fa-certificate"></i> Officer Verified</span>'
+        : '';
 
       return (
         '<div class="ag-crop-card" data-crop-card="' + esc(crop.key) + '">' +
           '<div class="ag-crop-card-img-wrap">' +
             '<img src="' + esc(imgPath) + '" alt="' + esc(crop.name) + '" class="ag-crop-card-img" onerror="this.onerror=null;this.src=\'/images/hero-paddy-karnataka.jpg\';">' +
+            officerBadge +
             '<span class="ag-crop-cat-tag"><i class="fa-solid fa-tag"></i> ' + esc(crop.category || fgT("Field Crop", "ಹೊಲದ ಬೆಳೆ")) + '</span>' +
           '</div>' +
           '<div class="ag-crop-card-body">' +
@@ -3919,23 +4108,22 @@
               '<h3>' + esc(crop.name) + '</h3>' +
               '<span class="ag-crop-icon-badge">' + esc(crop.icon || "🌱") + '</span>' +
             '</div>' +
-            '<p class="ag-crop-desc">' + esc(crop.description || fgT("Verified ICAR nutrient reference & management timeline for " + crop.name + ".", crop.name + " ಬೆಳೆಯ ದೃಢೀಕೃತ ICAR ಪೋಷಕಾಂಶ ಮತ್ತು ನಿರ್ವಹಣಾ ಮಾರ್ಗದರ್ಶಿ.")) + '</p>' +
 
-            '<div class="ag-crop-metrics">' +
-              '<span class="ag-crop-metric-item"><i class="fa-solid fa-flask"></i> NPK: <b>' + crop.N + ':' + crop.P + ':' + crop.K + ' ' + esc(crop.unit || "kg/ha") + '</b></span>' +
-              '<span class="ag-crop-metric-item"><i class="fa-solid fa-clock"></i> <b>' + esc(crop.duration || fgT("90-120 days", "90-120 ದಿನಗಳು")) + '</b></span>' +
-              '<span class="ag-crop-metric-item"><i class="fa-solid fa-calendar"></i> ' + fgT("Sowing:", "ಬಿತ್ತನೆ:") + ' <b>' + esc(crop.recommended_sowing || fgT("Kharif / Rabi", "ಮುಂಗಾರು / ಹಿಂಗಾರು")) + '</b></span>' +
+            '<div class="fg-card-quick-stats">' +
+              '<div class="fg-stat-pill food"><small>' + fgT("Food (NPK)", "ಗೊಬ್ಬರ (NPK)") + '</small><b>' + crop.N + ':' + crop.P + ':' + crop.K + '</b></div>' +
+              '<div class="fg-stat-pill days"><small>' + fgT("Duration", "ಅವಧಿ") + '</small><b>' + esc(crop.duration || fgT("90-120 days", "90-120 ದಿನ")) + '</b></div>' +
+              '<div class="fg-stat-pill season" title="' + esc(crop.recommended_sowing || "") + '"><small><i class="fa-regular fa-calendar"></i> ' + fgT("Season", "ಋತು") + '</small><b>' + esc(String(crop.recommended_sowing || fgT("Kharif / Rabi", "ಮುಂಗಾರು/ಹಿಂಗಾರು")).replace(/\s*\([^)]*\)/g, "").trim()) + '</b></div>' +
             '</div>' +
 
             (matchedBoxHtml || (
               '<div class="ag-card-varieties-box">' +
-                '<div class="ag-card-var-title"><i class="fa-solid fa-dna"></i> ' + fgT(vCount + " Verified ICAR Varieties:", vCount + " ದೃಢೀಕೃತ ICAR ತಳಿಗಳು:") + '</div>' +
-                '<div class="ag-card-var-pills">' + varietyPills + (vCount > 4 ? '<span style="font-size:0.68rem;color:#2e7d32;font-weight:700;">+' + (vCount - 4) + ' ' + fgT("more", "ಇನ್ನಷ್ಟು") + '</span>' : '') + '</div>' +
+                '<div class="ag-card-var-title"><i class="fa-solid fa-seedling" style="color:#16a34a"></i> ' + fgT("Popular Seeds (" + vCount + ")", "ಜನಪ್ರಿಯ ತಳಿಗಳು (" + vCount + ")") + '</div>' +
+                '<div class="ag-card-var-pills">' + varietyPills + (vCount > 3 ? '<span style="font-size:0.7rem;color:#15803d;font-weight:800;">+' + (vCount - 3) + '</span>' : '') + '</div>' +
               '</div>'
             )) +
 
-            '<button type="button" class="fd-btn primary ag-card-plan-btn" data-fg-crop="' + esc(crop.key) + '" ' + (matchedVar ? 'data-variety-id="' + esc(matchedVar.id) + '"' : '') + '>' +
-              '<i class="fa-solid fa-calendar-plus"></i> ' + fgT("Plan Crop &amp; Nutrient Schedule", "ಬೆಳೆ ಮತ್ತು ಪೋಷಕಾಂಶ ವೇಳಾಪಟ್ಟಿ ಯೋಜಿಸಿ") +
+            '<button type="button" class="ag-card-plan-btn" data-fg-crop="' + esc(crop.key) + '" ' + (matchedVar ? 'data-variety-id="' + esc(matchedVar.id) + '"' : '') + '>' +
+              fgT("Open Easy Plan", "ಸರಳ ಯೋಜನೆ ತೆರೆಯಿರಿ") + ' <i class="fa-solid fa-arrow-right"></i>' +
             '</button>' +
           '</div>' +
         '</div>'
@@ -3943,10 +4131,10 @@
     }).join("");
 
     host.innerHTML =
-      '<section class="ag-panel">' +
-        '<div class="ag-crop-catalogue-header">' +
-          '<h3><i class="fa-solid fa-layer-group"></i> ' + fgT("Select Crop to Generate Management Plan", "ನಿರ್ವಹಣಾ ಯೋಜನೆ ಪಡೆಯಲು ಬೆಳೆ ಆಯ್ಕೆಮಾಡಿ") + '</h3>' +
-          '<span class="ag-crop-count-pill"><i class="fa-solid fa-check"></i> ' + fgT(crops.length + " Verified Crops Available", crops.length + " ದೃಢೀಕೃತ ಬೆಳೆಗಳು ಲಭ್ಯ") + '</span>' +
+      '<section class="ag-panel" style="background:transparent;border:none;box-shadow:none;padding:0;">' +
+        '<div class="ag-crop-catalogue-header" style="margin-bottom:14px;">' +
+          '<h3 style="margin:0;font-size:1.12rem;font-weight:900;color:#14532d;"><i class="fa-solid fa-spa" style="color:#16a34a;"></i> ' + fgT("Tap a Crop to Start", "ಪ್ರಾರಂಭಿಸಲು ಬೆಳೆಯನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ") + '</h3>' +
+          '<span class="ag-crop-count-pill" style="background:#dcfce7;color:#14532d;border:1px solid #86efac;"><i class="fa-solid fa-check"></i> ' + fgT(crops.length + " Crops", crops.length + " ಬೆಳೆಗಳು") + '</span>' +
         '</div>' +
         '<div class="ag-crop-grid" id="fgCropGrid">' + cardsHtml + '</div>' +
       '</section>';
@@ -3999,7 +4187,7 @@
 
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    const langParam = fgIsKn() ? "?lang=kn" : "";
+    const langParam = fgIsKn() ? "?lang=kn&_t=" + Date.now() : "?_t=" + Date.now();
     const result = await api("/api/farmer/fertilizer/guide/" + encodeURIComponent(key) + langParam);
     if (!result.ok) {
       host.innerHTML =
@@ -4057,7 +4245,7 @@
             '<div class="ag-variety-stat"><b>' + fgT("Plant Spacing", "ಗಿಡದ ಅಂತರ") + '</b><span>' + esc(currentVar.spacing || fgT("Standard row spacing", "ಪ್ರಮಾಣಿತ ಸಾಲು ಅಂತರ")) + '</span></div>' +
           '</div>' +
           '<p style="margin:8px 0 0;font-size:0.76rem;color:#37474f;"><b>' + fgT("Key Agronomic Traits:", "ಪ್ರಮುಖ ಕೃಷಿ ಗುಣಲಕ್ಷಣಗಳು:") + '</b> ' + esc(currentVar.key_traits || "") + '</p>' +
-          (currentVar.recommended_soils ? '<p style="margin:4px 0 0;font-size:0.74rem;color:#2e7d32;"><b>' + fgT("Recommended Soils:", "ಶಿಫಾರಸು ಮಾಡಲಾದ ಮಣ್ಣು:") + '</b> ' + esc(currentVar.recommended_soils.join(", ")) + '</p>' : "") +
+          (currentVar.recommended_soils ? '<p style="margin:4px 0 0;font-size:0.74rem;color:#2e7d32;"><b>' + fgT("Recommended Soils:", "ಶಿಫಾರಸು ಮಾಡಲಾದ ಮಣ್ಣು:") + '</b> ' + esc(Array.isArray(currentVar.recommended_soils) ? currentVar.recommended_soils.join(", ") : currentVar.recommended_soils) + '</p>' : "") +
         '</div>'
       : "";
 
@@ -4088,7 +4276,7 @@
     let recDateStr = (pendingInputs && pendingInputs.date) ? pendingInputs.date : (isTodayInSeason ? todayStr : optimalDateStr);
     let optimalDayMonth = cal.optimal_sowing_day_month || fgFormatDayMonth(optimalDateStr);
 
-    const imgPath = "/images/crops/" + data.crop_key + ".jpg";
+    const imgPath = data.image_url || ("/images/crops/" + data.crop_key + ".jpg");
 
     const stateOptions = [
       "Karnataka", "Maharashtra", "Andhra Pradesh", "Telangana", "Tamil Nadu",
@@ -4130,75 +4318,101 @@
     host.innerHTML =
       '<section class="ag-panel' + (fgIsKn() ? " ag-fg-kn" : "") + '" id="fgStep2Planner">' +
         '<!-- Top Breadcrumb Bar -->' +
-        '<div class="ag-planner-top-bar">' +
-          '<button type="button" class="ag-back-btn" id="fgBackBtn">' +
-            '<i class="fa-solid fa-arrow-left"></i> ' + fgT("Back to Crop Catalogue", "ಬೆಳೆ ಪಟ್ಟಿಗೆ ಹಿಂತಿರುಗಿ") +
+        '<div class="ag-planner-top-bar" style="margin-bottom:14px;">' +
+          '<button type="button" class="ag-back-btn" id="fgBackBtn" style="font-weight:800;">' +
+            '<i class="fa-solid fa-arrow-left"></i> ' + fgT("All Crops", "ಎಲ್ಲಾ ಬೆಳೆಗಳು") +
           '</button>' +
           '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
             fgLangToggleHtml(true) +
-            '<span class="ag-crop-count-pill"><i class="fa-solid fa-certificate"></i> ' + fgT("ICAR &amp; State Package of Practices", "ICAR ಮತ್ತು ರಾಜ್ಯ ಬೇಸಾಯ ಕೈಪಿಡಿ") + '</span>' +
+            '<button type="button" class="fd-btn ghost sm" id="fgToAdvisoryBtn" style="font-weight:700;">' +
+              '<i class="fa-solid fa-clipboard-check"></i> ' + fgT("Save to My Plans", "ನನ್ನ ಯೋಜನೆಗೆ ಸೇರಿಸಿ") +
+            '</button>' +
           '</div>' +
         '</div>' +
 
-        '<!-- Crop Planner Hero -->' +
-        '<div class="ag-planner-hero">' +
-          '<img src="' + esc(imgPath) + '" alt="' + esc(data.crop_name) + '" class="ag-planner-thumb" onerror="this.onerror=null;this.src=\'/images/hero-paddy-karnataka.jpg\';">' +
-          '<div style="flex:1;">' +
-            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-              '<h2 style="margin:0;font-size:1.35rem;font-weight:800;color:#1b5e20;">' + esc(data.crop_name) + ' ' + esc(data.icon || "🌱") + '</h2>' +
-              '<span class="ag-crop-cat-tag" style="position:static;display:inline-block;">' + esc(data.category || fgT("Field Crop", "ಹೊಲದ ಬೆಳೆ")) + '</span>' +
-            '</div>' +
-            '<p style="margin:4px 0 0;font-size:0.8rem;color:#546e7a;">' + fgT("Authoritative Agronomic Source:", "ಅಧಿಕೃತ ಕೃಷಿ ಮಾಹಿತಿ ಮೂಲ:") + ' <b>' + esc(data.source) + '</b></p>' +
-          '</div>' +
-        '</div>' +
+        '<!-- Quick Jump Pills -->' +
+        '<nav class="fg-jump-bar" aria-label="Quick section jump">' +
+          '<a href="javascript:void(0)" class="fg-jump-pill plan" onclick="document.getElementById(\'fgFormSection\')?.scrollIntoView({behavior:\'smooth\'})"><i class="fa-solid fa-calendar-days"></i> ' + fgT("Step-by-Step Schedule", "ಹಂತ-ಹಂತದ ವೇಳಾಪಟ್ಟಿ") + '</a>' +
+          '<a href="javascript:void(0)" class="fg-jump-pill bags" onclick="document.getElementById(\'fgBagsSection\')?.scrollIntoView({behavior:\'smooth\'})"><i class="fa-solid fa-bag-shopping"></i> ' + fgT("Bags to Buy", "ಖರೀದಿಸುವ ಚೀಲಗಳು") + '</a>' +
+          '<a href="javascript:void(0)" class="fg-jump-pill leaf" onclick="document.getElementById(\'fgLeafHelper\')?.scrollIntoView({behavior:\'smooth\'})"><i class="fa-solid fa-stethoscope"></i> ' + fgT("Leaf Problem Helper", "ಎಲೆ ಸಮಸ್ಯೆ ಸಹಾಯಕ") + '</a>' +
+        '</nav>' +
 
-        '<!-- Dynamic Variety Catalogue Explorer -->' +
-        '<div class="ag-variety-selector">' +
-          '<div class="ag-variety-header">' +
-            '<h4><i class="fa-solid fa-dna"></i> ' + fgT("Verified ICAR &amp; State University Varieties (" + varieties.length + ")", "ದೃಢೀಕೃತ ICAR ಮತ್ತು ಕೃಷಿ ವಿವಿ ತಳಿಗಳು (" + varieties.length + ")") + '</h4>' +
-            '<span style="font-size:0.72rem;color:#556c5c;"><i class="fa-solid fa-circle-check"></i> ' + fgT("Scientifically catalogued", "ವೈಜ್ಞಾನಿಕವಾಗಿ ಪಟ್ಟಿ ಮಾಡಲಾಗಿದೆ") + '</span>' +
-          '</div>' +
-          '<div class="ag-variety-pills" id="fgVarietyPills">' + varietyPillsHtml + '</div>' +
-          '<div id="fgVarietyDetails">' + varietyCardHtml + '</div>' +
-        '</div>' +
-
-        '<div class="ag-npk">' +
-          '<div><b>' + esc(req.N) + '</b><span>' + fgT("Nitrogen (N)", "ಸಾರಜನಕ (N)") + '<br><small>' + esc(req.unit || "kg/ha") + '</small></span></div>' +
-          '<div><b>' + esc(req.P) + '</b><span>' + fgT("Phosphorus (P₂O₅)", "ರಂಜಕ (P₂O₅)") + '<br><small>' + esc(req.unit || "kg/ha") + '</small></span></div>' +
-          '<div><b>' + esc(req.K) + '</b><span>' + fgT("Potassium (K₂O)", "ಪೊಟ್ಯಾಸಿಯಮ್ (K₂O)") + '<br><small>' + esc(req.unit || "kg/ha") + '</small></span></div>' +
-        '</div>' +
-
-        '<!-- Interactive Management Timeline Generator Form -->' +
-        '<div class="ag-timeline-box">' +
-          '<div class="ag-timeline-box-head">' +
-            '<h3><i class="fa-solid fa-calendar-days"></i> ' + fgT("Generate Scientifically Verified Crop Timeline", "ವೈಜ್ಞಾನಿಕವಾಗಿ ದೃಢೀಕೃತ ಬೆಳೆ ನಿರ್ವಹಣಾ ವೇಳಾಪಟ್ಟಿ ರಚಿಸಿ") + '</h3>' +
-            '<span style="font-size:0.74rem;color:#00796b;font-weight:700;"><i class="fa-solid fa-sliders"></i> ' + fgT("Adapted to your soil &amp; irrigation", "ನಿಮ್ಮ ಮಣ್ಣು ಮತ್ತು ನೀರಾವರಿಗೆ ಹೊಂದಿಕೊಂಡಿದೆ") + '</span>' +
-          '</div>' +
-
-          '<!-- Recommended Sowing Box -->' +
-          '<div class="ag-recommended-sowing-box">' +
-            '<i class="fa-solid fa-sun-plant-wilt"></i>' +
+        '<!-- SECTION 1 (Emerald): Crop & Seed Variety Picker -->' +
+        '<div class="fg-sec-card fg-sec-emerald">' +
+          '<div class="ag-planner-hero">' +
+            '<img src="' + esc(imgPath) + '" alt="' + esc(data.crop_name) + '" class="ag-planner-thumb" onerror="this.onerror=null;this.src=\'/images/hero-paddy-karnataka.jpg\';">' +
             '<div style="flex:1;">' +
-              '<div><strong>' + fgT("Recommended Indian Sowing Window:", "ಶಿಫಾರಸು ಮಾಡಲಾದ ಭಾರತೀಯ ಬಿತ್ತನೆ ಅವಧಿ:") + '</strong> ' + esc(recWindowText) + '</div>' +
-              (recHarvestText ? '<div style="margin-top:3px;font-size:0.75rem;color:#1b5e20;"><b><i class="fa-solid fa-wheat-awn"></i> ' + fgT("Expected Harvest &amp; Cutoff Period:", "ನಿರೀಕ್ಷಿತ ಕೊಯ್ಲು ಮತ್ತು ಅವಧಿ:") + '</b> ' + esc(recHarvestText) + '</div>' : '') +
-              '<p style="margin:4px 0 0;font-size:0.74rem;color:#37474f;">' + esc(recExplanation) + '</p>' +
+              '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+                '<h2 style="margin:0;font-size:1.45rem;font-weight:900;color:#14532d;">' + esc(data.crop_name) + ' ' + esc(data.icon || "🌱") + '</h2>' +
+                '<span class="ag-crop-cat-tag" style="position:static;display:inline-block;">' + esc(data.category || fgT("Crop", "ಬೆಳೆ")) + '</span>' +
+              '</div>' +
+              '<p style="margin:4px 0 0;font-size:0.84rem;color:#166534;">' + fgT("Easy guide &amp; fertilizer plan based on ", "ಆಧಾರಿತ ಸರಳ ಮಾರ್ಗದರ್ಶಿ: ") + '<b>' + esc(data.source) + '</b></p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ag-variety-selector">' +
+            '<div class="ag-variety-header">' +
+              '<h4><i class="fa-solid fa-seedling"></i> ' + fgT("Choose Your Seed / Variety (" + varieties.length + ")", "ನಿಮ್ಮ ತಳಿಯನ್ನು ಆರಿಸಿ (" + varieties.length + ")") + '</h4>' +
+            '</div>' +
+            '<div class="ag-variety-pills" id="fgVarietyPills">' + varietyPillsHtml + '</div>' +
+            '<div id="fgVarietyDetails">' + varietyCardHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<!-- SECTION 2 (Color-Coded Trio): Simple Crop Food Guide (N / P / K) -->' +
+        '<div class="fg-npk-trio">' +
+          '<div class="fg-npk-card n">' +
+            '<span class="fg-npk-badge">N</span>' +
+            '<div>' +
+              '<div class="fg-npk-val">' + esc(req.N) + ' <small>' + esc(req.unit || "kg/ha") + '</small></div>' +
+              '<div class="fg-npk-role">' + fgT("Green Leaves &amp; Height", "ಹಸಿರು ಎಲೆ ಮತ್ತು ಎತ್ತರ (Nitrogen)") + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="fg-npk-card p">' +
+            '<span class="fg-npk-badge">P</span>' +
+            '<div>' +
+              '<div class="fg-npk-val">' + esc(req.P) + ' <small>' + esc(req.unit || "kg/ha") + '</small></div>' +
+              '<div class="fg-npk-role">' + fgT("Strong Roots &amp; Flowers", "ಬಲವಾದ ಬೇರು ಮತ್ತು ಹೂವು (Phosphorus)") + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="fg-npk-card k">' +
+            '<span class="fg-npk-badge">K</span>' +
+            '<div>' +
+              '<div class="fg-npk-val">' + esc(req.K) + ' <small>' + esc(req.unit || "kg/ha") + '</small></div>' +
+              '<div class="fg-npk-role">' + fgT("Big Grains &amp; Fruit Strength", "ಉತ್ತಮ ಕಾಳು/ಹಣ್ಣು ಬಲ (Potassium)") + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<!-- SECTION 3 (Ocean Blue): Simple Farm Details & Schedule Generator -->' +
+        '<div class="fg-sec-card fg-sec-blue" id="fgFormSection">' +
+          '<div class="fg-sec-head">' +
+            '<div>' +
+              '<h3 class="fg-sec-title"><i class="fa-solid fa-calendar-days" style="color:#0284c7;"></i> ' + fgT("Your Farm Details &amp; Easy Schedule", "ನಿಮ್ಮ ಜಮೀನಿನ ವಿವರ ಮತ್ತು ಸರಳ ವೇಳಾಪಟ್ಟಿ") + '</h3>' +
+              '<p class="fg-sec-sub" style="color:#0369a1;">' + fgT("Fill these simple details to get exact dates and fertilizer bags.", "ನಿಖರ ದಿನಾಂಕ ಮತ್ತು ಗೊಬ್ಬರ ಚೀಲಗಳನ್ನು ತಿಳಿಯಲು ಈ ಸರಳ ವಿವರ ತುಂಬಿ.") + '</p>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="fg-sow-tip">' +
+            '<i class="fa-solid fa-sun" style="font-size:1.3rem;color:#d97706;margin-top:2px;"></i>' +
+            '<div style="flex:1;">' +
+              '<div><strong>' + fgT("Best Time to Sow:", "ಬಿತ್ತನೆಗೆ ಉತ್ತಮ ಸಮಯ:") + '</strong> ' + esc(recWindowText) + '</div>' +
+              (recHarvestText ? '<div style="margin-top:3px;"><b><i class="fa-solid fa-wheat-awn"></i> ' + fgT("Harvest Time:", "ಕೊಯ್ಲು ಸಮಯ:") + '</b> ' + esc(recHarvestText) + '</div>' : '') +
               '<div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-                '<button type="button" class="fd-btn sm ghost" id="fgSetOptimalDateBtn" style="font-weight:700;background:#ffffff;border:1px solid #81c784;color:#1b5e20;cursor:pointer;">' +
-                  '<i class="fa-solid fa-wand-magic-sparkles"></i> ' + fgT("Auto-Set Optimal Sowing Date (" + esc(optimalDayMonth) + ")", "ಉತ್ತಮ ಬಿತ್ತನೆ ದಿನಾಂಕ ಆಯ್ಕೆಮಾಡಿ (" + esc(optimalDayMonth) + ")") +
+                '<button type="button" class="fd-btn sm ghost" id="fgSetOptimalDateBtn" style="font-weight:800;background:#ffffff;border:1.5px solid #f59e0b;color:#92400e;cursor:pointer;border-radius:999px;">' +
+                  '<i class="fa-solid fa-wand-magic-sparkles"></i> ' + fgT("Use Best Date (" + esc(optimalDayMonth) + ")", "ಉತ್ತಮ ದಿನಾಂಕ ಹಾಕಿ (" + esc(optimalDayMonth) + ")") +
                 '</button>' +
-                '<span style="font-size:0.72rem;color:#556c5c;"><i class="fa-solid fa-landmark"></i> ' + esc(calSource) + '</span>' +
               '</div>' +
             '</div>' +
           '</div>' +
 
-          '<form id="fgTimelineForm" class="ag-form" style="margin-top:14px;">' +
-            '<label>' + fgT("Farmer State *", "ರೈತರ ರಾಜ್ಯ *") +
+          '<form id="fgTimelineForm" class="ag-form">' +
+            '<label>' + fgT("State *", "ರಾಜ್ಯ *") +
               '<select class="ag-input" id="fgState" required>' + stateOptions + '</select>' +
             '</label>' +
 
-            '<label style="position:relative;">' + fgT("Searchable District / Place in Karnataka *", "ಕರ್ನಾಟಕದ ಜಿಲ್ಲೆ / ಸ್ಥಳ ಹುಡುಕಿ *") +
+            '<label style="position:relative;">' + fgT("Village / District *", "ಗ್ರಾಮ / ಜಿಲ್ಲೆ *") +
               '<div class="ag-place-autocomplete-wrap">' +
-                '<input class="ag-input" id="fgPlaceInput" type="text" value="' + esc(initPlaceVal) + '" placeholder="' + esc(fgT("Type village, taluk or district (e.g. Mandya, Dharwad, Belagavi)...", "ಗ್ರಾಮ, ತಾಲೂಕು ಅಥವಾ ಜಿಲ್ಲೆ ಟೈಪ್ ಮಾಡಿ (ಉದಾ: ಮಂಡ್ಯ, ಧಾರವಾಡ, ಬೆಳಗಾವಿ)...")) + '" autocomplete="off" required>' +
+                '<input class="ag-input" id="fgPlaceInput" type="text" value="' + esc(initPlaceVal) + '" placeholder="' + esc(fgT("e.g. Gokak, Mandya, Belagavi…", "ಉದಾ: ಗೋಕಾಕ, ಮಂಡ್ಯ, ಬೆಳಗಾವಿ…")) + '" autocomplete="off" required>' +
                 '<input type="hidden" id="fgDistrict" value="' + esc(initDistVal) + '">' +
                 '<ul class="ag-place-suggestions-list" id="fgPlaceSuggestions" style="display:none;"></ul>' +
               '</div>' +
@@ -4208,103 +4422,63 @@
               '<select class="ag-input" id="fgSoilType" required>' + soilOptions + '</select>' +
             '</label>' +
 
-            '<label>' + fgT("Planting / Sowing Date *", "ನಾಟಿ / ಬಿತ್ತನೆ ದಿನಾಂಕ *") +
+            '<label>' + fgT("Sowing Date *", "ಬಿತ್ತನೆ ದಿನಾಂಕ *") +
               '<input class="ag-input" id="fgPlantingDate" type="date" value="' + esc(recDateStr) + '" required>' +
-              '<div id="fgDateMonthDisplay" style="margin-top:4px;font-size:0.78rem;color:#1b5e20;font-weight:700;">' +
-                '<i class="fa-regular fa-calendar-check"></i> ' + fgT("Sowing Calendar Date:", "ಬಿತ್ತನೆ ದಿನಾಂಕ:") + ' <span id="fgDateMonthSpan">' + esc(fgFormatDayMonth(recDateStr)) + '</span>' +
+              '<div id="fgDateMonthDisplay" style="margin-top:4px;font-size:0.78rem;color:#0369a1;font-weight:700;">' +
+                '<i class="fa-regular fa-calendar-check"></i> <span id="fgDateMonthSpan">' + esc(fgFormatDayMonth(recDateStr)) + '</span>' +
               '</div>' +
               '<div id="fgDateValidationNotice" style="margin-top:4px;"></div>' +
             '</label>' +
 
-            '<label>' + fgT("Irrigation Source *", "ನೀರಾವರಿ ಮೂಲ *") +
+            '<label>' + fgT("Water Source *", "ನೀರಿನ ಮೂಲ *") +
               '<select class="ag-input" id="fgIrrigSource" required>' + irrigSrcOptions + '</select>' +
             '</label>' +
 
-            '<label>' + fgT("Irrigation Method *", "ನೀರಾವರಿ ವಿಧಾನ *") +
+            '<label>' + fgT("Watering Method *", "ನೀರಾವರಿ ವಿಧಾನ *") +
               '<select class="ag-input" id="fgIrrigMethod" required>' + irrigMethodOptions + '</select>' +
             '</label>' +
 
-            '<label>' + fgT("Plot Area", "ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣ") +
+            '<label>' + fgT("Farm Size", "ಜಮೀನಿನ ಅಳತೆ") +
               '<input class="ag-input" id="fgTimelineArea" type="number" min="0.1" step="any" value="' + esc(initAreaVal) + '" placeholder="1.0">' +
             '</label>' +
 
-            '<label>' + fgT("Area Unit", "ವಿಸ್ತೀರ್ಣ ಘಟಕ") +
+            '<label>' + fgT("Unit", "ಘಟಕ") +
               '<select class="ag-input" id="fgTimelineAreaUnit">' +
                 '<option value="acre"' + (initAreaUnit === "acre" ? " selected" : "") + '>' + fgT("Acres", "ಎಕರೆ") + '</option>' +
                 '<option value="ha"' + (initAreaUnit === "ha" ? " selected" : "") + '>' + fgT("Hectares", "ಹೆಕ್ಟೇರ್") + '</option>' +
               '</select>' +
             '</label>' +
 
-            '<div class="ag-span2 ag-form-action" style="margin-top:4px;">' +
-              '<button type="submit" class="fd-btn primary" id="fgTimelineSubmitBtn" style="width:100%;padding:12px;font-weight:700;">' +
-                '<i class="fa-solid fa-calendar-check"></i> ' + fgT("Generate Management Timeline &amp; Nutrient Plan", "ನಿರ್ವಹಣಾ ವೇಳಾಪಟ್ಟಿ ಮತ್ತು ಪೋಷಕಾಂಶ ಯೋಜನೆ ರಚಿಸಿ") +
+            '<div class="ag-span2 ag-form-action" style="margin-top:6px;">' +
+              '<button type="submit" class="fg-plan-cta" id="fgTimelineSubmitBtn">' +
+                '<i class="fa-solid fa-sparkles"></i> ' + fgT("Make My Easy Crop Plan", "ನನ್ನ ಸರಳ ಬೆಳೆ ಯೋಜನೆ ರಚಿಸಿ") +
               '</button>' +
             '</div>' +
           '</form>' +
 
-          '<div id="fgTimelineOutput" style="margin-top:16px;"></div>' +
+          '<div id="fgTimelineOutput" style="margin-top:18px;"></div>' +
         '</div>' +
 
-        (data.organic_alternatives
-          ? '<div class="ag-soft-section">' +
-              '<b><i class="fa-solid fa-recycle"></i> ' + fgT("Organic &amp; Soil-Health Practices:", "ಸಾವಯವ ಮತ್ತು ಮಣ್ಣಿನ ಆರೋಗ್ಯ ವಿಧಾನಗಳು:") + '</b>' +
-              '<p>' + esc(data.organic_alternatives) + '</p>' +
+        '<!-- SECTION 4 (Sage & Coral Pair): Organic Tips & Safety Note -->' +
+        ((data.organic_alternatives || data.caution)
+          ? '<div class="fg-tips-pair">' +
+              (data.organic_alternatives
+                ? '<div class="fg-organic-card">' +
+                    '<b style="display:flex;align-items:center;gap:8px;font-size:0.95rem;margin-bottom:6px;"><i class="fa-solid fa-leaf" style="color:#16a34a;"></i> ' + fgT("Natural / Desi Manure Tips", "ಸಾವಯವ / ನೈಸರ್ಗಿಕ ಗೊಬ್ಬರ ಸಲಹೆ") + '</b>' +
+                    '<p style="margin:0;">' + esc(data.organic_alternatives) + '</p>' +
+                  '</div>'
+                : "") +
+              (data.caution
+                ? '<div class="fg-safety-card">' +
+                    '<b style="display:flex;align-items:center;gap:8px;font-size:0.95rem;margin-bottom:6px;"><i class="fa-solid fa-shield-halved" style="color:#ea580c;"></i> ' + fgT("Important Safety Tip", "ಮುಖ್ಯ ಸುರಕ್ಷತಾ ಸಲಹೆ") + '</b>' +
+                    '<p style="margin:0;">' + esc(data.caution) + '</p>' +
+                  '</div>'
+                : "") +
             '</div>'
           : "") +
 
-        (data.caution
-          ? '<div class="ag-notice ag-amber" style="margin-top:14px;">' +
-              '<i class="fa-solid fa-triangle-exclamation"></i>' +
-              '<span>' + esc(data.caution) + '</span>' +
-            '</div>'
-          : "") +
-
-        '<div style="margin:16px 0;">' +
-          '<button type="button" class="fd-btn ghost sm" id="fgToAdvisoryBtn">' +
-            '<i class="fa-solid fa-clipboard-check"></i> ' + fgT("Open Crop in Personal Farmer Advisory", "ವೈಯಕ್ತಿಕ ರೈತ ಸಲಹೆಯಲ್ಲಿ ಈ ಬೆಳೆಯನ್ನು ತೆರೆಯಿರಿ") +
-          '</button>' +
-        '</div>' +
-
+        '<!-- SECTION 5 (Plum): Quick Leaf Problem Helper Cards -->' +
         fgDeficiencySectionHtml() +
-
-        '<!-- Interactive Laboratory Soil-Test Calculator -->' +
-        '<details class="ag-calculator">' +
-          '<summary><i class="fa-solid fa-calculator"></i> ' + fgT("Laboratory Soil-Test Nutrient Calculator", "ಪ್ರಯೋಗಾಲಯ ಮಣ್ಣು ಪರೀಕ್ಷಾ ಪೋಷಕಾಂಶ ಕ್ಯಾಲ್ಕುಲೇಟರ್") + '</summary>' +
-          '<p>' + fgT(
-            "Enter laboratory-reported available nutrient values in kg/ha. All three values are required; no unmeasured values are assumed.",
-            "ಪ್ರಯೋಗಾಲಯ ವರದಿಯಲ್ಲಿರುವ ಲಭ್ಯ ಪೋಷಕಾಂಶ ಮೌಲ್ಯಗಳನ್ನು kg/ha ನಲ್ಲಿ ನಮೂದಿಸಿ. ಮೂರೂ ಮೌಲ್ಯಗಳು ಕಡ್ಡಾಯ."
-          ) + '</p>' +
-
-          '<form id="fgCalc" class="ag-form">' +
-            '<label>' + fgT("Plot Area", "ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣ") +
-              '<input class="ag-input" id="fgArea" type="number" min="0.1" step="any" value="1.0" placeholder="1.0">' +
-            '</label>' +
-            '<label>' + fgT("Area Unit", "ವಿಸ್ತೀರ್ಣ ಘಟಕ") +
-              '<select class="ag-input" id="fgAreaUnit">' +
-                '<option value="acre" selected>' + fgT("Acres", "ಎಕರೆ") + '</option>' +
-                '<option value="ha">' + fgT("Hectares", "ಹೆಕ್ಟೇರ್") + '</option>' +
-              '</select>' +
-            '</label>' +
-
-            '<label>' + fgT("Measured N (kg/ha) *", "ಅಳತೆ ಮಾಡಿದ N (kg/ha) *") +
-              '<input class="ag-input" id="fgN" type="number" min="0" step="any" placeholder="' + esc(fgT("Laboratory N value", "ಪ್ರಯೋಗಾಲಯದ N ಮೌಲ್ಯ")) + '" required>' +
-            '</label>' +
-            '<label>' + fgT("Measured P₂O₅ (kg/ha) *", "ಅಳತೆ ಮಾಡಿದ P₂O₅ (kg/ha) *") +
-              '<input class="ag-input" id="fgP" type="number" min="0" step="any" placeholder="' + esc(fgT("Laboratory P value", "ಪ್ರಯೋಗಾಲಯದ P ಮೌಲ್ಯ")) + '" required>' +
-            '</label>' +
-            '<label>' + fgT("Measured K₂O (kg/ha) *", "ಅಳತೆ ಮಾಡಿದ K₂O (kg/ha) *") +
-              '<input class="ag-input" id="fgK" type="number" min="0" step="any" placeholder="' + esc(fgT("Laboratory K value", "ಪ್ರಯೋಗಾಲಯದ K ಮೌಲ್ಯ")) + '" required>' +
-            '</label>' +
-
-            '<div class="ag-span2 ag-form-action">' +
-              '<button type="submit" class="fd-btn primary" style="width:100%;font-weight:700;"><i class="fa-solid fa-calculator"></i> ' + fgT("Calculate Soil Shortfall &amp; Fertilizer Bags", "ಮಣ್ಣಿನ ಕೊರತೆ ಮತ್ತು ರಸಗೊಬ್ಬರ ಚೀಲಗಳನ್ನು ಲೆಕ್ಕ ಹಾಕಿ") + '</button>' +
-            '</div>' +
-          '</form>' +
-
-          '<div id="fgCalcOutput"></div>' +
-        '</details>' +
-
-        '<p class="ag-disclaimer">' + esc(data.disclaimer || "") + '</p>' +
       '</section>';
 
     // Wire Step 2 language toggle
@@ -4509,6 +4683,7 @@
     if (s.q) params.set("q", s.q);
     if (s.category) params.set("category", s.category);
     if (fgIsKn()) params.set("lang", "kn");
+    params.set("_t", String(Date.now()));
 
     const result = await api("/api/farmer/fertilizer/guide?" + params.toString());
     const host = document.getElementById("fgMainContainer");
@@ -4640,53 +4815,55 @@
       '</div>';
 
     const harvestCard =
-      '<div class="ag-harvest-card">' +
-        '<div class="ag-harvest-card-info">' +
-          '<b><i class="fa-solid fa-wheat-awn"></i> ' + fgT("Expected Harvesting Window:", "ನಿರೀಕ್ಷಿತ ಕೊಯ್ಲು ಅವಧಿ:") + ' ' + esc(harv.start_formatted) + ' – ' + esc(harv.end_formatted) + '</b>' +
-          '<span>' + fgT(
-            "Total Crop Duration: " + esc(harv.duration_days) + " days from sowing/planting date (" + esc(inp.planting_date_formatted) + ")",
-            "ಒಟ್ಟು ಬೆಳೆ ಅವಧಿ: ನಾಟಿ/ಬಿತ್ತನೆ ದಿನಾಂಕದಿಂದ (" + esc(inp.planting_date_formatted) + ") " + esc(harv.duration_days) + " ದಿನಗಳು"
+      '<div class="fg-harvest-banner">' +
+        '<div>' +
+          '<b><i class="fa-solid fa-wheat-awn"></i> ' + fgT("Harvest Time:", "ಕೊಯ್ಲು ಸಮಯ:") + ' ' + esc(harv.start_formatted) + ' – ' + esc(harv.end_formatted) + '</b>' +
+          '<span style="font-size:0.84rem;">' + fgT(
+            "From sowing on " + esc(inp.planting_date_formatted),
+            "ಬಿತ್ತನೆ ದಿನಾಂಕ: " + esc(inp.planting_date_formatted)
           ) + '</span>' +
         '</div>' +
-        '<span style="background:#2e7d32;color:#ffffff;padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;"><i class="fa-solid fa-clock"></i> ' + esc(harv.duration_days) + ' ' + fgT("Days", "ದಿನಗಳು") + '</span>' +
+        '<span class="fg-harvest-days-pill"><i class="fa-solid fa-clock"></i> ' + esc(harv.duration_days) + ' ' + fgT("Days Total", "ಒಟ್ಟು ದಿನಗಳು") + '</span>' +
       '</div>';
 
     const soilCard =
-      '<div style="background:#f1f8e9;border:1px solid #c8e6c9;border-radius:10px;padding:12px;margin:12px 0;font-size:0.78rem;">' +
-        '<strong style="color:#1b5e20;display:block;margin-bottom:4px;"><i class="fa-solid fa-layer-group"></i> ' + fgT("Soil-Specific Strategy", "ಮಣ್ಣಿಗೆ ತಕ್ಕ ನಿರ್ವಹಣಾ ತಂತ್ರ") + ' (' + esc(soil.title || inp.soil_type) + '):</strong>' +
-        '<p style="margin:2px 0;color:#2e7d32;"><b>' + fgT("Nutrient Management:", "ಪೋಷಕಾಂಶ ನಿರ್ವಹಣೆ:") + '</b> ' + esc(soil.npk_adjustment || "") + '</p>' +
-        '<p style="margin:2px 0;color:#33691e;"><b>' + fgT("Drainage &amp; Structure:", "ಬಸಿಕಾಲುವೆ ಮತ್ತು ಮಣ್ಣಿನ ರಚನೆ:") + '</b> ' + esc(soil.drainage_note || "") + '</p>' +
-        '<p style="margin:2px 0;color:#004d40;"><b>' + fgT("Micronutrient Focus:", "ಸೂಕ್ಷ್ಮ ಪೋಷಕಾಂಶ ಗಮನ:") + '</b> ' + esc(soil.micronutrient_emphasis || "") + '</p>' +
+      '<div class="fg-soil-tip-card">' +
+        '<strong style="font-size:0.95rem;"><i class="fa-solid fa-mountain-sun"></i> ' + fgT("Tips for Your Soil", "ನಿಮ್ಮ ಮಣ್ಣಿಗೆ ಸರಳ ಸಲಹೆ") + ' (' + esc(soil.title || inp.soil_type) + ')</strong>' +
+        '<div class="fg-soil-grid">' +
+          '<div class="fg-soil-item"><b><i class="fa-solid fa-seedling"></i> ' + fgT("Food Tip", "ಗೊಬ್ಬರ ಸಲಹೆ") + '</b>' + esc(soil.npk_adjustment || "") + '</div>' +
+          '<div class="fg-soil-item"><b><i class="fa-solid fa-water"></i> ' + fgT("Water &amp; Drainage", "ನೀರು ಮತ್ತು ಬಸಿಕಾಲುವೆ") + '</b>' + esc(soil.drainage_note || "") + '</div>' +
+          '<div class="fg-soil-item"><b><i class="fa-solid fa-star"></i> ' + fgT("Extra Care", "ಹೆಚ್ಚುವರಿ ಆರೈಕೆ") + '</b>' + esc(soil.micronutrient_emphasis || "") + '</div>' +
+        '</div>' +
       '</div>';
 
     const stageCardsHtml = stages.map((stg, idx) => (
-      '<div class="ag-timeline-card">' +
-        '<div class="ag-timeline-card-head">' +
-          '<div class="ag-timeline-stage-title">' +
-            '<span style="background:#00695c;color:#ffffff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:0.72rem;font-weight:800;">' + (idx + 1) + '</span>' +
+      '<div class="fg-stage-card">' +
+        '<div class="fg-stage-head">' +
+          '<div class="fg-stage-title">' +
+            '<span class="fg-stage-num">' + (idx + 1) + '</span>' +
             esc(stg.name) +
           '</div>' +
-          '<span class="ag-timeline-dates">' +
-            '<i class="fa-regular fa-calendar"></i> ' + esc(stg.start_formatted) + ' – ' + esc(stg.end_formatted) + ' (DAS ' + stg.das_start + '–' + stg.das_end + ')' +
+          '<span class="fg-stage-date">' +
+            '<i class="fa-regular fa-calendar"></i> ' + esc(stg.start_formatted) + ' – ' + esc(stg.end_formatted) + ' · ' + fgT("Day ", "ದಿನ ") + stg.das_start + '–' + stg.das_end +
           '</span>' +
         '</div>' +
-        '<div class="ag-timeline-stage-desc">' + esc(stg.description) + '</div>' +
+        '<p class="fg-stage-desc">' + esc(stg.description) + '</p>' +
 
-        '<div class="ag-timeline-grid">' +
-          '<div class="ag-timeline-cell">' +
-            '<b><i class="fa-solid fa-droplet" style="color:#0288d1;"></i> ' + fgT("Irrigation Scheduling:", "ನೀರಾವರಿ ವೇಳಾಪಟ್ಟಿ:") + '</b>' +
+        '<div class="fg-action-tiles">' +
+          '<div class="fg-tile water">' +
+            '<b><i class="fa-solid fa-droplet"></i> ' + fgT("Water", "ನೀರು") + '</b>' +
             '<span>' + esc(stg.irrigation) + '</span>' +
           '</div>' +
-          '<div class="ag-timeline-cell">' +
-            '<b><i class="fa-solid fa-flask" style="color:#2e7d32;"></i> ' + fgT("Nutrient / Fertilizer Dose:", "ಪೋಷಕಾಂಶ / ರಸಗೊಬ್ಬರ ಪ್ರಮಾಣ:") + '</b>' +
+          '<div class="fg-tile feed">' +
+            '<b><i class="fa-solid fa-flask"></i> ' + fgT("Fertilizer", "ಗೊಬ್ಬರ") + '</b>' +
             '<span>' + esc(stg.nutrient) + '</span>' +
           '</div>' +
-          '<div class="ag-timeline-cell">' +
-            '<b><i class="fa-solid fa-plant-wilt" style="color:#e65100;"></i> ' + fgT("Weed Management:", "ಕಳೆ ನಿರ್ವಹಣೆ:") + '</b>' +
+          '<div class="fg-tile weed">' +
+            '<b><i class="fa-solid fa-plant-wilt"></i> ' + fgT("Weeds", "ಕಳೆ") + '</b>' +
             '<span>' + esc(stg.weed) + '</span>' +
           '</div>' +
-          '<div class="ag-timeline-cell">' +
-            '<b><i class="fa-solid fa-shield-virus" style="color:#c2185b;"></i> ' + fgT("Pest &amp; Disease Precautions:", "ಕೀಟ ಮತ್ತು ರೋಗ ಮುನ್ನೆಚ್ಚರಿಕೆ:") + '</b>' +
+          '<div class="fg-tile pest">' +
+            '<b><i class="fa-solid fa-shield-virus"></i> ' + fgT("Pest Care", "ಕೀಟ ರಕ್ಷಣೆ") + '</b>' +
             '<span>' + esc(stg.pest_disease || stg.pest || "") + '</span>' +
           '</div>' +
         '</div>' +
@@ -4697,12 +4874,14 @@
       const qtyKg = (p.kg_needed !== undefined && p.kg_needed !== null) ? p.kg_needed : (p.kg !== undefined ? p.kg : 0);
       const roleTxt = p.role || p.note || "";
       return (
-        '<tr>' +
-          '<td><b>' + esc(p.name) + '</b>' + (p.spec ? '<br><small style="color:#5c7064;">' + esc(p.spec) + '</small>' : "") + '</td>' +
-          '<td>' + esc(qtyKg) + ' kg</td>' +
-          '<td><span class="ag-live-pill" style="background:#e8f5e9;color:#1b5e20;">' + esc(p.bags_50kg) + ' ' + fgT("Bags", "ಚೀಲಗಳು") + '</span></td>' +
-          '<td><small>' + esc(roleTxt) + '</small></td>' +
-        '</tr>'
+        '<div class="fg-bag-card">' +
+          '<div class="fg-bag-top">' +
+            '<div class="fg-bag-name">' + esc(p.name) + '</div>' +
+            '<span class="fg-bag-count">' + esc(p.bags_50kg) + ' ' + fgT("Bags", "ಚೀಲ") + '</span>' +
+          '</div>' +
+          '<div class="fg-bag-kg"><i class="fa-solid fa-scale-balanced"></i> ' + esc(qtyKg) + ' kg ' + fgT("total (50 kg bags)", "ಒಟ್ಟು (50 kg ಚೀಲಗಳು)") + '</div>' +
+          (roleTxt ? '<div class="fg-bag-role">' + esc(roleTxt) + '</div>' : '') +
+        '</div>'
       );
     }).join("");
 
@@ -4712,38 +4891,32 @@
         harvestCard +
         soilCard +
 
-        '<h4 style="margin:18px 0 10px;font-size:0.95rem;color:#1b5e20;display:flex;align-items:center;gap:8px;">' +
-          '<i class="fa-solid fa-timeline"></i> ' + fgT("Dated Growth Stages &amp; Action Plan (" + stages.length + " Stages)", "ದಿನಾಂಕ-ಆಧಾರಿತ ಬೆಳವಣಿಗೆ ಹಂತಗಳು ಮತ್ತು ಕ್ರಿಯಾ ಯೋಜನೆ (" + stages.length + " ಹಂತಗಳು)") +
+        '<h4 style="margin:18px 0 12px;font-size:1.05rem;font-weight:900;color:#0f172a;display:flex;align-items:center;gap:8px;">' +
+          '<i class="fa-solid fa-timeline" style="color:#0284c7;"></i> ' + fgT("Step-by-Step Crop Schedule (" + stages.length + " Steps)", "ಹಂತ-ಹಂತದ ಬೆಳೆ ವೇಳಾಪಟ್ಟಿ (" + stages.length + " ಹಂತಗಳು)") +
         '</h4>' +
         '<div class="ag-timeline-stages">' + stageCardsHtml + '</div>' +
 
-        '<h4 style="margin:22px 0 10px;font-size:0.95rem;color:#1b5e20;display:flex;align-items:center;gap:8px;">' +
-          '<i class="fa-solid fa-boxes-stacked"></i> ' + fgT(
-            "Fertilizer Input Requirements for " + esc(inp.area) + " " + esc(inp.area_unit),
-            esc(inp.area) + " " + esc(inp.area_unit) + " ಜಮೀನಿಗೆ ಬೇಕಾದ ರಸಗೊಬ್ಬರ ಪ್ರಮಾಣ"
-          ) +
-        '</h4>' +
-        '<table class="ag-table" style="font-size:0.8rem;margin-bottom:18px;">' +
-          '<thead>' +
-            '<tr><th>' + fgT("Fertilizer Product", "ರಸಗೊಬ್ಬರ") + '</th><th>' + fgT("Quantity (kg)", "ಪ್ರಮಾಣ (kg)") + '</th><th>' + fgT("Standard 50kg Bags", "ಪ್ರಮಾಣಿತ 50 kg ಚೀಲಗಳು") + '</th><th>' + fgT("Agronomic Role", "ಕೃಷಿ ಪಾತ್ರ") + '</th></tr>' +
-          '</thead>' +
-          '<tbody>' + productsHtml + '</tbody>' +
-        '</table>' +
+        '<div id="fgBagsSection" style="padding-top:8px;">' +
+          '<h4 style="margin:16px 0 12px;font-size:1.05rem;font-weight:900;color:#115e59;display:flex;align-items:center;gap:8px;">' +
+            '<i class="fa-solid fa-bag-shopping" style="color:#0f766e;"></i> ' + fgT(
+              "Fertilizer Bags to Buy (" + esc(inp.area) + " " + esc(inp.area_unit) + ")",
+              "ಖರೀದಿಸಬೇಕಾದ ಗೊಬ್ಬರ ಚೀಲಗಳು (" + esc(inp.area) + " " + esc(inp.area_unit) + ")"
+            ) +
+          '</h4>' +
+          '<div class="fg-bags-grid">' + productsHtml + '</div>' +
+        '</div>' +
 
         '<!-- PDF Export Action -->' +
-        '<div style="background:#e0f2f1;border:1px solid #80cbc4;border-radius:12px;padding:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">' +
+        '<div class="fg-pdf-banner">' +
           '<div>' +
-            '<b style="color:#004d40;font-size:0.9rem;display:block;"><i class="fa-solid fa-file-pdf"></i> ' + fgT("Download Official Crop Management Report", "ಅಧಿಕೃತ ಬೆಳೆ ನಿರ್ವಹಣಾ ವರದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ") + '</b>' +
-            '<span style="font-size:0.75rem;color:#00695c;">' + fgT(
-              "Publication-quality A4 PDF with ICAR Package of Practices, dated stages &amp; fertilizer breakdown.",
-              "ICAR ಬೇಸಾಯ ಕೈಪಿಡಿ, ದಿನಾಂಕ-ಆಧಾರಿತ ಹಂತಗಳು ಮತ್ತು ರಸಗೊಬ್ಬರ ವಿವರಗಳೊಂದಿಗೆ A4 ವರದಿ. ಕನ್ನಡ ಮುದ್ರಣಕ್ಕಾಗಿ 'ಮುದ್ರಿಸಿ' ಬಟನ್ ಬಳಸಿ."
-            ) + '</span>' +
+            '<b><i class="fa-solid fa-file-pdf"></i> ' + fgT("Save or Print Your Crop Plan", "ನಿಮ್ಮ ಬೆಳೆ ಯೋಜನೆ ಉಳಿಸಿ ಅಥವಾ ಮುದ್ರಿಸಿ") + '</b>' +
+            '<span>' + fgT("Take it to your farm or fertilizer shop easily.", "ಹೊಲಕ್ಕೆ ಅಥವಾ ಗೊಬ್ಬರ ಅಂಗಡಿಗೆ ಸುಲಭವಾಗಿ ಕೊಂಡೊಯ್ಯಿರಿ.") + '</span>' +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="fd-btn primary" id="fgDownloadPdfBtn" style="font-weight:700;">' +
-              '<i class="fa-solid fa-download"></i> ' + fgT("Download PDF Report (English)", "PDF ವರದಿ ಡೌನ್‌ಲೋಡ್ (English)") +
+            '<button type="button" class="fd-btn" id="fgDownloadPdfBtn" style="background:#facc15;color:#422006;border:none;font-weight:900;border-radius:10px;">' +
+              '<i class="fa-solid fa-download"></i> ' + fgT("Download PDF", "PDF ಡೌನ್‌ಲೋಡ್") +
             '</button>' +
-            '<button type="button" class="fd-btn ghost sm" id="fgPrintPlanBtn">' +
+            '<button type="button" class="fd-btn" id="fgPrintPlanBtn" style="background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.45);font-weight:800;border-radius:10px;">' +
               '<i class="fa-solid fa-print"></i> ' + fgT("Print", "ಮುದ್ರಿಸಿ") +
             '</button>' +
           '</div>' +
@@ -4823,6 +4996,21 @@
         btn.innerHTML = originalText;
       }
     }
+  }
+
+  if (!window.__saFertSyncBound) {
+    window.__saFertSyncBound = true;
+    window.addEventListener("storage", (ev) => {
+      if (ev.key !== "sa_fert_updated" && ev.key !== "agri_data_updated") return;
+      if (!document.getElementById("fgMainContainer")) return;
+      try {
+        if (state.fertilizer && state.fertilizer.selected && String(state.fertilizer.selected).startsWith("officer_")) {
+          openFertilizerCrop(state.fertilizer.selected);
+        } else {
+          loadFertilizerGuide();
+        }
+      } catch (e) {}
+    });
   }
 
   async function loadFertilizerAdvisories() {
@@ -5020,98 +5208,135 @@
   /* ============================================================
      4. AGRICULTURE NEWS & ALERTS
      ============================================================ */
+  function newsToneMeta(item) {
+    const cat = String((item && (item.category || item.name)) || "").toLowerCase();
+    const isUrgent = Boolean(item && (item.is_breaking || item.severity === "critical"));
+    if (isUrgent || cat.includes("price") || cat.includes("sugarcane") || cat.includes("mandi")) {
+      return { tone: "rose", icon: "fa-bolt", label: "Price Alert" };
+    }
+    if (cat.includes("irrigation") || cat.includes("water") || cat.includes("pipe") || cat.includes("motor") || cat.includes("solar")) {
+      return { tone: "sky", icon: "fa-droplet", label: "Water & Pumps" };
+    }
+    if (cat.includes("weather") || cat.includes("advisor") || cat.includes("pest") || cat.includes("rain")) {
+      return { tone: "amber", icon: "fa-cloud-sun", label: "Weather & Tips" };
+    }
+    if (cat.includes("insurance") || cat.includes("loan") || cat.includes("credit")) {
+      return { tone: "indigo", icon: "fa-shield-halved", label: "Insurance & Loans" };
+    }
+    if (cat.includes("tractor") || cat.includes("mechaniz") || cat.includes("storage")) {
+      return { tone: "orange", icon: "fa-tractor", label: "Machines" };
+    }
+    return { tone: "green", icon: "fa-landmark", label: "Govt News" };
+  }
+
   window.agricultureNewsPage = function () {
     return (
-      '<div class="ag-hero">' +
-        '<div class="ag-hero-main">' +
-          '<span class="ag-eyebrow"><i class="fa-solid fa-newspaper"></i> Live Government &amp; Departmental Portal</span>' +
-          '<h1>Agriculture News &amp; Alerts</h1>' +
-          '<p>Official government releases, sudden market &amp; price changes (Sugarcane FRP &amp; MSP), newly launched schemes for irrigation pipes, motors &amp; solar pumps, and departmental advisories.</p>' +
-          '<div class="ag-hero-meta">' +
-            '<span class="ag-live-pill"><i class="fa-solid fa-tower-broadcast"></i> Live Feed Connected</span>' +
-            '<span style="font-size:0.75rem;color:#c9e7cc;"><i class="fa-solid fa-landmark"></i> Official Government of Karnataka &amp; Central Ministry Publications</span>' +
+      '<div class="nw-v2-wrap">' +
+        '<!-- 1. Hero Banner (Real Photo + Emerald -> Teal) -->' +
+        '<section class="nw-v2-hero">' +
+          '<div class="nw-v2-hero-left">' +
+            '<span class="nw-v2-eyebrow"><i class="fa-solid fa-tower-broadcast"></i> Live Farm Updates</span>' +
+            '<h1><i class="fa-solid fa-newspaper"></i> Agriculture News</h1>' +
+            '<p>Latest crop price changes, government news, water subsidies &amp; farm alerts in simple words.</p>' +
+          '</div>' +
+          '<div class="nw-v2-hero-count">' +
+            '<b id="newsTotalCount">—</b>' +
+            '<span>Updates</span>' +
+          '</div>' +
+        '</section>' +
+
+        '<!-- 2. Live News Ticker Strip (Warm Amber) -->' +
+        '<div class="nw-v2-wire" id="agNewsWire">' +
+          '<div class="nw-v2-wire-tag"><span class="ag-wire-pulse"></span><i class="fa-solid fa-bolt"></i> LIVE NEWS</div>' +
+          '<div class="ag-news-wire-marquee">' +
+            '<div class="ag-news-wire-track" id="newsWireTrack">' +
+              '<span class="ag-news-wire-item"><i class="fa-solid fa-spinner fa-spin"></i> Loading latest farm headlines…</span>' +
+            '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="ag-hero-metric">' +
-          '<b id="newsTotalCount">—</b>' +
-          '<span>Updates</span>' +
-        '</div>' +
-      '</div>' +
 
-      '<!-- Live Agriculture News Wire Strip -->' +
-      '<div class="ag-news-wire-container" id="agNewsWire">' +
-        '<div class="ag-news-wire-header">' +
-          '<span class="ag-wire-pulse"></span>' +
-          '<i class="fa-solid fa-bolt"></i>' +
-          '<span>AGRICULTURE NEWS WIRE</span>' +
-        '</div>' +
-        '<div class="ag-news-wire-marquee">' +
-          '<div class="ag-news-wire-track" id="newsWireTrack">' +
-            '<span class="ag-news-wire-item"><i class="fa-solid fa-spinner fa-spin"></i> Connecting to live Agriculture News Wire…</span>' +
+        '<!-- 3. Important Alerts Strip (Rose / Sky Blue) -->' +
+        '<div id="newsAlertsStrip" class="nw-v2-alerts"></div>' +
+
+        '<!-- 4. Search & Topics (Sky Blue) -->' +
+        '<section class="nw-v2-card nw-v2-filter-sec">' +
+          '<div class="nw-v2-sec-head">' +
+            '<span class="nw-v2-sec-ico sky"><i class="fa-solid fa-magnifying-glass"></i></span>' +
+            '<div>' +
+              '<h2>Find News &amp; Alerts</h2>' +
+              '<p>Search a topic or tap a button below.</p>' +
+            '</div>' +
           '</div>' +
-        '</div>' +
-      '</div>' +
+          '<div class="nw-v2-search-row">' +
+            '<label class="nw-v2-search">' +
+              '<i class="fa-solid fa-magnifying-glass"></i>' +
+              '<input id="newsSearch" placeholder="Search sugarcane price, drip, tractor, solar pump, schemes…" autocomplete="off">' +
+            '</label>' +
+            '<button type="button" id="newsClearBtn" class="nw-v2-clear-btn"><i class="fa-solid fa-rotate-left"></i> Clear</button>' +
+          '</div>' +
+          '<div id="newsCategories" class="nw-v2-chips"></div>' +
+        '</section>' +
 
-      '<!-- Urgent Featured Alerts Strip (Sugarcane Price Hike, Newly Launched Schemes) -->' +
-      '<div id="newsAlertsStrip"></div>' +
-
-      '<!-- Search & Categories -->' +
-      '<section class="ag-panel ag-filter-panel">' +
-        '<label class="ag-search">' +
-          '<i class="fa-solid fa-magnifying-glass"></i>' +
-          '<input id="newsSearch" placeholder="Search official news, sugarcane price, irrigation pipes, motors, solar pumps, schemes…" autocomplete="off">' +
-        '</label>' +
-        '<div id="newsCategories" class="ag-chips-scrollable"></div>' +
-      '</section>' +
-
-      '<section class="ag-list-head">' +
-        '<div>' +
-          '<h2>Latest Official Government Publications &amp; Newly Launched Schemes</h2>' +
-          '<p id="newsCount">Loading published updates…</p>' +
-        '</div>' +
-        '<span id="newsOfficial" class="ag-verified"><i class="fa-solid fa-landmark"></i> Authorized Department Releases</span>' +
-      '</section>' +
-
-      '<div id="newsResults" class="ag-news-grid">' +
-        emptyStateHtml("Loading Agriculture News", "Connecting to live department publications…", "fa-spinner fa-spin") +
+        '<!-- 5. Latest Updates Grid (Leaf Green) -->' +
+        '<section class="nw-v2-card nw-v2-list-sec">' +
+          '<div class="nw-v2-list-head">' +
+            '<div class="nw-v2-sec-head">' +
+              '<span class="nw-v2-sec-ico green"><i class="fa-solid fa-bullhorn"></i></span>' +
+              '<div>' +
+                '<h2>Latest Updates</h2>' +
+                '<p id="newsCount">Loading updates…</p>' +
+              '</div>' +
+            '</div>' +
+            '<span id="newsOfficial" class="nw-v2-trust-pill"><i class="fa-solid fa-circle-check"></i> Official Updates</span>' +
+          '</div>' +
+          '<div id="newsResults" class="nw-v2-grid">' +
+            emptyStateHtml("Loading Agriculture News", "Please wait a moment…", "fa-spinner fa-spin") +
+          '</div>' +
+        '</section>' +
       '</div>'
     );
   };
 
   function newsCard(item) {
-    let badge = "";
+    const meta = newsToneMeta(item);
+    let badgeText = "Official";
+    let badgeCls = "official";
     if (item.is_breaking || item.severity === "critical") {
-      badge = '<span class="ag-alert-chip critical"><i class="fa-solid fa-bolt"></i> ' + esc(item.badge || "URGENT UPDATE") + '</span>';
-    } else if (item.is_scheme || item.is_new_scheme || (item.category && item.category.indexOf("Irrigation") !== -1)) {
-      const isPipes = item.badge && (item.badge.indexOf("Pipes") !== -1 || item.badge.indexOf("Motors") !== -1);
-      const badgeCls = isPipes ? "cyan" : "green";
-      badge = '<span class="ag-scheme-badge ' + badgeCls + '"><i class="fa-solid fa-landmark"></i> ' + esc(item.badge || "Government Scheme") + '</span>';
+      badgeText = item.badge || "Urgent";
+      badgeCls = "urgent";
+    } else if (item.is_scheme || item.is_new_scheme) {
+      badgeText = item.badge || "Scheme";
+      badgeCls = "scheme";
     } else if (item.is_alert) {
-      badge = '<span class="ag-alert-chip warning"><i class="fa-solid fa-triangle-exclamation"></i> ' + esc(item.badge || "ADVISORY") + '</span>';
-    } else {
-      badge = '<span class="ag-verified"><i class="fa-solid fa-landmark"></i> ' + esc(item.badge || "Official Publication") + '</span>';
+      badgeText = item.badge || "Alert";
+      badgeCls = "alert";
+    } else if (item.badge) {
+      badgeText = item.badge;
     }
 
-    let highlightChip = "";
-    if (item.highlight) {
-      const hCls = item.is_breaking ? "price" : ((item.category && item.category.indexOf("Irrigation") !== -1) ? "irrigation" : "");
-      highlightChip = '<span class="ag-highlight-pill ' + hCls + '"><i class="fa-solid fa-tag"></i> ' + esc(item.highlight) + '</span>';
-    }
+    const highlightHtml = item.highlight
+      ? '<span class="nw-v2-highlight tone-' + meta.tone + '"><i class="fa-solid fa-tag"></i> ' + esc(item.highlight) + '</span>'
+      : '';
 
     return (
-      '<article class="ag-news-card" data-news-open="' + item.id + '">' +
-        '<div class="ag-card-meta">' +
-          '<span class="ag-category">' + esc(textOr(item.category)) + '</span>' +
-          badge +
+      '<article class="nw-v2-news-card tone-' + meta.tone + '" data-news-open="' + item.id + '">' +
+        '<div class="nw-v2-news-head tone-' + meta.tone + '">' +
+          '<span class="nw-v2-head-left">' +
+            '<span class="nw-v2-head-ico"><i class="fa-solid ' + meta.icon + '"></i></span>' +
+            '<span class="nw-v2-head-cat">' + esc(textOr(item.category, meta.label)) + '</span>' +
+          '</span>' +
+          '<span class="nw-v2-status-pill ' + badgeCls + '">' + esc(badgeText) + '</span>' +
         '</div>' +
-        '<h3>' + esc(item.title) + '</h3>' +
-        highlightChip +
-        '<p class="ag-clamp">' + esc(item.summary || item.content || "") + '</p>' +
-        '<footer>' +
-          '<span><i class="fa-solid fa-building-columns"></i> ' + esc(textOr(item.source || item.author_name, "Agriculture Dept")) + '</span>' +
-          '<span><i class="fa-regular fa-clock"></i> ' + esc(fmtDate(item.updated_at || item.created_at)) + '</span>' +
-          '<button class="fd-btn ghost sm" type="button" data-news-read="' + item.id + '">View Details <i class="fa-solid fa-arrow-right"></i></button>' +
-        '</footer>' +
+        '<div class="nw-v2-news-body">' +
+          '<h3 class="nw-v2-news-title">' + esc(item.title) + '</h3>' +
+          highlightHtml +
+          '<p class="nw-v2-news-desc">' + esc(item.summary || item.content || "") + '</p>' +
+          '<div class="nw-v2-news-meta">' +
+            '<span><i class="fa-solid fa-building-columns"></i> ' + esc(textOr(item.source || item.author_name, "Agriculture Dept")) + '</span>' +
+            '<span><i class="fa-regular fa-clock"></i> ' + esc(fmtDate(item.updated_at || item.created_at)) + '</span>' +
+          '</div>' +
+          '<button class="nw-v2-read-btn tone-' + meta.tone + '" type="button" data-news-read="' + item.id + '">Read Full News <i class="fa-solid fa-arrow-right"></i></button>' +
+        '</div>' +
       '</article>'
     );
   }
@@ -5133,7 +5358,7 @@
     const totalCount = document.getElementById("newsTotalCount");
     const countEl = document.getElementById("newsCount");
     if (totalCount) totalCount.textContent = data.total || data.matched || 0;
-    if (countEl) countEl.textContent = "Showing " + data.matched + " updates from official department publications and newly launched schemes.";
+    if (countEl) countEl.textContent = "Showing " + data.matched + (data.matched === 1 ? " update" : " updates");
 
     // News Wire Marquee Ticker
     const wireTrack = document.getElementById("newsWireTrack");
@@ -5150,23 +5375,21 @@
       const featured = data.featured_alerts || [];
       if (featured.length > 0) {
         alertsStrip.innerHTML = featured.map((a) => {
-          const isSchemeAlert = (a.category && a.category.indexOf("Scheme") !== -1) || (a.badge && a.badge.indexOf("Scheme") !== -1);
-          const bannerClass = isSchemeAlert ? "ag-alert-banner scheme" : "ag-alert-banner";
+          const isSchemeAlert = (a.category && a.category.indexOf("Scheme") !== -1) || (a.category && a.category.indexOf("Irrigation") !== -1) || (a.badge && a.badge.indexOf("Scheme") !== -1);
+          const alertTone = isSchemeAlert ? "sky" : "rose";
           const iconClass = isSchemeAlert ? "fa-solid fa-hand-holding-droplet" : "fa-solid fa-bolt";
-          const chipClass = isSchemeAlert ? "ag-alert-chip scheme" : "ag-alert-chip critical";
           return (
-            '<div class="' + bannerClass + '">' +
-              '<div class="ag-alert-banner-icon"><i class="' + iconClass + '"></i></div>' +
-              '<div class="ag-alert-banner-content">' +
-                '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">' +
-                  '<span class="' + chipClass + '">' + esc(a.badge || "URGENT") + '</span>' +
-                  '<span style="font-size:0.75rem;font-weight:700;color:inherit;opacity:0.85;">' + esc(a.category || "Official Release") + '</span>' +
+            '<div class="nw-v2-alert ' + alertTone + '">' +
+              '<div class="nw-v2-alert-ico"><i class="' + iconClass + '"></i></div>' +
+              '<div class="nw-v2-alert-body">' +
+                '<div class="nw-v2-alert-tags">' +
+                  '<span class="nw-v2-alert-pill">' + esc(a.badge || (isSchemeAlert ? "New Scheme" : "Urgent")) + '</span>' +
+                  '<span class="nw-v2-alert-cat">' + esc(a.category || "Official Update") + '</span>' +
                 '</div>' +
                 '<b>' + esc(a.title) + '</b>' +
                 '<p>' + esc(a.summary || a.content) + '</p>' +
-                '<small><i class="fa-regular fa-clock"></i> Active: ' + esc(fmtDate(a.updated_at || a.created_at)) + ' • Department: ' + esc(a.source || a.author_name || "Govt of Karnataka") + '</small>' +
               '</div>' +
-              '<button class="fd-btn primary sm" type="button" data-news-alert-view="' + a.id + '" style="white-space:nowrap;align-self:center;">View Details</button>' +
+              '<button class="nw-v2-alert-btn" type="button" data-news-alert-view="' + a.id + '">Read <i class="fa-solid fa-arrow-right"></i></button>' +
             '</div>'
           );
         }).join("");
@@ -5181,15 +5404,16 @@
       }
     }
 
-    // Category chips
+    // Color-coded Category chips
     const catsEl = document.getElementById("newsCategories");
     if (catsEl) {
       catsEl.innerHTML =
-        '<button type="button" class="ag-chip' + (!s.category ? " active" : "") + '" data-news-category="">All Updates <b>' + (data.total || data.matched) + '</b></button>' +
+        '<button type="button" class="nw-v2-chip tone-teal' + (!s.category ? " active" : "") + '" data-news-category=""><i class="fa-solid fa-layer-group"></i> All News <b>' + (data.total || data.matched) + '</b></button>' +
         (data.categories || []).map((cat) => {
           const catVal = cat.value || cat.name;
-          return '<button type="button" class="ag-chip' + (s.category === catVal ? " active" : "") + '" data-news-category="' + esc(catVal) + '">' +
-            esc(cat.name) + " <b>" + cat.count + "</b>" +
+          const meta = newsToneMeta({ category: cat.name });
+          return '<button type="button" class="nw-v2-chip tone-' + meta.tone + (s.category === catVal ? " active" : "") + '" data-news-category="' + esc(catVal) + '">' +
+            '<i class="fa-solid ' + meta.icon + '"></i> ' + esc(cat.name) + " <b>" + cat.count + "</b>" +
           "</button>";
         }).join("");
       catsEl.querySelectorAll("[data-news-category]").forEach((b) => {
@@ -5243,16 +5467,6 @@
         '<div style="font-size:0.92rem;line-height:1.65;white-space:pre-line;color:#2c3e50;background:#f8fafc;padding:16px;border-radius:12px;border:1px solid #e2e8f0;">' +
           esc(item.content || item.summary) +
         '</div>' +
-        '<!-- Official Farmer Helpline Card -->' +
-        '<div style="margin-top:16px;padding:14px 18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">' +
-          '<div style="font-size:0.86rem;color:#166534;">' +
-            '<b><i class="fa-solid fa-headset"></i> Need Scheme or Payment Grievance Help?</b><br>' +
-            '<span>Official Helpline &amp; Raitha Sahayavani: <b>9380448143</b> (Call / WhatsApp)</span>' +
-          '</div>' +
-          '<a href="https://wa.me/919380448143?text=' + encodeURIComponent("Namaste, I need assistance regarding " + item.title) + '" target="_blank" rel="noopener noreferrer" class="fd-btn primary sm" style="background:#25d366;border-color:#25d366;color:#ffffff;display:inline-flex;align-items:center;gap:6px;">' +
-            '<i class="fa-brands fa-whatsapp"></i> WhatsApp 9380448143' +
-          '</a>' +
-        '</div>' +
         (item.source_link ? '<p style="margin-top:14px;"><a href="' + esc(item.source_link) + '" target="_blank" rel="noopener noreferrer" class="fd-btn primary sm"><i class="fa-solid fa-arrow-up-right-from-square"></i> Visit Official Government Portal</a></p>' : "") +
       '</div>'
     );
@@ -5271,6 +5485,15 @@
         }, 280);
       });
     }
+    const clearBtn = document.getElementById("newsClearBtn");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        state.news.q = "";
+        state.news.category = "";
+        if (search) search.value = "";
+        loadNews();
+      });
+    }
     loadNews();
   }
   window.saRefreshNews = loadNews;
@@ -5283,7 +5506,7 @@
       '<div class="ag-hero">' +
         '<div class="ag-hero-main">' +
           '<span class="ag-eyebrow"><i class="fa-solid fa-comments"></i> Authenticated Community</span>' +
-          '<h1>Agriculture Community Forum</h1>' +
+          '<h1>Community Forum</h1>' +
           '<p>Ask cultivation questions, share field experiences, and receive verified Official Guidance from Agriculture Officers. Stored securely in database records.</p>' +
           '<div class="ag-hero-meta">' +
             '<span class="ag-live-pill"><i class="fa-solid fa-shield-halved"></i> Moderated &amp; Verified</span>' +
@@ -5304,8 +5527,10 @@
     return (
       hero +
       '<div class="ag-notice ag-amber">' +
-        '<i class="fa-solid fa-shield-heart"></i>' +
-        '<span>Official Guidance Notice: Comments from farmers represent individual experiences. Only responses from authenticated Agriculture Officers or Admins carry the verified "Official Guidance" seal. Report inappropriate or misleading content for review.</span>' +
+        '<i class="fa-solid fa-lightbulb"></i>' +
+        '<span>' + (isEmbedded
+          ? 'Tip: Look for the green <b>Officer Reply</b> badge for verified expert advice.'
+          : 'Official Guidance Notice: Comments from farmers represent individual experiences. Only responses from authenticated Agriculture Officers or Admins carry the verified "Official Guidance" seal. Report inappropriate or misleading content for review.') + '</span>' +
       '</div>' +
 
       '<!-- Forum Dynamic Stats Bar -->' +
@@ -5315,26 +5540,26 @@
       '<section class="ag-panel ag-filter-panel">' +
         '<label class="ag-search">' +
           '<i class="fa-solid fa-magnifying-glass"></i>' +
-          '<input id="forumSearch" placeholder="Search discussion titles, questions or community advice..." autocomplete="off">' +
+          '<input id="forumSearch" placeholder="' + (isEmbedded ? 'Search farmer posts or crops…' : 'Search discussion titles, questions or community advice...') + '" autocomplete="off">' +
         '</label>' +
         '<div id="forumCategories" class="ag-chips-scrollable"></div>' +
         '<div class="ag-sort">' +
           '<span>Sort by:</span>' +
-          '<button type="button" data-forum-sort="recent" class="active"><i class="fa-solid fa-clock"></i> Recent Discussions</button>' +
-          '<button type="button" data-forum-sort="popular"><i class="fa-solid fa-fire"></i> Most Popular (Replies &amp; Views)</button>' +
+          '<button type="button" data-forum-sort="recent" class="active"><i class="fa-solid fa-clock"></i> ' + (isEmbedded ? 'Newest' : 'Recent Discussions') + '</button>' +
+          '<button type="button" data-forum-sort="popular"><i class="fa-solid fa-fire"></i> ' + (isEmbedded ? 'Popular' : 'Most Popular (Replies &amp; Views)') + '</button>' +
         '</div>' +
       '</section>' +
 
       '<section class="ag-list-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">' +
         '<div>' +
-          '<h2 id="forumHeading">Community Discussions</h2>' +
-          '<p id="forumCount">Loading persistent discussions from database…</p>' +
+          '<h2 id="forumHeading">' + (isEmbedded ? 'Farmer Posts' : 'Community Discussions') + '</h2>' +
+          '<p id="forumCount">' + (isEmbedded ? 'Loading posts…' : 'Loading persistent discussions from database…') + '</p>' +
         '</div>' +
-        (isEmbedded ? '<button id="forumCreateEmbedded" class="fd-btn primary" type="button" onclick="if(typeof window.openForumComposer===\'function\') window.openForumComposer(null);" style="font-size:0.88rem;padding:10px 18px;white-space:nowrap;"><i class="fa-solid fa-pen-to-square"></i> Create New Discussion</button>' : '') +
+        (isEmbedded ? '<button id="forumCreateEmbedded" class="fd-btn primary" type="button" onclick="if(typeof window.openForumComposer===\'function\') window.openForumComposer(null);" style="font-size:0.88rem;padding:10px 18px;white-space:nowrap;"><i class="fa-solid fa-pen-to-square"></i> New Post</button>' : '') +
       '</section>' +
 
       '<div id="forumResults" class="ag-forum-list">' +
-        emptyStateHtml("Loading Community Discussions", "Connecting to forum database...", "fa-spinner fa-spin") +
+        emptyStateHtml(isEmbedded ? "Loading Farmer Posts" : "Loading Community Discussions", isEmbedded ? "Please wait a moment..." : "Connecting to forum database...", "fa-spinner fa-spin") +
       '</div>'
     );
   };
@@ -5392,9 +5617,9 @@
     const headingEl = document.getElementById("forumHeading");
     if (totalEl) totalEl.textContent = data.total;
     const forumBadge = document.getElementById("commTabBadge_forum");
-    if (forumBadge) forumBadge.textContent = `${data.total || 0} Discussion${data.total === 1 ? "" : "s"}`;
-    if (countEl) countEl.textContent = "Showing " + data.matched + " discussion" + (data.matched === 1 ? "" : "s") + " from database records.";
-    if (headingEl) headingEl.textContent = s.sort === "popular" ? "Popular Discussions" : "Recent Discussions";
+    if (forumBadge) forumBadge.textContent = `${data.total || 0} Post${data.total === 1 ? "" : "s"}`;
+    if (countEl) countEl.textContent = "Showing " + data.matched + " post" + (data.matched === 1 ? "" : "s");
+    if (headingEl) headingEl.textContent = s.sort === "popular" ? "Popular Farmer Posts" : "Recent Farmer Posts";
 
     // Stats bar
     const statsEl = document.getElementById("forumStats");
